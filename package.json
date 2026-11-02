@@ -16,14 +16,15 @@
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
     "agents": "0.32.0",
-    "zod": "^4.6.5",
     "bring-shopping": "2.0.1",
     "dotenv": "17.4.2",
-    "yaml": "^2.8.0"
+    "yaml": "^2.8.0",
+    "zod": "^4.6.5"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0",
+    "@types/node": "^26.6.2",
+    "cf": "1.0.0-beta.18",
     "typescript": "^6.0.3",
-    "@types/node": "^26.6.2"
+    "wrangler": "^4.0.0"
   }
 }

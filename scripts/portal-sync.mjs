@@ -2,6 +2,9 @@
 import { readFile } from "node:fs/promises";
 import { parse } from "yaml";
 import { execFileSync } from "node:child_process";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 const usage = "Usage: npm run portal:validate | npm run portal:plan | npm run portal:apply [-- --config config/portal.yaml]";
 const args = process.argv.slice(2);
@@ -30,20 +33,45 @@ if (mode === "validate") {
 }
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID || process.env.CF_ACCOUNT_ID;
 if (!accountId) throw new Error("Set CLOUDFLARE_ACCOUNT_ID (Cloudflare account UUID)");
-const token = process.env.CLOUDFLARE_API_TOKEN ||
-  JSON.parse(execFileSync("wrangler", [
-    "auth", "token", "--profile", process.env.WRANGLER_MCP_PROFILE || "mcp-portal", "--json",
-  ], { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] })).token;
-const endpoint = "https://api.cloudflare.com/client/v4/accounts/" + accountId + "/access/ai-controls/mcp";
-async function api(method, path, body) {
-  const res = await fetch(endpoint + path, {
-    method,
-    headers: { Authorization: "Bearer " + token, ...(body === undefined ? {} : { "Content-Type": "application/json" }) },
-    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-  });
-  const data = await res.json();
-  if (!res.ok || data.success === false) throw new Error(method + " " + path + ": HTTP " + res.status + " " + JSON.stringify(data.errors || data.error || "").slice(0, 500));
-  return data.result;
+// The cf CLI handles OAuth token storage/refresh and API authorization.
+const profile = process.env.CF_MCP_PROFILE || "mcp-portal";
+function api(method, path, body) {
+  const parts = path.split("/").filter(Boolean);
+  let command;
+  if (parts[0] === "portals" && parts.length === 2) {
+    command = ["mcp", "portals", method === "GET" ? "read" : "update", parts[1]];
+  } else if (parts[0] === "servers" && parts.length === 1 && method === "GET") {
+    command = ["mcp", "servers", "list", "--per-page", "100"];
+  } else if (parts[0] === "servers" && parts.length === 1 && method === "POST") {
+    command = ["mcp", "servers", "create"];
+  } else if (parts[0] === "servers" && parts.length === 3 && parts[2] === "sync" && method === "POST") {
+    command = ["mcp", "servers", "sync", parts[1]];
+  } else {
+    throw new Error("Unsupported Cloudflare API operation " + method + " " + path);
+  }
+  command.push("--profile", profile);
+  let temp;
+  try {
+    if (body !== undefined) {
+      // Do not place bearer tokens on the command line or write to the repo.
+      temp = mkdtempSync(join(tmpdir(), "mcp-portal-"));
+      const file = join(temp, "request.json");
+      writeFileSync(file, JSON.stringify(body), { mode: 0o600 });
+      command.push("--body", "@" + file);
+    }
+    const output = execFileSync("cf", command, {
+      encoding: "utf8", maxBuffer: 20 * 1024 * 1024,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    const result = JSON.parse(output);
+    if (result && result.success === false) throw new Error(JSON.stringify(result.errors || result));
+    return result?.result ?? result;
+  } catch (err) {
+    throw new Error("cf " + method + " " + path + " failed: " +
+      (err.stderr?.toString().slice(0, 1200) || err.message));
+  } finally {
+    if (temp) rmSync(temp, { force: true, recursive: true });
+  }
 }
 const portal = await api("GET", "/portals/" + encodeURIComponent(config.portal.id));
 if (config.portal.hostname && portal.hostname !== config.portal.hostname) throw new Error("Portal hostname mismatch: " + portal.hostname);
