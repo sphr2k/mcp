@@ -14,6 +14,9 @@ import { validateAdapter, adapterPrompt, generateAdapter } from "../src/cli/adap
 import { hashSource, prepareSource, ensureGeneratedPath } from "../src/cli/source";
 import { planView, resultView, validationView } from "../src/cli/views";
 import { checkBuildRequirements, discoverSource, validateDiscovery } from "../src/cli/discovery";
+import { ignoreInputWhileWorking, runBackgroundTask } from "../src/cli/background-task";
+import { collectWorkerSecrets } from "../src/cli/secrets";
+import { PassThrough } from "node:stream";
 
 const remote = {
   id: "imtakt",
@@ -201,6 +204,51 @@ function fixture() {
   };
 }
 describe("configuration and sources", () => {
+  test("input typed during background work is not used by the next prompt", async () => {
+    const input = new PassThrough();
+    let finish!: () => void;
+    const work = ignoreInputWhileWorking(
+      input,
+      () =>
+        new Promise<void>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    input.write("\u001b[B\r");
+    await new Promise((resolve) => setImmediate(resolve));
+    finish();
+    await work;
+    expect(input.read()).toBeNull();
+    input.write("y\r");
+    expect(input.read()?.toString()).toBe("y\r");
+    input.destroy();
+  });
+  test("background work leaves the interactive event loop responsive", async () => {
+    const f = fixture();
+    try {
+      const script = join(f.base, "background.ts");
+      writeFileSync(
+        script,
+        'Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 200); console.log(JSON.stringify({value: "done"}));',
+      );
+      let ticks = 0;
+      const timer = setInterval(() => ticks++, 20);
+      try {
+        expect(
+          await runBackgroundTask<string>({ type: "scan", url: "https://example.com" }, script),
+        ).toBe("done");
+      } finally {
+        clearInterval(timer);
+      }
+      expect(ticks).toBeGreaterThan(0);
+      writeFileSync(script, 'console.error("verification failed"); process.exitCode = 1;');
+      await expect(
+        runBackgroundTask({ type: "scan", url: "https://example.com" }, script),
+      ).rejects.toThrow("verification failed");
+    } finally {
+      f.cleanup();
+    }
+  });
   test("discovery rejects invalid contracts and retries with validation feedback", () => {
     const f = fixture();
     try {
@@ -249,6 +297,15 @@ describe("configuration and sources", () => {
       expect(result.secrets).toEqual(["API_TOKEN"]);
       expect(() => validateDiscovery({ ...result, unexpected: true }, root)).toThrow();
       expect(() => validateDiscovery({ ...result, entrypoint: "missing.ts" }, root)).toThrow();
+      expect(() =>
+        validateDiscovery({ ...result, adapter: "codex", entrypoint: "" }, root),
+      ).toThrow();
+      expect(() =>
+        validateDiscovery({ ...result, adapter: "codex", entrypoint: "src" }, root),
+      ).toThrow();
+      expect(validateDiscovery({ ...result, adapter: "codex" }, root).entrypoint).toBe(
+        "src/index.ts",
+      );
       expect(() =>
         validateDiscovery({ ...result, secrets: ["MCP_UPSTREAM_TOKEN"] }, root),
       ).toThrow();
@@ -668,6 +725,54 @@ describe("Cloudflare CLI compatibility", () => {
   });
 });
 describe("safe reconciliation", () => {
+  test("collects missing secrets only for new Workers and reuses environment values", async () => {
+    const f = fixture();
+    const cloud = new Fake();
+    const server = {
+      ...localWorker,
+      worker: {
+        ...localWorker.worker,
+        secrets: {
+          FIRST: { env: "TEST_FIRST" },
+          SECOND: { env: "TEST_SECOND" },
+          THIRD: { env: "TEST_SECOND" },
+        },
+      },
+    };
+    try {
+      const p = prepareGateway(config([server]), f.base, cloud, f.state);
+      await expect(collectWorkerSecrets(p.state, {})).rejects.toThrow(
+        "Missing required environment secret TEST_FIRST",
+      );
+      const asked: string[] = [];
+      const values = await collectWorkerSecrets(
+        p.state,
+        { TEST_FIRST: "from-env" },
+        async (env) => {
+          asked.push(env);
+          return "from-prompt";
+        },
+      );
+      expect(asked).toEqual(["TEST_SECOND"]);
+      expect(values).toEqual({ TEST_FIRST: "from-env", TEST_SECOND: "from-prompt" });
+      const written: Record<string, string> = {};
+      const originalPut = cloud.putWorkerSecret.bind(cloud);
+      cloud.putWorkerSecret = (name, key, value) => {
+        written[key] = value;
+        originalPut(name, key, value);
+      };
+      applyGateway(p.state, cloud, () => {}, undefined, values);
+      expect(written.FIRST).toBe("from-env");
+      expect(written.SECOND).toBe("from-prompt");
+      expect(written.THIRD).toBe("from-prompt");
+      p.cleanup();
+      const adopted = prepareGateway(config([server]), f.base, cloud, f.state);
+      expect(await collectWorkerSecrets(adopted.state, {})).toEqual({});
+      adopted.cleanup();
+    } finally {
+      f.cleanup();
+    }
+  });
   test("a failed Worker build cannot make Cloudflare changes", () => {
     const f = fixture();
     try {

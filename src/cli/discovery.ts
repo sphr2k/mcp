@@ -74,10 +74,13 @@ export function validateDiscovery(value: unknown, root?: string): Discovery {
   if (result.questions.some((q) => new Set(q.options).size !== q.options.length))
     throw new Error("Clarification options must be distinct");
   if (
-    result.adapter === "native" &&
-    (!result.entrypoint || (root && !existsSync(resolveWithin(root, result.entrypoint))))
+    result.adapter !== "unsupported" &&
+    (!result.entrypoint ||
+      (root &&
+        (!existsSync(resolveWithin(root, result.entrypoint)) ||
+          !lstatSync(resolveWithin(root, result.entrypoint)).isFile())))
   )
-    throw new Error("Native adapter requires an existing source entrypoint");
+    throw new Error("Adapter requires an existing source entrypoint file");
   if (
     new Set(result.secrets).size !== result.secrets.length ||
     result.secrets.includes("MCP_UPSTREAM_TOKEN")

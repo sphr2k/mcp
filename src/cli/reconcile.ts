@@ -271,6 +271,7 @@ export function applyGateway(
   cf: Cloudflare,
   notify: (s: string) => void = () => {},
   buildWorker: typeof prepareBuild = prepareBuild,
+  secretValues: Readonly<Record<string, string | undefined>> = process.env,
 ) {
   const { config: c, operations, sources, existing, localState, localStatePath } = state;
   const workers = new Set<string>();
@@ -279,7 +280,7 @@ export function applyGateway(
   for (const op of operations) {
     if (op.type !== "deploy-worker" || op.reason !== "new") continue;
     for (const [name, binding] of Object.entries(op.server.worker.secrets)) {
-      if (!process.env[binding.env])
+      if (!secretValues[binding.env])
         throw new Error(
           "Missing required environment secret " +
             binding.env +
@@ -317,7 +318,7 @@ export function applyGateway(
           throw new Error(
             "MCP_UPSTREAM_TOKEN is controller-managed and must not be set as a worker.secrets binding",
           );
-        cf.putWorkerSecret(s.worker.name, name, process.env[binding.env]!);
+        cf.putWorkerSecret(s.worker.name, name, secretValues[binding.env]!);
       }
       const token = randomBytes(32).toString("hex");
       cf.putWorkerSecret(s.worker.name, "MCP_UPSTREAM_TOKEN", token);

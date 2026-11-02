@@ -13,6 +13,7 @@ import { CfCli } from "./cloudflare";
 import { prepareGateway, applyGateway, rotateGeneratedBearer } from "./reconcile";
 import { diagnosticView, planView, resultView, validationView, writeView } from "./views";
 import { addServer } from "./add";
+import { collectWorkerSecrets, interactiveSecretPrompt } from "./secrets";
 import { isUserCancelled } from "@sphr2k/clackcli";
 
 const runtime = createRuntime();
@@ -138,10 +139,23 @@ try {
               ? createInteractiveConfirmation(runtime)
               : undefined,
             bypassConfirmation: yes,
-            apply: (s) => {
+            apply: async (s) => {
+              const secrets = await collectWorkerSecrets(
+                s,
+                process.env,
+                runtime.capabilities.interactive && !json
+                  ? interactiveSecretPrompt(runtime)
+                  : undefined,
+              );
               const activity = reporter.start("Applying gateway changes");
               try {
-                const result = applyGateway(s, cf, (message) => activity.message(message));
+                const result = applyGateway(
+                  s,
+                  cf,
+                  (message) => activity.message(message),
+                  undefined,
+                  secrets,
+                );
                 activity.complete("Gateway changes applied");
                 return result;
               } catch (error) {

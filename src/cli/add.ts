@@ -4,9 +4,8 @@ import { resolve } from "node:path";
 import { parseDocument, stringify } from "yaml";
 import { createInteractiveReporter, UserCancelledError, type Runtime } from "@sphr2k/clackcli";
 import { loadConfig, schema } from "./config";
-import { scanGitRepository, type Discovery } from "./discovery";
-import { prepareSource } from "./source";
-import { prepareBuild } from "./reconcile";
+import type { Discovery } from "./discovery";
+import { ignoreInputWhileWorking, runBackgroundTask, scanInBackground } from "./background-task";
 
 function answer<T>(value: T): Exclude<T, symbol> {
   if (isCancel(value)) throw new UserCancelledError();
@@ -60,12 +59,13 @@ export async function addServer(
     );
     const activity = createInteractiveReporter(runtime).start("Scanning repository with Codex");
     try {
-      scan = scanGitRepository(url, model);
+      scan = await ignoreInputWhileWorking(runtime.input, () => scanInBackground(url, model));
       activity.complete("Repository scan complete");
     } catch (error) {
       activity.fail("Repository scan failed");
       throw error;
     }
+    if (!scan) throw new Error("Repository scan returned no result");
     const answers: Array<{ question: string; answer: string }> = [];
     for (let round = 0; round < 2 && scan.discovery.questions.length; round++) {
       note(
@@ -88,7 +88,12 @@ export async function addServer(
         "Reassessing repository with your answers",
       );
       try {
-        scan = scanGitRepository(url, model, { ref: scan.ref, answers });
+        const ref: string = scan.ref;
+        scan = await ignoreInputWhileWorking(
+          runtime.input,
+          (): Promise<{ ref: string; discovery: Discovery }> =>
+            scanInBackground(url, model, { ref, answers }),
+        );
         retry.complete("Repository reassessed");
       } catch (error) {
         retry.fail("Repository reassessment failed");
@@ -181,17 +186,7 @@ export async function addServer(
     };
   } else {
     const suggestion = scan!.discovery;
-    const entrypoint = answer(
-      await text({
-        message: "Source entrypoint (relative path)",
-        initialValue: suggestion.entrypoint || "src/index.ts",
-        validate: (value = "") =>
-          value && !value.startsWith("/") && !value.split("/").includes("..")
-            ? undefined
-            : "Enter a relative path inside the repository",
-        ...io,
-      }),
-    );
+    const entrypoint = suggestion.entrypoint;
     const adapter = suggestion.adapter;
     if (adapter === "unsupported") throw new Error("Unsupported Worker adapter");
     const suggestedSecrets = [
@@ -286,10 +281,10 @@ export async function addServer(
     const activity = createInteractiveReporter(runtime).start(
       "Building and checking the generated adapter",
     );
-    let source: ReturnType<typeof prepareSource> | undefined;
     try {
-      source = prepareSource(candidate, baseDir);
-      prepareBuild(candidate, source);
+      await ignoreInputWhileWorking(runtime.input, () =>
+        runBackgroundTask({ type: "verify", server: candidate, baseDir }),
+      );
       activity.complete("Adapter build and MCP checks passed");
       note(
         "The adapter is generated again and reverified during apply. No Worker or secret has been created.",
@@ -299,15 +294,23 @@ export async function addServer(
     } catch (error) {
       activity.fail("Adapter verification failed; no configuration was saved");
       throw error;
-    } finally {
-      source?.cleanup();
     }
   }
   const doc = parseDocument(before);
   doc.addIn(["servers"], server);
   note(stringify(server).trim(), "Proposed configuration", { output });
-  if (!answer(await confirm({ message: `Save ${candidate.id} to ${path}?`, ...io })))
-    return undefined;
+  while (!answer(await confirm({ message: `Save ${candidate.id} to ${path}?`, ...io }))) {
+    if (
+      answer(
+        await confirm({
+          message: "Discard this proposal?",
+          initialValue: false,
+          ...io,
+        }),
+      )
+    )
+      return undefined;
+  }
   if (readFileSync(path, "utf8") !== before)
     throw new Error("Configuration changed during the dialog; no changes were saved");
   const temp = `${path}.${process.pid}.tmp`;
