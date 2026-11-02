@@ -1,0 +1,97 @@
+import { readFileSync, realpathSync } from "node:fs";
+import { resolve, dirname, isAbsolute, relative } from "node:path";
+import { parse } from "yaml";
+import { z } from "zod";
+
+const id = z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).max(32);
+const httpsUrl = z.string().url().refine((s) => {
+  const url = new URL(s);
+  return url.protocol === "https:" && !url.username && !url.password && !url.hash;
+}, "Expected an HTTPS endpoint without credentials/fragment");
+const nonEmpty = z.string().min(1);
+const localSource = z.object({ type: z.literal("local"), path: nonEmpty }).strict();
+const gitSource = z.object({
+  type: z.literal("git"),
+  url: httpsUrl,
+  ref: z.string().regex(/^[a-f0-9]{40}$/),
+  path: z.string().default("."),
+}).strict();
+const source = z.discriminatedUnion("type", [localSource, gitSource]);
+const noneAuth = z.object({ type: z.literal("none") }).strict();
+const bearerAuth = z.object({ type: z.literal("bearer"), tokenEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/) }).strict();
+const generatedAuth = z.object({ type: z.literal("generated-bearer") }).strict();
+const auth = z.discriminatedUnion("type", [noneAuth, bearerAuth, generatedAuth]);
+const common = z.object({
+  id, name: nonEmpty, description: z.string().optional(),
+  enabled: z.boolean().default(true), onBehalf: z.literal(false).default(false),
+});
+const remote = common.extend({
+  type: z.literal("remote"),
+  transport: z.enum(["streamable-http", "sse"]).default("streamable-http"),
+  url: httpsUrl,
+  auth: z.discriminatedUnion("type", [noneAuth, bearerAuth]),
+}).strict();
+const worker = common.extend({
+  type: z.literal("worker"),
+  source,
+  worker: z.object({
+    name: id,
+    entrypoint: nonEmpty,
+    compatibilityDate: z.string().regex(/^\d{4}-\d\d-\d\d$/),
+    compatibilityFlags: z.array(nonEmpty).default(["nodejs_compat"]),
+    path: z.string().default("/mcp"),
+    // Reference secret values by environment variable, never YAML plaintext.
+    secrets: z.record(
+      z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
+      z.object({ env: z.string().regex(/^[A-Z_][A-Z0-9_]*$/) }).strict(),
+    ).default({}),
+    // Cloudflare workers.dev URL is derived from portal.workersDevSubdomain.
+  }).strict(),
+  adapter: z.object({
+    mode: z.enum(["native", "codex"]).default("native"),
+    model: nonEmpty.default("gpt-6-terra"),
+  }).default({ mode: "native", model: "gpt-6-terra" }),
+  auth: generatedAuth,
+}).strict();
+export const schema = z.object({
+  version: z.literal(1),
+  portal: z.object({
+    id, name: nonEmpty, hostname: z.string().min(1),
+    workersDevSubdomain: nonEmpty,
+    codeMode: z.enum(["off", "opt_in", "default_on", "enforced"]).default("opt_in"),
+    secureWebGateway: z.boolean().default(false),
+    oauth: z.object({ provider: z.literal("cloudflare-access") }).default({ provider: "cloudflare-access" }),
+  }).strict(),
+  servers: z.array(z.discriminatedUnion("type", [remote, worker])),
+}).strict().superRefine((v, ctx) => {
+  const ids = new Set<string>();
+  const workerNames = new Set<string>();
+  for (const [i, s] of v.servers.entries()) {
+    if (ids.has(s.id)) ctx.addIssue({ code: "custom", path: ["servers", i, "id"], message: "Duplicate server id" });
+    ids.add(s.id);
+    if (s.type === "worker") {
+      if (workerNames.has(s.worker.name)) ctx.addIssue({ code: "custom", path: ["servers", i, "worker", "name"], message: "Duplicate Worker name" });
+      workerNames.add(s.worker.name);
+      if (!s.worker.path.startsWith("/") || s.worker.path.includes("..")) ctx.addIssue({ code: "custom", path: ["servers", i, "worker", "path"], message: "Expected absolute URL pathname" });
+    }
+  }
+});
+export type GatewayConfig = z.infer<typeof schema>;
+export type Server = GatewayConfig["servers"][number];
+export type WorkerServer = Extract<Server, { type: "worker" }>;
+
+export function loadConfig(file: string): { config: GatewayConfig; baseDir: string } {
+  const full = realpathSync(resolve(file));
+  const parsed = parse(readFileSync(full, "utf8"), { uniqueKeys: true });
+  return { config: schema.parse(parsed), baseDir: dirname(full) };
+}
+export function workerEndpoint(config: GatewayConfig, server: WorkerServer): string {
+  return `https://${server.worker.name}.${config.portal.workersDevSubdomain}.workers.dev${server.worker.path}`;
+}
+export function resolveWithin(root: string, subpath: string): string {
+  if (isAbsolute(subpath)) throw new Error("Expected relative path: " + subpath);
+  const full = resolve(root, subpath);
+  const rel = relative(root, full);
+  if (rel.startsWith("..") || isAbsolute(rel)) throw new Error("Path escapes root: " + subpath);
+  return full;
+}

@@ -6,3 +6,5 @@ node_modules/
 .wrangler-build/
 .env
 .env.*
+
+.mcp-gateway/

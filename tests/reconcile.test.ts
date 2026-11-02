@@ -1,0 +1,157 @@
+import { describe, test, expect } from "bun:test";
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { schema, workerEndpoint, resolveWithin } from "../src/cli/config";
+import { CfCli, type Cloudflare, type PortalRemote, type ServerRemote } from "../src/cli/cloudflare";
+import { prepareGateway, applyGateway, rotateGeneratedBearer } from "../src/cli/reconcile";
+import { validateAdapter, adapterPrompt } from "../src/cli/adapter";
+import { hashSource, mirrorSource, ensureGeneratedPath } from "../src/cli/source";
+
+const remote = { id: "imtakt", name: "imtakt", type: "remote", transport: "streamable-http", url: "https://endpoint-33.example.invalid/mcp", auth: { type: "none" }, enabled: true };
+const localWorker = { id: "bring", name: "Bring!", type: "worker", source: { type: "local", path: "./src-test" }, worker: { name: "bring-test", entrypoint: "src/index.ts", compatibilityDate: "2026-10-27" }, auth: { type: "generated-bearer" }, enabled: true };
+const config = (servers: any[]) => schema.parse({
+  version: 1, portal: { id: "mcp", name: "MCP", hostname: "mcp.example.com", workersDevSubdomain: "acme", codeMode: "opt_in" }, servers,
+});
+class Fake implements Cloudflare {
+  portalValue: PortalRemote | undefined = { id:"mcp",name:"MCP",hostname:"mcp.example.com",code_mode:"opt_in",servers:[],secure_web_gateway:false };
+  upstreams: ServerRemote[] = [];
+  workers = new Set<string>();
+  credentials = new Map<string, string>();
+  actions: string[] = [];
+  portal() { return this.portalValue; }
+  servers() { return this.upstreams; }
+  worker(name: string) { return this.workers.has(name) ? { name } : undefined; }
+  createPortal(payload: any) { this.actions.push("create-portal"); this.portalValue = { ...payload, servers: [] }; }
+  updatePortal(id: string, payload: any) { this.actions.push("update-portal"); this.portalValue = { ...payload, id }; }
+  createServer(payload: any) { this.actions.push("create-server:"+payload.id); this.upstreams.push({ id:payload.id,name:payload.name,hostname:payload.hostname,auth_type:payload.auth_type }); if (payload.auth_credentials) this.credentials.set("portal:"+payload.id,payload.auth_credentials); }
+  updateServer(id: string,payload: any) { this.actions.push("update-server"); this.credentials.set("portal:"+id,payload.auth_credentials); }
+  syncServer(id: string) { this.actions.push("sync:"+id); return { status:"ready",tools:[{name:"foo"}] }; }
+  deployWorker(args: any) { this.actions.push("deploy:"+args.name); this.workers.add(args.name); }
+  putWorkerSecret(name: string,key: string,value: string) { this.actions.push("secret:"+name); this.credentials.set("worker:"+name,value); }
+}
+function fixture() {
+  const base = mkdtempSync(join(tmpdir(),"mcp-cli-test-"));
+  mkdirSync(join(base,"src-test","src"),{recursive:true});
+  writeFileSync(join(base,"src-test","src","index.ts"),"export default {fetch(){return new Response('OK')}}");
+  writeFileSync(join(base,"src-test","package.json"),'{"type":"module","private":true,"dependencies":{}}');
+  return {base,state:join(base,".state","state.json"),cleanup(){rmSync(base,{recursive:true,force:true})}};
+}
+describe("configuration and sources",()=>{
+  test("typed remote and local Worker endpoints",()=>{
+    const c=config([remote,localWorker]);
+    expect(c.servers).toHaveLength(2);
+    expect(workerEndpoint(c,c.servers[1] as any)).toBe("https://bring-test.acme.workers.dev/mcp");
+    expect(()=>config([{...remote,url:"http://bad/mcp"}])).toThrow();
+    expect(()=>config([{...remote,auth:{type:"generated-bearer"}}])).toThrow();
+    expect(()=>config([remote,remote])).toThrow();
+  });
+  test("generated paths cannot traverse or overwrite other source files",()=>{
+    expect(()=>ensureGeneratedPath("/tmp/repo","src/__mcp_adapter__/../../escape.ts")).toThrow();
+    expect(()=>ensureGeneratedPath("/tmp/repo","src/index.ts")).toThrow();
+    expect(()=>resolveWithin("/tmp/repo","../esc")).toThrow();
+  });
+  test("model contract strictly validates files and package versions",()=>{
+    const output={contractVersion:1,status:"ready",reason:"",entrypoint:"src/__mcp_adapter__/main.ts",files:[{path:"src/__mcp_adapter__/main.ts",content:"export default {}"}],dependencies:{"agents":"0.32.0"}};
+    expect(validateAdapter(output,"/tmp/repo").files).toHaveLength(1);
+    expect(()=>validateAdapter({...output,foo:123},"/tmp/repo")).toThrow();
+    expect(()=>validateAdapter({...output,files:[{path:"src/__mcp_adapter__/main.ts",content:"eval('x')"}]},"/tmp/repo")).toThrow();
+    expect(()=>validateAdapter({...output,dependencies:{"evil":"https://example.com"}},"/tmp/repo")).toThrow();
+    expect(adapterPrompt(config([localWorker]).servers[0] as any,"abc")).toContain("Do not read or write secrets");
+    expect(()=>validateAdapter({contractVersion:1,status:"unsupported",reason:"Native addon",entrypoint:"",files:[],dependencies:{}},"/tmp/repo")).toThrow("Adapter unsupported");
+  });
+});
+describe("Cloudflare CLI compatibility",()=>{
+  test("recognizes classic Wrangler scripts via scripts-search",()=>{
+    const commands: string[]=[];
+    const cf=new CfCli("/tmp/mcp",undefined,(_bin,args)=>{
+      commands.push(args.join(" "));
+      return JSON.stringify([{name:"homelab-bring-mcp"}]);
+    });
+    expect(cf.worker("homelab-bring-mcp")?.name).toBe("homelab-bring-mcp");
+    expect(commands[0]).toContain("workers scripts search --name homelab-bring-mcp");
+  });
+});
+describe("safe reconciliation",()=>{
+  test("existing Bring is adopted and keeps its opaque secret",()=>{
+    const f=fixture();try{
+      const cloud=new Fake();cloud.workers.add("bring-test");cloud.upstreams=[{id:"bring",name:"Bring!",hostname:"https://bring-test.acme.workers.dev/mcp",auth_type:"bearer"}];cloud.portalValue!.servers=[{server_id:"bring",on_behalf:false}];
+      const p=prepareGateway(config([localWorker]),f.base,cloud,f.state);
+      expect(p.plan.changes.map(x=>x.description)).toEqual(["Adopt existing Worker without deploying"]);
+      applyGateway(p.state,cloud);p.cleanup();
+      expect(cloud.actions).not.toContain("deploy:bring-test");
+      expect([...cloud.credentials.keys()]).toEqual([]);
+      const p2=prepareGateway(config([localWorker]),f.base,cloud,f.state);
+      expect(p2.plan.changes).toHaveLength(0);p2.cleanup();
+    }finally{f.cleanup()}
+  });
+  test("explicit force redeploys an adopted worker without rotating its bearer",()=>{
+    const f=fixture();try{
+      const cloud=new Fake();cloud.workers.add("bring-test");
+      cloud.upstreams=[{id:"bring",name:"Bring!",hostname:"https://bring-test.acme.workers.dev/mcp",auth_type:"bearer"}];
+      cloud.portalValue!.servers=[{server_id:"bring",on_behalf:false}];
+      const p=prepareGateway(config([localWorker]),f.base,cloud,f.state,new Set(["bring"]));
+      expect(p.plan.changes.map(x=>x.description)).toContain("Deploy Worker bring-test");
+      // A forced deployment never replaces existing Portal Bearer secrets.
+      expect(p.state.operations.map(x=>x.type)).not.toContain("provision-secret");
+      p.cleanup();
+    }finally{f.cleanup()}
+  });
+  test("remote server attaches without creating a Worker",()=>{
+    const f=fixture();try{
+      const cloud=new Fake();const p=prepareGateway(config([remote]),f.base,cloud,f.state);
+      expect(p.plan.changes).toHaveLength(2);
+      applyGateway(p.state,cloud);p.cleanup();
+      expect(cloud.actions).toEqual(["create-server:imtakt","update-portal","sync:imtakt"]);
+      expect(cloud.portalValue?.servers?.[0].server_id).toBe("imtakt");
+    }finally{f.cleanup()}
+  });
+  test("new Worker provisions its own referenced secrets and a random shared Bearer token",()=>{
+    const f=fixture();
+    const server={...localWorker,worker:{...localWorker.worker,secrets:{BRING_LOGIN:{env:"TEST_MCP_LOGIN"}}}};
+    const cloud=new Fake();
+    try{
+      const p=prepareGateway(config([server]),f.base,cloud,f.state);
+      const before=[...cloud.actions];
+      expect(()=>applyGateway(p.state,cloud)).toThrow("Missing required environment secret TEST_MCP_LOGIN");
+      expect(cloud.actions).toEqual(before);
+      process.env.TEST_MCP_LOGIN='mock-secret-value';
+      const result=applyGateway(p.state,cloud);p.cleanup();
+      expect(result.synced).toEqual(["bring"]);
+      expect(cloud.credentials.get("worker:bring-test")).toBe(cloud.credentials.get("portal:bring"));
+      expect(cloud.credentials.get("worker:bring-test")).toMatch(/^[a-f0-9]{64}$/);
+      expect(cloud.actions).toContain("deploy:bring-test");
+    }finally{delete process.env.TEST_MCP_LOGIN; f.cleanup()}
+  });
+  test("existing Worker, missing upstream: random shared token to both services",()=>{
+    const f=fixture();try{
+      const cloud=new Fake();cloud.workers.add("bring-test");
+      const p=prepareGateway(config([localWorker]),f.base,cloud,f.state);
+      applyGateway(p.state,cloud);p.cleanup();
+      const token=cloud.credentials.get("worker:bring-test")!;
+      expect(token).toMatch(/^[0-9a-f]{64}$/);
+      expect(cloud.credentials.get("portal:bring")).toBe(token);
+      expect(cloud.actions).not.toContain("deploy:bring-test");
+      expect(cloud.actions).toContain("sync:bring");
+    }finally{f.cleanup()}
+  });
+  test("rotation changes both secrets and syncs",()=>{
+    const cloud=new Fake();cloud.workers.add("bring-test");
+    cloud.upstreams=[{id:"bring",name:"Bring!",hostname:"https://bring-test.acme.workers.dev/mcp",auth_type:"bearer"}];
+    const before="a".repeat(64);cloud.credentials.set("worker:bring-test",before);cloud.credentials.set("portal:bring",before);
+    const result=rotateGeneratedBearer(config([localWorker]),config([localWorker]).servers[0],cloud);
+    expect(result.status).toBe("rotated");
+    expect(cloud.credentials.get("worker:bring-test")).toMatch(/^[a-f0-9]{64}$/);
+    expect(cloud.credentials.get("portal:bring")).toBe(cloud.credentials.get("worker:bring-test"));
+    expect(cloud.credentials.get("portal:bring")).not.toBe(before);
+  });
+  test("portal config changes are reconciled preserving members",()=>{
+    const f=fixture();try{
+      const cloud=new Fake();cloud.portalValue!.code_mode="off";cloud.portalValue!.servers=[{server_id:"unmanaged",on_behalf:false,updated_tools:[{name:"x",enabled:false}]}];
+      const p=prepareGateway(config([]),f.base,cloud,f.state);
+      applyGateway(p.state,cloud);p.cleanup();
+      expect(cloud.portalValue?.code_mode).toBe("opt_in");
+      expect(cloud.portalValue?.servers?.[0].updated_tools).toEqual([{name:"x",enabled:false}]);
+    }finally{f.cleanup()}
+  });
+});
