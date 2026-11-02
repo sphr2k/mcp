@@ -7,14 +7,19 @@
     "check": "npm run check:fork && wrangler deploy --dry-run --outdir .wrangler-build",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "check:fork": "tsc --noEmit -p vendor/bring-mcp-catalog/tsconfig.json"
+    "check:fork": "tsc --noEmit -p vendor/bring-mcp-catalog/tsconfig.json",
+    "portal:plan": "node scripts/portal-sync.mjs plan",
+    "portal:apply": "node scripts/portal-sync.mjs apply",
+    "portal:validate": "node scripts/portal-sync.mjs validate",
+    "portal:auth": "bash scripts/auth.sh"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
     "agents": "0.32.0",
     "zod": "^4.6.5",
     "bring-shopping": "2.0.1",
-    "dotenv": "17.4.2"
+    "dotenv": "17.4.2",
+    "yaml": "^2.8.0"
   },
   "devDependencies": {
     "wrangler": "^4.0.0",
