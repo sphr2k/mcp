@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import type { WorkerServer } from "./config";
 import { resolveWithin } from "./config";
 
-const omit = new Set([".git", "node_modules", ".wrangler", ".wrangler-build", ".env", ".dev.vars", ".mcp-gateway", "config", "tests", "test", ".github", ".npmrc", ".yarnrc", ".netrc", ".pypirc", ".ssh", ".aws", ".secrets", "credentials.json", "secrets.yaml"]);
+const omit = new Set([".git", "node_modules", ".cloudflare", ".wrangler", ".wrangler-build", ".env", ".dev.vars", ".mcp-gateway", "config", "tests", "test", ".github", ".npmrc", ".yarnrc", ".netrc", ".pypirc", ".ssh", ".aws", ".secrets", "credentials.json", "secrets.yaml"]);
 const prohibited = /(^|\/)(\.env($|\.)|\.dev\.vars($|\.)|\.git($|\/)|node_modules($|\/))/;
 export function mirrorSource(src: string, dest: string, root = true): void {
   mkdirSync(dest, { recursive: true });

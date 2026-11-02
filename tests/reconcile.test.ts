@@ -62,7 +62,7 @@ describe("configuration and sources",()=>{
   });
 });
 describe("Cloudflare CLI compatibility",()=>{
-  test("recognizes classic Wrangler scripts via scripts-search",()=>{
+  test("recognizes existing scripts via scripts-search",()=>{
     const commands: string[]=[];
     const cf=new CfCli("/tmp/mcp",undefined,(_bin,args)=>{
       commands.push(args.join(" "));
@@ -70,6 +70,17 @@ describe("Cloudflare CLI compatibility",()=>{
     });
     expect(cf.worker("homelab-bring-mcp")?.name).toBe("homelab-bring-mcp");
     expect(commands[0]).toContain("workers scripts search --name homelab-bring-mcp");
+  });
+  test("patches a single secret using a private request body",()=>{
+    let args: string[]=[]; let body: any;
+    const cf=new CfCli("/tmp/mcp",undefined,(_bin,argv)=>{
+      args=argv; body=JSON.parse(require("node:fs").readFileSync(argv[argv.indexOf("--body")+1].slice(1),"utf8"));
+      return "{}";
+    });
+    cf.putWorkerSecret("worker","TOKEN","example-secret");
+    expect(args.slice(0,5)).toEqual(["workers","secrets","bulk","--worker","worker"]);
+    expect(args.join(" ")).not.toContain("example-secret");
+    expect(body).toEqual({secrets:{TOKEN:{type:"secret_text",text:"example-secret"}}});
   });
 });
 describe("safe reconciliation",()=>{
@@ -145,13 +156,17 @@ describe("safe reconciliation",()=>{
     expect(cloud.credentials.get("portal:bring")).toBe(cloud.credentials.get("worker:bring-test"));
     expect(cloud.credentials.get("portal:bring")).not.toBe(before);
   });
-  test("portal config changes are reconciled preserving members",()=>{
+  test("portal membership follows configuration while retained preferences survive",()=>{
     const f=fixture();try{
-      const cloud=new Fake();cloud.portalValue!.code_mode="off";cloud.portalValue!.servers=[{server_id:"unmanaged",on_behalf:false,updated_tools:[{name:"x",enabled:false}]}];
-      const p=prepareGateway(config([]),f.base,cloud,f.state);
+      const cloud=new Fake();cloud.portalValue!.code_mode="off";cloud.upstreams=[{id:"imtakt",name:"imtakt",hostname:remote.url,auth_type:"unauthenticated"}];cloud.portalValue!.servers=[{server_id:"imtakt",on_behalf:false,updated_tools:[{name:"x",enabled:false}]},{server_id:"unmanaged"}];
+      const p=prepareGateway(config([remote]),f.base,cloud,f.state);
+      expect(p.plan.changes.some(x=>x.before?.includes("unmanaged"))).toBe(true);
       applyGateway(p.state,cloud);p.cleanup();
       expect(cloud.portalValue?.code_mode).toBe("opt_in");
       expect(cloud.portalValue?.servers?.[0].updated_tools).toEqual([{name:"x",enabled:false}]);
+      expect(cloud.portalValue?.servers?.map(s=>s.server_id)).toEqual(["imtakt"]);
+      const next=prepareGateway(config([remote]),f.base,cloud,f.state);
+      expect(next.plan.changes).toHaveLength(0);next.cleanup();
     }finally{f.cleanup()}
   });
 });

@@ -66,6 +66,9 @@ export function prepareGateway(c: GatewayConfig, baseDir: string, cf: Cloudflare
       operations.push({ type: "update-portal" });
     }
     const members = new Set((portal?.servers || []).map(s => s.server_id));
+    const desired = new Set(c.servers.filter(s => s.enabled).map(s => s.id));
+    const removed = [...members].filter(id => !desired.has(id));
+    if (removed.length) operations.push({ type: "attach-servers" });
     for (const server of c.servers) {
       if (!server.enabled) continue;
       const upstream = existing.get(server.id);
@@ -107,7 +110,7 @@ export function prepareGateway(c: GatewayConfig, baseDir: string, cf: Cloudflare
       if (o.type === "create-portal") return { description: "Create Cloudflare MCP Portal", after: c.portal.hostname };
       if (o.type === "update-portal") return { description: "Update Portal metadata", after: c.portal.hostname };
       if (o.type === "create-server") return { description: "Register MCP upstream " + o.server.id, after: remoteEndpoint(c, o.server) };
-      if (o.type === "attach-servers") return { description: "Reconcile Portal member servers" };
+      if (o.type === "attach-servers") return { description: "Reconcile Portal member servers", ...(removed.length ? { before: "Remove: " + removed.join(", ") } : {}) };
       if (o.type === "adopt-worker") return { description: "Adopt existing Worker without deploying", after: o.server.worker.name };
       if (o.type === "provision-secret") return { description: "Generate fresh Worker / Portal Bearer pair", after: o.server.id };
       return { description: "Deploy Worker " + o.server.worker.name, after: o.reason };
@@ -140,6 +143,10 @@ function prepareBuild(server: WorkerServer, source: PreparedSource) {
   }
   if (!existsSync(resolveWithin(root, entrypoint))) throw new Error("Build entrypoint missing: " + entrypoint);
   if (!existsSync(join(root, "package.json"))) throw new Error("Worker project needs package.json: " + server.id);
+  const packagePath = join(root, "package.json");
+  const pkg = JSON.parse(readFileSync(packagePath, "utf8"));
+  pkg.devDependencies = { ...(pkg.devDependencies || {}), cf: "1.0.0-beta.18", "@cloudflare/vite-plugin": "2.0.0-beta.v.9", vite: "8.3.5" };
+  writeFileSync(packagePath, JSON.stringify(pkg, null, 2));
   // Build from a sanitized source snapshot; dependency lifecycle scripts are forbidden.
   execFileSync("bun", ["install", "--ignore-scripts", "--no-save"], {
     cwd: root, timeout: 120_000, maxBuffer: 1024 * 1024, stdio: "pipe",
@@ -216,7 +223,8 @@ export function applyGateway(state: ReconcileState, cf: Cloudflare, notify: (s: 
     existing.set(s.id, { id: s.id, name: s.name, hostname: remoteEndpoint(c, s), auth_type: expectedAuth(s) });
     notify("Registered " + s.id);
   }
-  const attached = [...(state.portal?.servers || [])];
+  const desired = new Set(c.servers.filter(s => s.enabled).map(s => s.id));
+  const attached = (state.portal?.servers || []).filter(s => desired.has(s.server_id));
   const ids = new Set(attached.map(x => x.server_id));
   for (const s of c.servers) if (s.enabled && !ids.has(s.id)) {
     attached.push({ server_id: s.id, on_behalf: false }); ids.add(s.id);

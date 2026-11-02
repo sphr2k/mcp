@@ -84,7 +84,7 @@ export class CfCli implements Cloudflare {
     return s;
   }
   worker(name: string): WorkerRemote | undefined {
-    // Classic Wrangler Workers are exposed by the Scripts API; prefer this
+    // Existing Workers are exposed by the Scripts API; prefer this
     // to the newer unified Workers API for reliable adoption of existing apps.
     const matches = this.cf(["workers", "scripts", "search", "--name", name, "--per-page", "100"]);
     const scripts = Array.isArray(matches) ? matches
@@ -100,11 +100,12 @@ export class CfCli implements Cloudflare {
   updateServer(id: string, payload: Record<string, unknown>) { this.cf(["mcp", "servers", "update", id], payload); }
   syncServer(id: string) { return this.cf(["mcp", "servers", "sync", id]); }
   deployWorker({ root, entrypoint, name, date, flags }: { root: string; entrypoint: string; name: string; date: string; flags: string[] }) {
-    const argv = ["deploy", entrypoint, "--name", name, "--compatibility-date", date,
-      "--keep-vars", "--strict", "--compatibility-flags", ...flags];
-    this.command("wrangler", argv, { cwd: root });
+    const config = { name, entrypoint: "./" + entrypoint, compatibilityDate: date, compatibilityFlags: flags, workersDev: true, observability: { enabled: true } };
+    writeFileSync(join(root, "cloudflare.config.ts"), `import { defineConfig } from "cf/config";\nexport default defineConfig({ worker: ${JSON.stringify(config)} });\n`);
+    writeFileSync(join(root, "vite.config.ts"), 'import { cloudflare } from "@cloudflare/vite-plugin";\nimport { defineConfig } from "vite";\nexport default defineConfig({ plugins: [cloudflare()] });\n');
+    this.command("cf", ["deploy", ...(this.profile ? ["--profile", this.profile] : [])], { cwd: root });
   }
   putWorkerSecret(name: string, key: string, value: string) {
-    this.command("wrangler", ["secret", "put", key, "--name", name], { input: value });
+    this.cf(["workers", "secrets", "bulk", "--worker", name], { secrets: { [key]: { type: "secret_text", text: value } } });
   }
 }
