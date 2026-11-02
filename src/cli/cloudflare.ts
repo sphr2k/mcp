@@ -20,10 +20,18 @@ export type ServerRemote = {
   status?: string;
 };
 export type WorkerRemote = { id?: string; name?: string; script?: string; [key: string]: unknown };
+export type AccessApplication = {
+  id: string;
+  type: string;
+  destinations?: Array<{ type?: string; mcp_server_id?: string }>;
+  policies?: Array<{ id: string; decision?: string }>;
+};
 
 export interface Cloudflare {
   portal(id: string): PortalRemote | undefined;
   servers(): ServerRemote[];
+  accessApplications(): AccessApplication[];
+  createServerAccess(server: ServerRemote, policyId: string): void;
   worker(name: string): WorkerRemote | undefined;
   createPortal(payload: Record<string, unknown>): void;
   updatePortal(id: string, payload: Record<string, unknown>): void;
@@ -36,6 +44,8 @@ export interface Cloudflare {
     name: string;
     date: string;
     flags: string[];
+    vars?: Record<string, string>;
+    prebuilt?: boolean;
   }): void;
   putWorkerSecret(name: string, key: string, value: string): void;
 }
@@ -106,6 +116,32 @@ export class CfCli implements Cloudflare {
     if (!Array.isArray(s)) throw new Error("Unexpected Cloudflare MCP servers list format");
     return s;
   }
+  accessApplications(): AccessApplication[] {
+    const all: AccessApplication[] = [];
+    for (let page = 1; ; page++) {
+      const items = this.cf([
+        "zero-trust",
+        "access",
+        "applications",
+        "list",
+        "--per-page",
+        "100",
+        "--page",
+        String(page),
+      ]);
+      if (!Array.isArray(items)) throw new Error("Unexpected Access applications list format");
+      all.push(...items);
+      if (items.length < 100) return all;
+    }
+  }
+  createServerAccess(server: ServerRemote, policyId: string) {
+    this.cf(["zero-trust", "access", "applications", "create"], {
+      type: "mcp",
+      name: server.name,
+      destinations: [{ type: "via_mcp_server_portal", mcp_server_id: server.id }],
+      policies: [{ id: policyId, precedence: 1 }],
+    });
+  }
   worker(name: string): WorkerRemote | undefined {
     // Existing Workers are exposed by the Scripts API; prefer this
     // to the newer unified Workers API for reliable adoption of existing apps.
@@ -141,13 +177,31 @@ export class CfCli implements Cloudflare {
     name,
     date,
     flags,
+    vars,
+    prebuilt,
   }: {
     root: string;
     entrypoint: string;
     name: string;
     date: string;
     flags: string[];
+    vars?: Record<string, string>;
+    prebuilt?: boolean;
   }) {
+    if (prebuilt) {
+      this.command(
+        "cf",
+        [
+          "deploy",
+          "--prebuilt",
+          "--mode",
+          "production",
+          ...(this.profile ? ["--profile", this.profile] : []),
+        ],
+        { cwd: root },
+      );
+      return;
+    }
     const config = {
       name,
       entrypoint: "./" + entrypoint,
@@ -155,6 +209,13 @@ export class CfCli implements Cloudflare {
       compatibilityFlags: flags,
       workersDev: true,
       observability: { enabled: true },
+      ...(vars && Object.keys(vars).length
+        ? {
+            env: Object.fromEntries(
+              Object.entries(vars).map(([name, value]) => [name, { type: "text", value }]),
+            ),
+          }
+        : {}),
     };
     writeFileSync(
       join(root, "cloudflare.config.ts"),

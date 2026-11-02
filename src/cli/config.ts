@@ -56,6 +56,7 @@ const worker = common
         compatibilityDate: z.string().regex(/^\d{4}-\d\d-\d\d$/),
         compatibilityFlags: z.array(nonEmpty).default(["nodejs_compat"]),
         path: z.string().default("/mcp"),
+        vars: z.record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.string().max(4096)).optional(),
         // Reference secret values by environment variable, never YAML plaintext.
         secrets: z
           .record(
@@ -91,6 +92,7 @@ export const schema = z
         workersDevSubdomain: nonEmpty,
         codeMode: z.enum(["off", "opt_in", "default_on", "enforced"]).default("opt_in"),
         secureWebGateway: z.boolean().default(false),
+        serverAccessPolicyId: z.uuid().optional(),
         oauth: z
           .object({ provider: z.literal("cloudflare-access") })
           .default({ provider: "cloudflare-access" }),
@@ -111,6 +113,23 @@ export const schema = z
         });
       ids.add(s.id);
       if (s.type === "worker") {
+        if ("MCP_UPSTREAM_TOKEN" in s.worker.secrets)
+          ctx.addIssue({
+            code: "custom",
+            path: ["servers", i, "worker", "secrets", "MCP_UPSTREAM_TOKEN"],
+            message: "MCP_UPSTREAM_TOKEN is managed by the controller",
+          });
+        for (const name of Object.keys(s.worker.vars ?? {})) {
+          if (
+            /(?:SECRET|PASSWORD|TOKEN|API_KEY|PRIVATE_KEY)/.test(name) ||
+            name in s.worker.secrets
+          )
+            ctx.addIssue({
+              code: "custom",
+              path: ["servers", i, "worker", "vars", name],
+              message: "Variable conflicts with a secret binding",
+            });
+        }
         if (workerNames.has(s.worker.name))
           ctx.addIssue({
             code: "custom",

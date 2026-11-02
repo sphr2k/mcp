@@ -8,11 +8,13 @@ import { workerEndpoint, resolveWithin } from "./config";
 import type { Cloudflare, PortalRemote, ServerRemote } from "./cloudflare";
 import { prepareSource, type PreparedSource } from "./source";
 import { generateAdapter } from "./adapter";
+import { verifyAdapter } from "./adapter-check";
 
 type Operation =
   | { type: "create-portal" }
   | { type: "update-portal" }
   | { type: "create-server"; server: Server }
+  | { type: "create-server-access"; server: Server; policyId: string }
   | { type: "attach-servers" }
   | { type: "deploy-worker"; server: WorkerServer; reason: "new" | "changed" }
   | { type: "adopt-worker"; server: WorkerServer }
@@ -79,6 +81,7 @@ export function prepareGateway(
     const localState = readState(stateFile);
     const portal = cf.portal(c.portal.id);
     const existing = new Map(cf.servers().map((s) => [s.id, s]));
+    const accessApps = c.portal.serverAccessPolicyId ? cf.accessApplications() : [];
     const operations: Operation[] = [];
     if (!portal) operations.push({ type: "create-portal" });
     else if (
@@ -138,6 +141,32 @@ export function prepareGateway(
         operations.push({ type: "provision-secret", server });
       }
       if (!upstream) operations.push({ type: "create-server", server });
+      if (c.portal.serverAccessPolicyId) {
+        const apps = accessApps.filter(
+          (app) =>
+            app.type === "mcp" &&
+            app.destinations?.some(
+              (destination) =>
+                destination.type === "via_mcp_server_portal" &&
+                destination.mcp_server_id === server.id,
+            ),
+        );
+        if (apps.length > 1) throw new Error("Multiple Access applications for " + server.id);
+        if (!apps.length)
+          operations.push({
+            type: "create-server-access",
+            server,
+            policyId: c.portal.serverAccessPolicyId,
+          });
+        else if (
+          !apps[0].policies?.some(
+            (policy) => policy.id === c.portal.serverAccessPolicyId && policy.decision === "allow",
+          )
+        )
+          throw new Error(
+            "Access policy drift for " + server.id + ": update the existing application explicitly",
+          );
+      }
       if (!members.has(server.id)) {
         members.add(server.id);
         // Attach as a single portal update after server creation.
@@ -155,6 +184,8 @@ export function prepareGateway(
           description: "Register MCP upstream " + o.server.id,
           after: remoteEndpoint(c, o.server),
         };
+      if (o.type === "create-server-access")
+        return { description: "Create MCP server Access application", after: o.server.id };
       if (o.type === "attach-servers")
         return {
           description: "Reconcile Portal member servers",
@@ -203,26 +234,15 @@ export function prepareGateway(
     throw error;
   }
 }
-function prepareBuild(server: WorkerServer, source: PreparedSource) {
+export function prepareBuild(server: WorkerServer, source: PreparedSource) {
   const root = source.path;
   let entrypoint = server.worker.entrypoint;
   if (server.adapter.mode === "codex") {
-    const adapter = generateAdapter(server, root, source.fingerprint);
+    const adapter = generateAdapter(server, root, source.fingerprint, undefined, (candidate) =>
+      verifyAdapter(server, root, candidate),
+    );
     entrypoint = adapter.entrypoint;
-    const filename = join(root, "package.json");
-    const pkg = existsSync(filename) ? JSON.parse(readFileSync(filename, "utf8")) : {};
-    pkg.type = "module";
-    pkg.private = true;
-    pkg.dependencies = {
-      ...pkg.dependencies,
-      ...adapter.dependencies,
-      agents: "0.32.0",
-      "@modelcontextprotocol/server": "2.4.0",
-      zod: "4.6.5",
-    };
-    // The generic adapter is always generated in the sanitized temporary checkout.
-    delete pkg.scripts;
-    writeFileSync(filename, JSON.stringify(pkg, null, 2));
+    return { root, entrypoint, prebuilt: true };
   }
   if (!existsSync(resolveWithin(root, entrypoint)))
     throw new Error("Build entrypoint missing: " + entrypoint);
@@ -232,7 +252,7 @@ function prepareBuild(server: WorkerServer, source: PreparedSource) {
   const pkg = JSON.parse(readFileSync(packagePath, "utf8"));
   pkg.devDependencies = {
     ...pkg.devDependencies,
-    cf: "1.0.0-beta.18",
+    cf: "1.0.0-beta.26",
     "@cloudflare/vite-plugin": "2.0.0-beta.v.9",
     vite: "8.3.5",
   };
@@ -244,12 +264,13 @@ function prepareBuild(server: WorkerServer, source: PreparedSource) {
     maxBuffer: 1024 * 1024,
     stdio: "pipe",
   });
-  return { root, entrypoint };
+  return { root, entrypoint, prebuilt: false };
 }
 export function applyGateway(
   state: ReconcileState,
   cf: Cloudflare,
   notify: (s: string) => void = () => {},
+  buildWorker: typeof prepareBuild = prepareBuild,
 ) {
   const { config: c, operations, sources, existing, localState, localStatePath } = state;
   const workers = new Set<string>();
@@ -269,11 +290,16 @@ export function applyGateway(
         );
     }
   }
+  const builds = new Map<string, ReturnType<typeof prepareBuild>>();
+  for (const op of operations) {
+    if (op.type === "deploy-worker")
+      builds.set(op.server.id, buildWorker(op.server, sources.get(op.server.id)!));
+  }
   // Deployment precedes registration so Portal never advertises a nonfunctional endpoint.
   for (const op of operations) {
     if (op.type !== "deploy-worker") continue;
     const s = op.server;
-    const build = prepareBuild(s, sources.get(s.id)!);
+    const build = builds.get(s.id)!;
     notify("Deploying " + s.worker.name);
     cf.deployWorker({
       root: build.root,
@@ -281,6 +307,8 @@ export function applyGateway(
       name: s.worker.name,
       date: s.worker.compatibilityDate,
       flags: s.worker.compatibilityFlags,
+      ...(s.worker.vars ? { vars: s.worker.vars } : {}),
+      ...(build.prebuilt ? { prebuilt: true } : {}),
     });
     workers.add(s.id);
     if (op.reason === "new") {
@@ -342,6 +370,19 @@ export function applyGateway(
       auth_type: expectedAuth(s),
     });
     notify("Registered " + s.id);
+  }
+  for (const op of operations) {
+    if (op.type !== "create-server-access") continue;
+    cf.createServerAccess(
+      {
+        id: op.server.id,
+        name: op.server.name,
+        hostname: remoteEndpoint(c, op.server),
+        auth_type: expectedAuth(op.server),
+      },
+      op.policyId,
+    );
+    notify("Created Access application for " + op.server.id);
   }
   const desired = new Set(c.servers.filter((s) => s.enabled).map((s) => s.id));
   const attached = (state.portal?.servers || []).filter((s) => desired.has(s.server_id));

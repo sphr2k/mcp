@@ -71,7 +71,59 @@ describe("semantic CLI views", () => {
     ).toBe("disabled");
   });
 });
+describe("server Access policies", () => {
+  test("plans a missing application, applies it and then converges", async () => {
+    const f = fixture();
+    const cloud = new Fake();
+    const c = config([remote]);
+    c.portal.serverAccessPolicyId = "e2444ce3-dfc0-5afb-aa70-3414607b9af2";
+    try {
+      const prepared = prepareGateway(c, f.base, cloud, f.state);
+      expect(
+        prepared.plan.changes.some((change) => change.description.includes("Access application")),
+      ).toBe(true);
+      await applyGateway(prepared.state, cloud, () => {});
+      expect(cloud.actions).toContain("create-access:imtakt");
+      const next = prepareGateway(c, f.base, cloud, f.state);
+      expect(next.plan.changes).toEqual([]);
+      next.cleanup();
+      prepared.cleanup();
+    } finally {
+      f.cleanup();
+    }
+  });
+  test("rejects policy drift on an existing application", () => {
+    const f = fixture();
+    const cloud = new Fake();
+    const c = config([remote]);
+    c.portal.serverAccessPolicyId = "e2444ce3-dfc0-5afb-aa70-3414607b9af2";
+    cloud.apps.push({
+      id: "app",
+      type: "mcp",
+      destinations: [{ type: "via_mcp_server_portal", mcp_server_id: "imtakt" }],
+      policies: [],
+    });
+    try {
+      expect(() => prepareGateway(c, f.base, cloud, f.state)).toThrow("Access policy drift");
+    } finally {
+      f.cleanup();
+    }
+  });
+});
 class Fake implements Cloudflare {
+  apps: import("../src/cli/cloudflare").AccessApplication[] = [];
+  accessApplications() {
+    return this.apps;
+  }
+  createServerAccess(server: ServerRemote, policyId: string) {
+    this.actions.push("create-access:" + server.id);
+    this.apps.push({
+      id: server.id,
+      type: "mcp",
+      destinations: [{ type: "via_mcp_server_portal", mcp_server_id: server.id }],
+      policies: [{ id: policyId, decision: "allow" }],
+    });
+  }
   portalValue: PortalRemote | undefined = {
     id: "mcp",
     name: "MCP",
@@ -171,7 +223,9 @@ describe("configuration and sources", () => {
               entrypoint: "../escape",
               adapter: "native",
               secrets: [],
+              settings: [],
               notes: "test",
+              questions: [],
             }),
           );
         else {
@@ -183,7 +237,9 @@ describe("configuration and sources", () => {
               entrypoint: "src/index.ts",
               adapter: "native",
               secrets: ["API_TOKEN"],
+              settings: [],
               notes: "Worker entrypoint found",
+              questions: [],
             }),
           );
         }
@@ -196,6 +252,28 @@ describe("configuration and sources", () => {
       expect(() =>
         validateDiscovery({ ...result, secrets: ["MCP_UPSTREAM_TOKEN"] }, root),
       ).toThrow();
+      expect(() =>
+        validateDiscovery(
+          {
+            ...result,
+            questions: [
+              { question: "Mode?", reason: "Needed", options: ["Read only", "Read only"] },
+            ],
+          },
+          root,
+        ),
+      ).toThrow("distinct");
+      let prompt = "";
+      discoverSource(
+        root,
+        "test-model",
+        (args, options) => {
+          prompt = options.input;
+          writeFileSync(args[args.indexOf("--output-last-message") + 1], JSON.stringify(result));
+        },
+        [{ question: "Mode?", answer: "Read only" }],
+      );
+      expect(prompt).toContain('"answer":"Read only"');
       expect(checkBuildRequirements(result, f.base).adapter).toBe("unsupported");
       let attempts = 0;
       expect(() =>
@@ -234,6 +312,14 @@ describe("configuration and sources", () => {
               entrypoint: "src/__mcp_adapter__/main.ts",
               files: [],
               dependencies: [],
+              reference: { module: "", factory: "", sdk: "none", argumentsJson: "" },
+              smoke: {
+                tool: "",
+                argumentsJson: "",
+                expectedText: "",
+                expectedTools: [],
+                responses: [],
+              },
             }),
           );
         else {
@@ -247,6 +333,19 @@ describe("configuration and sources", () => {
               entrypoint: "src/__mcp_adapter__/main.ts",
               files: [{ path: "src/__mcp_adapter__/main.ts", content: "export default {}" }],
               dependencies: [{ name: "agents", version: "0.32.0" }],
+              reference: {
+                module: "src/index.ts",
+                factory: "createServer",
+                sdk: "v1",
+                argumentsJson: "[]",
+              },
+              smoke: {
+                tool: "ping",
+                argumentsJson: "{}",
+                expectedText: "pong",
+                expectedTools: ["ping"],
+                responses: [],
+              },
             }),
           );
         }
@@ -255,6 +354,45 @@ describe("configuration and sources", () => {
       expect(feedback).toContain("previous response was rejected");
       expect(generated.status).toBe("ready");
       expect(generated.dependencies).toEqual({ agents: "0.32.0" });
+      let verifyCalls = 0;
+      let verificationFeedback = "";
+      generateAdapter(
+        server,
+        root,
+        "abc",
+        (args, options) => {
+          verificationFeedback = options.input;
+          writeFileSync(
+            args[args.indexOf("--output-last-message") + 1],
+            JSON.stringify({
+              contractVersion: 1,
+              status: "ready",
+              reason: "",
+              entrypoint: "src/__mcp_adapter__/retry.ts",
+              files: [{ path: "src/__mcp_adapter__/retry.ts", content: "export default {}" }],
+              dependencies: [],
+              reference: {
+                module: "src/index.ts",
+                factory: "createServer",
+                sdk: "v1",
+                argumentsJson: "[]",
+              },
+              smoke: {
+                tool: "ping",
+                argumentsJson: "{}",
+                expectedText: "pong",
+                expectedTools: ["ping"],
+                responses: [],
+              },
+            }),
+          );
+        },
+        () => {
+          if (++verifyCalls === 1) throw new Error("simulated runtime failure");
+        },
+      );
+      expect(verifyCalls).toBe(2);
+      expect(verificationFeedback).toContain("simulated runtime failure");
       calls = 0;
       expect(() =>
         generateAdapter(server, root, "abc", (args) => {
@@ -268,6 +406,14 @@ describe("configuration and sources", () => {
               entrypoint: "",
               files: [],
               dependencies: [],
+              reference: { module: "", factory: "", sdk: "none", argumentsJson: "" },
+              smoke: {
+                tool: "",
+                argumentsJson: "",
+                expectedText: "",
+                expectedTools: [],
+                responses: [],
+              },
             }),
           );
         }),
@@ -337,6 +483,27 @@ describe("configuration and sources", () => {
     expect(() => config([{ ...remote, url: "http://bad/mcp" }])).toThrow();
     expect(() => config([{ ...remote, auth: { type: "generated-bearer" } }])).toThrow();
     expect(() => config([remote, remote])).toThrow();
+    const configured = config([
+      { ...localWorker, worker: { ...localWorker.worker, vars: { READ_ONLY: "true" } } },
+    ]);
+    expect((configured.servers[0] as any).worker.vars).toEqual({ READ_ONLY: "true" });
+    expect(() =>
+      config([
+        { ...localWorker, worker: { ...localWorker.worker, vars: { API_KEY: "not-a-secret" } } },
+      ]),
+    ).toThrow();
+    expect(() =>
+      config([
+        {
+          ...localWorker,
+          worker: {
+            ...localWorker.worker,
+            vars: { READ_ONLY: "true" },
+            secrets: { READ_ONLY: { env: "TEST_ENV" } },
+          },
+        },
+      ]),
+    ).toThrow();
     expect(
       (config([{ ...localWorker, adapter: { mode: "codex" } }]).servers[0] as any).adapter.model,
     ).toBe("gpt-6.1-terra");
@@ -347,47 +514,112 @@ describe("configuration and sources", () => {
     expect(() => resolveWithin("/tmp/repo", "../esc")).toThrow();
   });
   test("model contract strictly validates files and package versions", () => {
-    const output = {
-      contractVersion: 1,
-      status: "ready",
-      reason: "",
-      entrypoint: "src/__mcp_adapter__/main.ts",
-      files: [{ path: "src/__mcp_adapter__/main.ts", content: "export default {}" }],
-      dependencies: { agents: "0.32.0" },
-    };
-    expect(validateAdapter(output, "/tmp/repo").files).toHaveLength(1);
-    expect(() => validateAdapter({ ...output, foo: 123 }, "/tmp/repo")).toThrow();
-    expect(() =>
-      validateAdapter(
-        { ...output, files: [{ path: "src/__mcp_adapter__/main.ts", content: "eval('x')" }] },
-        "/tmp/repo",
-      ),
-    ).toThrow();
-    expect(() =>
-      validateAdapter({ ...output, dependencies: { evil: "https://example.com" } }, "/tmp/repo"),
-    ).toThrow();
-    expect(() =>
-      validateAdapter({ ...output, dependencies: { agents: "^0.32.0" } }, "/tmp/repo"),
-    ).toThrow();
-    expect(adapterPrompt(config([localWorker]).servers[0] as any, "abc")).toContain(
-      "Do not read or write secrets",
-    );
-    expect(() =>
-      validateAdapter(
-        {
-          contractVersion: 1,
-          status: "unsupported",
-          reason: "Native addon",
-          entrypoint: "",
-          files: [],
-          dependencies: {},
+    const f = fixture();
+    const root = join(f.base, "src-test");
+    try {
+      const output = {
+        contractVersion: 1,
+        status: "ready",
+        reason: "",
+        entrypoint: "src/__mcp_adapter__/main.ts",
+        files: [{ path: "src/__mcp_adapter__/main.ts", content: "export default {}" }],
+        dependencies: { agents: "0.32.0" },
+        reference: {
+          module: "src/index.ts",
+          factory: "createServer",
+          sdk: "v1",
+          argumentsJson: "[]",
         },
-        "/tmp/repo",
-      ),
-    ).toThrow("Adapter unsupported");
+        smoke: {
+          tool: "ping",
+          argumentsJson: "{}",
+          expectedText: "pong",
+          expectedTools: ["ping"],
+          responses: [],
+        },
+      };
+      expect(validateAdapter(output, root).files).toHaveLength(1);
+      expect(() => validateAdapter({ ...output, foo: 123 }, root)).toThrow();
+      expect(() =>
+        validateAdapter(
+          { ...output, files: [{ path: "src/__mcp_adapter__/main.ts", content: "eval('x')" }] },
+          root,
+        ),
+      ).toThrow();
+      expect(() =>
+        validateAdapter({ ...output, dependencies: { evil: "https://example.com" } }, root),
+      ).toThrow();
+      expect(() =>
+        validateAdapter({ ...output, dependencies: { agents: "^0.32.0" } }, root),
+      ).toThrow();
+      expect(adapterPrompt(config([localWorker]).servers[0] as any, "abc")).toContain(
+        "Do not read or write secrets",
+      );
+      expect(() =>
+        validateAdapter(
+          {
+            contractVersion: 1,
+            status: "unsupported",
+            reason: "Native addon",
+            entrypoint: "",
+            files: [],
+            dependencies: {},
+            reference: { module: "", factory: "", sdk: "none", argumentsJson: "" },
+            smoke: {
+              tool: "",
+              argumentsJson: "",
+              expectedText: "",
+              expectedTools: [],
+              responses: [],
+            },
+          },
+          root,
+        ),
+      ).toThrow("Adapter unsupported");
+    } finally {
+      f.cleanup();
+    }
   });
 });
 describe("Cloudflare CLI compatibility", () => {
+  test("deploys a verified build without rebuilding it", () => {
+    let invoked: { args: string[]; cwd?: string } | undefined;
+    const cf = new CfCli("/tmp/mcp", "profile", (_binary, args, options) => {
+      invoked = { args, cwd: options?.cwd };
+      return "";
+    });
+    cf.deployWorker({
+      root: "/tmp/verified",
+      entrypoint: "src/worker.ts",
+      name: "test-worker",
+      date: "2026-10-27",
+      flags: ["nodejs_compat"],
+      prebuilt: true,
+    });
+    expect(invoked).toEqual({
+      args: ["deploy", "--prebuilt", "--mode", "production", "--profile", "profile"],
+      cwd: "/tmp/verified",
+    });
+  });
+  test("writes non-secret Worker variables into Cloudflare configuration", () => {
+    const root = mkdtempSync(join(tmpdir(), "mcp-vars-test-"));
+    try {
+      const cf = new CfCli(root, undefined, () => "");
+      cf.deployWorker({
+        root,
+        entrypoint: "src/worker.ts",
+        name: "test-worker",
+        date: "2026-10-27",
+        flags: ["nodejs_compat"],
+        vars: { READ_ONLY: "true" },
+      });
+      expect(readFileSync(join(root, "cloudflare.config.ts"), "utf8")).toContain(
+        '"READ_ONLY":{"type":"text","value":"true"}',
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
   test("recognizes existing scripts via scripts-search", () => {
     const commands: string[] = [];
     const cf = new CfCli("/tmp/mcp", undefined, (_bin, args) => {
@@ -414,6 +646,27 @@ describe("Cloudflare CLI compatibility", () => {
   });
 });
 describe("safe reconciliation", () => {
+  test("a failed Worker build cannot make Cloudflare changes", () => {
+    const f = fixture();
+    try {
+      const cloud = new Fake();
+      const p = prepareGateway(config([localWorker, remote]), f.base, cloud, f.state);
+      expect(() =>
+        applyGateway(
+          p.state,
+          cloud,
+          () => {},
+          () => {
+            throw new Error("verification failed");
+          },
+        ),
+      ).toThrow("verification failed");
+      expect(cloud.actions).toEqual([]);
+      p.cleanup();
+    } finally {
+      f.cleanup();
+    }
+  });
   test("existing Bring is adopted and keeps its opaque secret", () => {
     const f = fixture();
     try {

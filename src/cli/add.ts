@@ -5,6 +5,8 @@ import { parseDocument, stringify } from "yaml";
 import { createInteractiveReporter, UserCancelledError, type Runtime } from "@sphr2k/clackcli";
 import { loadConfig, schema } from "./config";
 import { scanGitRepository, type Discovery } from "./discovery";
+import { prepareSource } from "./source";
+import { prepareBuild } from "./reconcile";
 
 function answer<T>(value: T): Exclude<T, symbol> {
   if (isCancel(value)) throw new UserCancelledError();
@@ -22,7 +24,7 @@ export async function addServer(
   const io = { input: runtime.input, output };
   const path = resolve(file);
   const before = readFileSync(path, "utf8");
-  const { config } = loadConfig(path);
+  const { config, baseDir } = loadConfig(path);
   intro("Add MCP server", { output });
   const kind = answer(
     await select({
@@ -64,6 +66,39 @@ export async function addServer(
       activity.fail("Repository scan failed");
       throw error;
     }
+    const answers: Array<{ question: string; answer: string }> = [];
+    for (let round = 0; round < 2 && scan.discovery.questions.length; round++) {
+      note(
+        "Codex needs decisions that cannot be derived from the repository. Do not enter secrets, tokens, or passwords.",
+        "Clarifications",
+        { output },
+      );
+      for (const question of scan.discovery.questions) {
+        note(question.reason, "Why this matters", { output });
+        const response = answer(
+          await select({
+            message: question.question,
+            options: question.options.map((option) => ({ value: option, label: option })),
+            ...io,
+          }),
+        );
+        answers.push({ question: question.question, answer: response });
+      }
+      const retry = createInteractiveReporter(runtime).start(
+        "Reassessing repository with your answers",
+      );
+      try {
+        scan = scanGitRepository(url, model, { ref: scan.ref, answers });
+        retry.complete("Repository reassessed");
+      } catch (error) {
+        retry.fail("Repository reassessment failed");
+        throw error;
+      }
+    }
+    if (scan.discovery.questions.length)
+      throw new Error(
+        "Codex still has unresolved questions after two clarification rounds; no configuration was written",
+      );
     note(
       `Commit: ${scan.ref}\nAdapter: ${scan.discovery.adapter}\nEntrypoint: ${scan.discovery.entrypoint || "not found"}\nSecret names: ${scan.discovery.secrets.join(", ") || "none detected"}\n${scan.discovery.notes}`,
       "Codex suggestions",
@@ -187,6 +222,17 @@ export async function addServer(
         .filter(Boolean)
         .map((s) => [s, { env: s }]),
     );
+    const vars: Record<string, string> = {};
+    for (const setting of suggestion.settings) {
+      note(setting.description, setting.name, { output });
+      vars[setting.name] = answer(
+        await select({
+          message: `Value for ${setting.name}`,
+          options: setting.options.map((value) => ({ value, label: value || "(empty)" })),
+          ...io,
+        }),
+      );
+    }
     server = {
       id,
       name,
@@ -199,6 +245,7 @@ export async function addServer(
         compatibilityFlags: ["nodejs_compat"],
         path: "/mcp",
         secrets,
+        ...(Object.keys(vars).length ? { vars } : {}),
       },
       adapter: { mode: adapter, ...(model ? { model } : {}) },
       auth: { type: "generated-bearer" },
@@ -207,6 +254,27 @@ export async function addServer(
   }
   const next = schema.parse({ ...config, servers: [...config.servers, server] });
   const candidate = next.servers[next.servers.length - 1];
+  if (candidate.type === "worker" && candidate.adapter.mode === "codex") {
+    const activity = createInteractiveReporter(runtime).start(
+      "Building and checking the generated adapter",
+    );
+    let source: ReturnType<typeof prepareSource> | undefined;
+    try {
+      source = prepareSource(candidate, baseDir);
+      prepareBuild(candidate, source);
+      activity.complete("Adapter build and MCP checks passed");
+      note(
+        "The adapter is generated again and reverified during apply. No Worker or secret has been created.",
+        "Verification",
+        { output },
+      );
+    } catch (error) {
+      activity.fail("Adapter verification failed; no configuration was saved");
+      throw error;
+    } finally {
+      source?.cleanup();
+    }
+  }
   const doc = parseDocument(before);
   doc.addIn(["servers"], server);
   note(stringify(server).trim(), "Proposed configuration", { output });
