@@ -1,5 +1,10 @@
 import { createMcpHandler } from "agents/mcp/server";
-import { createBringServer } from "bring-mcp/build/src/server.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { registerListTools } from "bring-mcp/build/src/tools/listTools.js";
+import { registerItemTools } from "bring-mcp/build/src/tools/itemTools.js";
+import { registerUserTools } from "bring-mcp/build/src/tools/userTools.js";
+import { registerCatalogTools } from "bring-mcp/build/src/tools/catalogTools.js";
+import { SERVER_INSTRUCTIONS } from "bring-mcp/build/src/server.js";
 import { BringClient } from "bring-mcp/build/src/bringClient.js";
 
 type Env = {
@@ -50,7 +55,22 @@ export default {
     if (!email || !bring?.password) {
       return new Response("Credential configuration unavailable", { status: 503, headers: responseHeaders });
     }
-    const handler = createMcpHandler(() => createBringServer(new BringClient(email, bring.password), "1.1.10"));
+    const handler = createMcpHandler(() => {
+      // Use the SDK's ESM McpServer instance so the modern
+      // 2026-07-28 server/discover protocol works in Cloudflare Workers.
+      // bring-mcp ships its factory as CommonJS and registers only legacy versions.
+      const server = new McpServer(
+        { name: "bring-mcp", title: "Bring! Shopping Lists", version: "1.1.10",
+          description: "Read and update Bring! shopping lists through the unofficial Bring! API." },
+        { instructions: SERVER_INSTRUCTIONS },
+      );
+      const client = new BringClient(email, bring.password);
+      registerListTools(server, client);
+      registerItemTools(server, client);
+      registerUserTools(server, client);
+      registerCatalogTools(server, client);
+      return server;
+    });
     return handler(request, env);
   },
 };
