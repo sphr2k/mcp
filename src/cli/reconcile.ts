@@ -1,6 +1,6 @@
 import { randomBytes, createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync, rmSync } from "node:fs";
-import { resolve, join, dirname } from "node:path";
+import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
+import { join, dirname } from "node:path";
 import { execFileSync } from "node:child_process";
 import type { Plan, Prepared } from "@sphr2k/clackcli";
 import type { GatewayConfig, WorkerServer, Server } from "./config";
@@ -17,18 +17,27 @@ type Operation =
   | { type: "deploy-worker"; server: WorkerServer; reason: "new" | "changed" }
   | { type: "adopt-worker"; server: WorkerServer }
   | { type: "provision-secret"; server: WorkerServer };
-export interface LocalState { version: 1; workers: Record<string, string>; }
+export interface LocalState {
+  version: 1;
+  workers: Record<string, string>;
+}
 export interface ReconcileState {
-  config: GatewayConfig; baseDir: string; operations: Operation[];
-  sources: Map<string, PreparedSource>; existing: Map<string, ServerRemote>;
-  portal?: PortalRemote; localState: LocalState; localStatePath: string;
+  config: GatewayConfig;
+  baseDir: string;
+  operations: Operation[];
+  sources: Map<string, PreparedSource>;
+  existing: Map<string, ServerRemote>;
+  portal?: PortalRemote;
+  localState: LocalState;
+  localStatePath: string;
 }
 export interface PreparedGateway extends Prepared<ReconcileState> {}
 export const emptyState = (): LocalState => ({ version: 1, workers: {} });
 export function readState(file: string): LocalState {
   if (!existsSync(file)) return emptyState();
   const json = JSON.parse(readFileSync(file, "utf8"));
-  if (json.version !== 1 || !json.workers || typeof json.workers !== "object") throw new Error("Invalid local state file");
+  if (json.version !== 1 || !json.workers || typeof json.workers !== "object")
+    throw new Error("Invalid local state file");
   return json;
 }
 function saveState(file: string, state: LocalState) {
@@ -43,38 +52,60 @@ function remoteEndpoint(c: GatewayConfig, s: Server): string {
 function expectedAuth(s: Server): string {
   return s.auth.type === "none" ? "unauthenticated" : "bearer";
 }
-function portalPayload(c: GatewayConfig, old?: PortalRemote, members?: NonNullable<PortalRemote["servers"]>) {
+function portalPayload(
+  c: GatewayConfig,
+  old?: PortalRemote,
+  members?: NonNullable<PortalRemote["servers"]>,
+) {
   return {
     ...(old ? {} : { id: c.portal.id }),
-    name: c.portal.name, hostname: c.portal.hostname,
+    name: c.portal.name,
+    hostname: c.portal.hostname,
     code_mode: c.portal.codeMode,
     secure_web_gateway: c.portal.secureWebGateway,
     ...(old?.description ? { description: old.description } : {}),
     servers: members || old?.servers || [],
   };
 }
-export function prepareGateway(c: GatewayConfig, baseDir: string, cf: Cloudflare, stateFile: string, forceWorkerIds: ReadonlySet<string> = new Set()): PreparedGateway {
+export function prepareGateway(
+  c: GatewayConfig,
+  baseDir: string,
+  cf: Cloudflare,
+  stateFile: string,
+  forceWorkerIds: ReadonlySet<string> = new Set(),
+): PreparedGateway {
   const sources = new Map<string, PreparedSource>();
   try {
     const localState = readState(stateFile);
     const portal = cf.portal(c.portal.id);
-    const existing = new Map(cf.servers().map(s => [s.id, s]));
+    const existing = new Map(cf.servers().map((s) => [s.id, s]));
     const operations: Operation[] = [];
     if (!portal) operations.push({ type: "create-portal" });
-    else if (portal.hostname !== c.portal.hostname || portal.name !== c.portal.name ||
-      portal.code_mode !== c.portal.codeMode || !!portal.secure_web_gateway !== c.portal.secureWebGateway) {
+    else if (
+      portal.hostname !== c.portal.hostname ||
+      portal.name !== c.portal.name ||
+      portal.code_mode !== c.portal.codeMode ||
+      !!portal.secure_web_gateway !== c.portal.secureWebGateway
+    ) {
       operations.push({ type: "update-portal" });
     }
-    const members = new Set((portal?.servers || []).map(s => s.server_id));
-    const desired = new Set(c.servers.filter(s => s.enabled).map(s => s.id));
-    const removed = [...members].filter(id => !desired.has(id));
+    const members = new Set((portal?.servers || []).map((s) => s.server_id));
+    const desired = new Set(c.servers.filter((s) => s.enabled).map((s) => s.id));
+    const removed = [...members].filter((id) => !desired.has(id));
     if (removed.length) operations.push({ type: "attach-servers" });
     for (const server of c.servers) {
       if (!server.enabled) continue;
       const upstream = existing.get(server.id);
       const endpoint = remoteEndpoint(c, server);
-      if (upstream && (upstream.hostname !== endpoint || upstream.auth_type !== expectedAuth(server))) {
-        throw new Error("Existing upstream drift for " + server.id + ": URL/auth type changes require explicit migration");
+      if (
+        upstream &&
+        (upstream.hostname !== endpoint || upstream.auth_type !== expectedAuth(server))
+      ) {
+        throw new Error(
+          "Existing upstream drift for " +
+            server.id +
+            ": URL/auth type changes require explicit migration",
+        );
       }
       if (server.type === "worker") {
         const source = prepareSource(server, baseDir);
@@ -83,10 +114,17 @@ export function prepareGateway(c: GatewayConfig, baseDir: string, cf: Cloudflare
         const previous = localState.workers[server.worker.name];
         // A change of Worker deployment parameters or selected adapter model
         // changes the desired artifact even when the source is unchanged.
-        source.fingerprint = createHash("sha256").update(source.fingerprint)
-          .update(JSON.stringify({ worker: server.worker, adapter: server.adapter })).digest("hex");
+        source.fingerprint = createHash("sha256")
+          .update(source.fingerprint)
+          .update(JSON.stringify({ worker: server.worker, adapter: server.adapter }))
+          .digest("hex");
         if (!found) {
-          if (upstream) throw new Error("Worker " + server.worker.name + " is missing but Portal stores an opaque credential; use explicit repair");
+          if (upstream)
+            throw new Error(
+              "Worker " +
+                server.worker.name +
+                " is missing but Portal stores an opaque credential; use explicit repair",
+            );
           operations.push({ type: "deploy-worker", server, reason: "new" });
         } else if (forceWorkerIds.has(server.id)) {
           operations.push({ type: "deploy-worker", server, reason: "changed" });
@@ -103,27 +141,67 @@ export function prepareGateway(c: GatewayConfig, baseDir: string, cf: Cloudflare
       if (!members.has(server.id)) {
         members.add(server.id);
         // Attach as a single portal update after server creation.
-        if (!operations.some(op => op.type === "attach-servers")) operations.push({ type: "attach-servers" });
+        if (!operations.some((op) => op.type === "attach-servers"))
+          operations.push({ type: "attach-servers" });
       }
     }
     const changes = operations.map((o) => {
-      if (o.type === "create-portal") return { description: "Create Cloudflare MCP Portal", after: c.portal.hostname };
-      if (o.type === "update-portal") return { description: "Update Portal metadata", after: c.portal.hostname };
-      if (o.type === "create-server") return { description: "Register MCP upstream " + o.server.id, after: remoteEndpoint(c, o.server) };
-      if (o.type === "attach-servers") return { description: "Reconcile Portal member servers", ...(removed.length ? { before: "Remove: " + removed.join(", ") } : {}) };
-      if (o.type === "adopt-worker") return { description: "Adopt existing Worker without deploying", after: o.server.worker.name };
-      if (o.type === "provision-secret") return { description: "Generate fresh Worker / Portal Bearer pair", after: o.server.id };
+      if (o.type === "create-portal")
+        return { description: "Create Cloudflare MCP Portal", after: c.portal.hostname };
+      if (o.type === "update-portal")
+        return { description: "Update Portal metadata", after: c.portal.hostname };
+      if (o.type === "create-server")
+        return {
+          description: "Register MCP upstream " + o.server.id,
+          after: remoteEndpoint(c, o.server),
+        };
+      if (o.type === "attach-servers")
+        return {
+          description: "Reconcile Portal member servers",
+          ...(removed.length ? { before: "Remove: " + removed.join(", ") } : {}),
+        };
+      if (o.type === "adopt-worker")
+        return {
+          description: "Adopt existing Worker without deploying",
+          after: o.server.worker.name,
+        };
+      if (o.type === "provision-secret")
+        return { description: "Generate fresh Worker / Portal Bearer pair", after: o.server.id };
       return { description: "Deploy Worker " + o.server.worker.name, after: o.reason };
     });
-    const risks = operations.filter(o => o.type === "deploy-worker").map(o => ({
-      description: "Cloudflare Worker will publish a new version: " + (o as Extract<Operation, {type:"deploy-worker"}>).server.worker.name,
-      level: "medium" as const,
-    }));
-    const plan: Plan = { summary: "Reconcile " + c.portal.hostname + " (" + operations.length + " operations)", changes, risks };
-    return { plan, state: { config: c, baseDir, operations, sources, existing, portal, localState, localStatePath: stateFile }, cleanup: () => {
-      for (const source of sources.values()) source.cleanup();
-    }};
-  } catch (error) { for (const source of sources.values()) source.cleanup(); throw error; }
+    const risks = operations
+      .filter((o) => o.type === "deploy-worker")
+      .map((o) => ({
+        description:
+          "Cloudflare Worker will publish a new version: " +
+          (o as Extract<Operation, { type: "deploy-worker" }>).server.worker.name,
+        level: "medium" as const,
+      }));
+    const plan: Plan = {
+      summary: "Reconcile " + c.portal.hostname + " (" + operations.length + " operations)",
+      changes,
+      risks,
+    };
+    return {
+      plan,
+      state: {
+        config: c,
+        baseDir,
+        operations,
+        sources,
+        existing,
+        portal,
+        localState,
+        localStatePath: stateFile,
+      },
+      cleanup: () => {
+        for (const source of sources.values()) source.cleanup();
+      },
+    };
+  } catch (error) {
+    for (const source of sources.values()) source.cleanup();
+    throw error;
+  }
 }
 function prepareBuild(server: WorkerServer, source: PreparedSource) {
   const root = source.path;
@@ -135,25 +213,44 @@ function prepareBuild(server: WorkerServer, source: PreparedSource) {
     const pkg = existsSync(filename) ? JSON.parse(readFileSync(filename, "utf8")) : {};
     pkg.type = "module";
     pkg.private = true;
-    pkg.dependencies = { ...(pkg.dependencies || {}), ...adapter.dependencies,
-      "agents": "0.32.0", "@modelcontextprotocol/server": "2.4.0", "zod": "4.6.5" };
+    pkg.dependencies = {
+      ...pkg.dependencies,
+      ...adapter.dependencies,
+      agents: "0.32.0",
+      "@modelcontextprotocol/server": "2.4.0",
+      zod: "4.6.5",
+    };
     // The generic adapter is always generated in the sanitized temporary checkout.
     delete pkg.scripts;
     writeFileSync(filename, JSON.stringify(pkg, null, 2));
   }
-  if (!existsSync(resolveWithin(root, entrypoint))) throw new Error("Build entrypoint missing: " + entrypoint);
-  if (!existsSync(join(root, "package.json"))) throw new Error("Worker project needs package.json: " + server.id);
+  if (!existsSync(resolveWithin(root, entrypoint)))
+    throw new Error("Build entrypoint missing: " + entrypoint);
+  if (!existsSync(join(root, "package.json")))
+    throw new Error("Worker project needs package.json: " + server.id);
   const packagePath = join(root, "package.json");
   const pkg = JSON.parse(readFileSync(packagePath, "utf8"));
-  pkg.devDependencies = { ...(pkg.devDependencies || {}), cf: "1.0.0-beta.18", "@cloudflare/vite-plugin": "2.0.0-beta.v.9", vite: "8.3.5" };
+  pkg.devDependencies = {
+    ...pkg.devDependencies,
+    cf: "1.0.0-beta.18",
+    "@cloudflare/vite-plugin": "2.0.0-beta.v.9",
+    vite: "8.3.5",
+  };
   writeFileSync(packagePath, JSON.stringify(pkg, null, 2));
   // Build from a sanitized source snapshot; dependency lifecycle scripts are forbidden.
   execFileSync("bun", ["install", "--ignore-scripts", "--no-save"], {
-    cwd: root, timeout: 120_000, maxBuffer: 1024 * 1024, stdio: "pipe",
+    cwd: root,
+    timeout: 120_000,
+    maxBuffer: 1024 * 1024,
+    stdio: "pipe",
   });
   return { root, entrypoint };
 }
-export function applyGateway(state: ReconcileState, cf: Cloudflare, notify: (s: string) => void = () => {}) {
+export function applyGateway(
+  state: ReconcileState,
+  cf: Cloudflare,
+  notify: (s: string) => void = () => {},
+) {
   const { config: c, operations, sources, existing, localState, localStatePath } = state;
   const workers = new Set<string>();
   const pendingTokens = new Map<string, string>();
@@ -161,7 +258,15 @@ export function applyGateway(state: ReconcileState, cf: Cloudflare, notify: (s: 
   for (const op of operations) {
     if (op.type !== "deploy-worker" || op.reason !== "new") continue;
     for (const [name, binding] of Object.entries(op.server.worker.secrets)) {
-      if (!process.env[binding.env]) throw new Error("Missing required environment secret " + binding.env + " for Worker " + op.server.worker.name + " binding " + name);
+      if (!process.env[binding.env])
+        throw new Error(
+          "Missing required environment secret " +
+            binding.env +
+            " for Worker " +
+            op.server.worker.name +
+            " binding " +
+            name,
+        );
     }
   }
   // Deployment precedes registration so Portal never advertises a nonfunctional endpoint.
@@ -171,13 +276,19 @@ export function applyGateway(state: ReconcileState, cf: Cloudflare, notify: (s: 
     const build = prepareBuild(s, sources.get(s.id)!);
     notify("Deploying " + s.worker.name);
     cf.deployWorker({
-      root: build.root, entrypoint: build.entrypoint, name: s.worker.name,
-      date: s.worker.compatibilityDate, flags: s.worker.compatibilityFlags,
+      root: build.root,
+      entrypoint: build.entrypoint,
+      name: s.worker.name,
+      date: s.worker.compatibilityDate,
+      flags: s.worker.compatibilityFlags,
     });
     workers.add(s.id);
     if (op.reason === "new") {
       for (const [name, binding] of Object.entries(s.worker.secrets)) {
-        if (name === "MCP_UPSTREAM_TOKEN") throw new Error("MCP_UPSTREAM_TOKEN is controller-managed and must not be set as a worker.secrets binding");
+        if (name === "MCP_UPSTREAM_TOKEN")
+          throw new Error(
+            "MCP_UPSTREAM_TOKEN is controller-managed and must not be set as a worker.secrets binding",
+          );
         cf.putWorkerSecret(s.worker.name, name, process.env[binding.env]!);
       }
       const token = randomBytes(32).toString("hex");
@@ -202,7 +313,7 @@ export function applyGateway(state: ReconcileState, cf: Cloudflare, notify: (s: 
     pendingTokens.set(op.server.id, token);
     notify("Generated shared upstream credential for " + op.server.id);
   }
-  if (operations.some(op => op.type === "create-portal")) {
+  if (operations.some((op) => op.type === "create-portal")) {
     cf.createPortal(portalPayload(c));
     notify("Created Portal " + c.portal.id);
   }
@@ -215,45 +326,70 @@ export function applyGateway(state: ReconcileState, cf: Cloudflare, notify: (s: 
     if (s.auth.type !== "none" && (!auth_credentials || auth_credentials.length < 32)) {
       throw new Error("Missing generated or provided bearer token for " + s.id);
     }
-    const body: Record<string, unknown> = { id: s.id, name: s.name,
-      hostname: remoteEndpoint(c, s), description: s.description || "",
+    const body: Record<string, unknown> = {
+      id: s.id,
+      name: s.name,
+      hostname: remoteEndpoint(c, s),
+      description: s.description || "",
       auth_type: expectedAuth(s),
-      ...(auth_credentials ? { auth_credentials } : {}) };
+      ...(auth_credentials ? { auth_credentials } : {}),
+    };
     cf.createServer(body);
-    existing.set(s.id, { id: s.id, name: s.name, hostname: remoteEndpoint(c, s), auth_type: expectedAuth(s) });
+    existing.set(s.id, {
+      id: s.id,
+      name: s.name,
+      hostname: remoteEndpoint(c, s),
+      auth_type: expectedAuth(s),
+    });
     notify("Registered " + s.id);
   }
-  const desired = new Set(c.servers.filter(s => s.enabled).map(s => s.id));
-  const attached = (state.portal?.servers || []).filter(s => desired.has(s.server_id));
-  const ids = new Set(attached.map(x => x.server_id));
-  for (const s of c.servers) if (s.enabled && !ids.has(s.id)) {
-    attached.push({ server_id: s.id, on_behalf: false }); ids.add(s.id);
-  }
-  if (operations.some(op => op.type === "update-portal" || op.type === "attach-servers")) {
-    cf.updatePortal(c.portal.id, portalPayload(c, state.portal || { id: c.portal.id, name: c.portal.name, hostname: c.portal.hostname }, attached));
+  const desired = new Set(c.servers.filter((s) => s.enabled).map((s) => s.id));
+  const attached = (state.portal?.servers || []).filter((s) => desired.has(s.server_id));
+  const ids = new Set(attached.map((x) => x.server_id));
+  for (const s of c.servers)
+    if (s.enabled && !ids.has(s.id)) {
+      attached.push({ server_id: s.id, on_behalf: false });
+      ids.add(s.id);
+    }
+  if (operations.some((op) => op.type === "update-portal" || op.type === "attach-servers")) {
+    cf.updatePortal(
+      c.portal.id,
+      portalPayload(
+        c,
+        state.portal || { id: c.portal.id, name: c.portal.name, hostname: c.portal.hostname },
+        attached,
+      ),
+    );
     notify("Updated Portal membership/settings");
-  } else if (operations.some(op => op.type === "create-portal") && attached.length) {
+  } else if (operations.some((op) => op.type === "create-portal") && attached.length) {
     cf.updatePortal(c.portal.id, portalPayload(c, undefined, attached));
   }
-  const syncIds = new Set([...workers, ...operations.filter(op => op.type === "create-server")
-    .map(op => (op as Extract<Operation,{type:"create-server"}>).server.id)]);
+  const syncIds = new Set([
+    ...workers,
+    ...operations
+      .filter((op) => op.type === "create-server")
+      .map((op) => (op as Extract<Operation, { type: "create-server" }>).server.id),
+  ]);
   for (const id of syncIds) {
     const result = cf.syncServer(id);
-    if (result.status !== "ready") throw new Error("MCP capability sync failed for " + id + ": " + result.status);
+    if (result.status !== "ready")
+      throw new Error("MCP capability sync failed for " + id + ": " + result.status);
     notify("Ready: " + id + " (" + (result.tools?.length ?? 0) + " tools)");
   }
   return { operations: operations.length, synced: [...syncIds] };
 }
 export function rotateGeneratedBearer(c: GatewayConfig, s: Server, cf: Cloudflare) {
-  if (s.type !== "worker" || s.auth.type !== "generated-bearer") throw new Error("Rotation requires a generated-bearer worker");
+  if (s.type !== "worker" || s.auth.type !== "generated-bearer")
+    throw new Error("Rotation requires a generated-bearer worker");
   if (!cf.worker(s.worker.name)) throw new Error("Worker not found");
-  const remote = cf.servers().find(x => x.id === s.id);
+  const remote = cf.servers().find((x) => x.id === s.id);
   if (!remote) throw new Error("Portal upstream not found");
   const token = randomBytes(32).toString("hex");
   // Repeated rotation after a partial failure restores matching credentials.
   cf.putWorkerSecret(s.worker.name, "MCP_UPSTREAM_TOKEN", token);
   cf.updateServer(s.id, { auth_credentials: token });
   const result = cf.syncServer(s.id);
-  if (result.status !== "ready") throw new Error("Secret rotated but capability sync failed; re-run rotate: " + s.id);
+  if (result.status !== "ready")
+    throw new Error("Secret rotated but capability sync failed; re-run rotate: " + s.id);
   return { server: s.id, status: "rotated", tools: result.tools?.length ?? 0 };
 }

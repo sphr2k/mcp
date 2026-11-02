@@ -1,30 +1,27 @@
 {
   "name": "@homelab/bring-mcp-worker",
-  "private": true,
   "version": "0.1.0",
+  "private": true,
   "type": "module",
   "scripts": {
-    "check": "bun run check:fork && bun run check:cli && bun run test && cf deploy --dry-run",
+    "check": "vp check --deny-warnings && bun run typecheck && bun run test && cf deploy --dry-run",
     "dev": "cf dev",
-    "deploy": "cf deploy",
-    "check:fork": "cd /tmp && bun check -p \"$OLDPWD/workers/bring/vendor/bring-mcp-catalog/tsconfig.json\"",
-    "portal:plan": "bun src/cli/index.ts plan",
-    "portal:apply": "bun src/cli/index.ts apply",
-    "portal:validate": "bun src/cli/index.ts validate",
-    "portal:auth": "bash scripts/auth.sh",
+    "auth": "bash scripts/auth.sh",
     "gateway": "bun src/cli/index.ts",
-    "portal:rotate": "bun src/cli/index.ts rotate",
-    "check:cli": "cd /tmp && bun check -p \"$OLDPWD/tsconfig.cli.json\"",
-    "test": "bun test tests/reconcile.test.ts"
+    "typecheck": "cd /tmp && bun check -p \"$OLDPWD/workers/bring/vendor/bring-mcp-catalog/tsconfig.json\" && bun check -p \"$OLDPWD/tsconfig.cli.json\"",
+    "test": "bun test tests/reconcile.test.ts",
+    "lint": "vp lint --deny-warnings",
+    "format": "vp fmt"
   },
   "dependencies": {
+    "@clack/prompts": "^1.8.0",
     "@modelcontextprotocol/server": "2.4.0",
+    "@sphr2k/clackcli": "file:vendor/clackcli",
     "agents": "0.32.0",
     "bring-shopping": "2.0.1",
     "dotenv": "17.4.2",
     "yaml": "^2.8.0",
-    "zod": "^4.6.5",
-    "@sphr2k/clackcli": "file:vendor/clackcli"
+    "zod": "^4.6.5"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "^2.0.0-beta.v.9",
@@ -32,7 +29,8 @@
     "@types/node": "^26.6.2",
     "cf": "1.0.0-beta.18",
     "typescript": "^6.0.3",
-    "vite": "^8.3.0"
+    "vite": "^8.3.0",
+    "vite-plus": "^1.4.0"
   },
   "packageManager": "bun@1.4.3"
 }

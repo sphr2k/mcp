@@ -43,15 +43,24 @@ export default {
     try {
       creds = JSON.parse(env.MCP_CREDENTIALS);
     } catch {
-      return new Response("Credential configuration unavailable", { status: 503, headers: responseHeaders });
+      return new Response("Credential configuration unavailable", {
+        status: 503,
+        headers: responseHeaders,
+      });
     }
-    const bring = (creds as { bring?: { username?: string; email?: string; password?: string } }).bring;
+    const bring = (creds as { bring?: { username?: string; email?: string; password?: string } })
+      .bring;
     const email = bring?.username || bring?.email;
     if (!email || !bring?.password) {
-      return new Response("Credential configuration unavailable", { status: 503, headers: responseHeaders });
+      return new Response("Credential configuration unavailable", {
+        status: 503,
+        headers: responseHeaders,
+      });
     }
     // ESM source and Cloudflare Agents SDK share the same MCP SDK instance.
-    const handler = createMcpHandler(() => createBringServer(new BringClient(email, bring.password), "0.3.0"));
+    const handler = createMcpHandler(() =>
+      createBringServer(new BringClient(email, bring.password), "0.3.0"),
+    );
     return handler(request, env);
   },
 };

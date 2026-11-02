@@ -1,0 +1,227 @@
+import { confirm, intro, isCancel, note, select, text } from "@clack/prompts";
+import { readFileSync, writeFileSync, renameSync, unlinkSync, statSync } from "node:fs";
+import { resolve } from "node:path";
+import { parseDocument, stringify } from "yaml";
+import { createInteractiveReporter, UserCancelledError, type Runtime } from "@sphr2k/clackcli";
+import { loadConfig, schema } from "./config";
+import { scanGitRepository, type Discovery } from "./discovery";
+
+function answer<T>(value: T): Exclude<T, symbol> {
+  if (isCancel(value)) throw new UserCancelledError();
+  return value as Exclude<T, symbol>;
+}
+
+export async function addServer(
+  runtime: Runtime,
+  file: string,
+  model?: string,
+): Promise<{ id: string; config: string } | undefined> {
+  if (!runtime.capabilities.interactive)
+    throw new Error("gateway add requires an interactive terminal");
+  const output = runtime.stderr;
+  const io = { input: runtime.input, output };
+  const path = resolve(file);
+  const before = readFileSync(path, "utf8");
+  const { config } = loadConfig(path);
+  intro("Add MCP server", { output });
+  const kind = answer(
+    await select({
+      message: "Where does the server run?",
+      options: [
+        { value: "remote" as const, label: "Existing HTTP endpoint" },
+        { value: "git" as const, label: "Build a Worker from a Git repository" },
+      ],
+      ...io,
+    }),
+  );
+  let scan: { ref: string; discovery: Discovery } | undefined;
+  let url = "";
+  if (kind === "git") {
+    url = answer(
+      await text({
+        message: "HTTPS Git repository URL",
+        validate: (value = "") => {
+          try {
+            const u = new URL(value);
+            if (u.protocol === "https:" && !u.username && !u.password && !u.search && !u.hash)
+              return;
+          } catch {}
+          return "Enter an HTTPS URL without credentials, query or fragment";
+        },
+        ...io,
+      }),
+    );
+    note(
+      "Scanning the repository with Codex. The resulting commit and suggestions will be shown before saving.",
+      "Repository scan",
+      { output },
+    );
+    const activity = createInteractiveReporter(runtime).start("Scanning repository with Codex");
+    try {
+      scan = scanGitRepository(url, model);
+      activity.complete("Repository scan complete");
+    } catch (error) {
+      activity.fail("Repository scan failed");
+      throw error;
+    }
+    note(
+      `Commit: ${scan.ref}\nAdapter: ${scan.discovery.adapter}\nEntrypoint: ${scan.discovery.entrypoint || "not found"}\nSecret names: ${scan.discovery.secrets.join(", ") || "none detected"}\n${scan.discovery.notes}`,
+      "Codex suggestions",
+      { output },
+    );
+    if (scan.discovery.adapter === "unsupported")
+      throw new Error("Codex reports this repository unsupported; no configuration was written");
+  }
+  const id = answer(
+    await text({
+      message: "Server ID",
+      validate: (value = "") => {
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) || value.length > 32)
+          return "Use lowercase letters, numbers and hyphens (up to 32 characters)";
+        if (config.servers.some((s) => s.id === value)) return "Server ID already exists";
+      },
+      ...io,
+    }),
+  );
+  const name = answer(
+    await text({
+      message: "Display name",
+      initialValue: scan?.discovery.name || id,
+      validate: (value = "") => (value.trim() ? undefined : "Name is required"),
+      ...io,
+    }),
+  );
+  let server: unknown;
+  if (kind === "remote") {
+    const endpoint = answer(
+      await text({
+        message: "MCP endpoint URL",
+        validate: (value = "") => {
+          try {
+            const u = new URL(value);
+            if (u.protocol === "https:" && !u.username && !u.password && !u.hash) return;
+          } catch {}
+          return "Enter an HTTPS URL without credentials or fragment";
+        },
+        ...io,
+      }),
+    );
+    const authType = answer(
+      await select({
+        message: "Upstream authentication",
+        options: [
+          { value: "none" as const, label: "None" },
+          { value: "bearer" as const, label: "Bearer token from environment" },
+        ],
+        ...io,
+      }),
+    );
+    const tokenEnv =
+      authType === "bearer"
+        ? answer(
+            await text({
+              message: "Environment variable containing the token",
+              validate: (value = "") =>
+                /^[A-Z_][A-Z0-9_]*$/.test(value)
+                  ? undefined
+                  : "Use an uppercase environment variable name",
+              ...io,
+            }),
+          )
+        : undefined;
+    server = {
+      id,
+      name,
+      type: "remote",
+      transport: "streamable-http",
+      url: endpoint,
+      auth: tokenEnv ? { type: "bearer", tokenEnv } : { type: "none" },
+      enabled: true,
+    };
+  } else {
+    const suggestion = scan!.discovery;
+    const entrypoint = answer(
+      await text({
+        message: "Source entrypoint (relative path)",
+        initialValue: suggestion.entrypoint || "src/index.ts",
+        validate: (value = "") =>
+          value && !value.startsWith("/") && !value.split("/").includes("..")
+            ? undefined
+            : "Enter a relative path inside the repository",
+        ...io,
+      }),
+    );
+    const adapter = answer(
+      await select({
+        message: "Worker adapter",
+        initialValue: suggestion.adapter === "native" ? "native" : "codex",
+        options: [
+          { value: "native" as const, label: "Native Cloudflare Worker" },
+          { value: "codex" as const, label: "Generate an adapter with Codex" },
+        ],
+        ...io,
+      }),
+    );
+    const suggestedSecrets = [
+      ...new Set(suggestion.secrets.filter((s) => s !== "MCP_UPSTREAM_TOKEN")),
+    ];
+    const secretNames = answer(
+      await text({
+        message: "Required Worker secret binding names (comma-separated; optional)",
+        initialValue: suggestedSecrets.join(", "),
+        validate: (value = "") =>
+          value
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+            .every((s) => /^[A-Z_][A-Z0-9_]*$/.test(s) && s !== "MCP_UPSTREAM_TOKEN")
+            ? undefined
+            : "Use uppercase names; MCP_UPSTREAM_TOKEN is managed automatically",
+        ...io,
+      }),
+    );
+    const secrets = Object.fromEntries(
+      secretNames
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map((s) => [s, { env: s }]),
+    );
+    server = {
+      id,
+      name,
+      type: "worker",
+      source: { type: "git", url, ref: scan!.ref, path: "." },
+      worker: {
+        name: `${id.slice(0, 28).replace(/-+$/, "")}-mcp`,
+        entrypoint,
+        compatibilityDate: new Date().toISOString().slice(0, 10),
+        compatibilityFlags: ["nodejs_compat"],
+        path: "/mcp",
+        secrets,
+      },
+      adapter: { mode: adapter, ...(model ? { model } : {}) },
+      auth: { type: "generated-bearer" },
+      enabled: true,
+    };
+  }
+  const next = schema.parse({ ...config, servers: [...config.servers, server] });
+  const candidate = next.servers[next.servers.length - 1];
+  const doc = parseDocument(before);
+  doc.addIn(["servers"], server);
+  note(stringify(server).trim(), "Proposed configuration", { output });
+  if (!answer(await confirm({ message: `Save ${candidate.id} to ${path}?`, ...io })))
+    return undefined;
+  if (readFileSync(path, "utf8") !== before)
+    throw new Error("Configuration changed during the dialog; no changes were saved");
+  const temp = `${path}.${process.pid}.tmp`;
+  try {
+    writeFileSync(temp, doc.toString(), { flag: "wx", mode: statSync(path).mode & 0o777 });
+    renameSync(temp, path);
+  } finally {
+    try {
+      unlinkSync(temp);
+    } catch {}
+  }
+  return { id: candidate.id, config: path };
+}
