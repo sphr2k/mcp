@@ -100,7 +100,7 @@ export async function addServer(
         "Codex still has unresolved questions after two clarification rounds; no configuration was written",
       );
     note(
-      `Commit: ${scan.ref}\nAdapter: ${scan.discovery.adapter}\nEntrypoint: ${scan.discovery.entrypoint || "not found"}\nSecret names: ${scan.discovery.secrets.join(", ") || "none detected"}\n${scan.discovery.notes}`,
+      `Commit: ${scan.ref}\nAdapter: ${scan.discovery.adapter}\nEntrypoint: ${scan.discovery.entrypoint || "not found"}\nSecret names: ${scan.discovery.secrets.join(", ") || "none detected"}\nSettings: ${scan.discovery.settings.map((setting) => setting.name).join(", ") || "none detected"}\n${scan.discovery.notes}`,
       "Codex suggestions",
       { output },
     );
@@ -109,7 +109,10 @@ export async function addServer(
   }
   const id = answer(
     await text({
-      message: "Server ID",
+      message:
+        kind === "git"
+          ? "Server ID (used in configuration and Worker name)"
+          : "Server ID (used in configuration)",
       validate: (value = "") => {
         if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) || value.length > 32)
           return "Use lowercase letters, numbers and hyphens (up to 32 characters)";
@@ -120,8 +123,11 @@ export async function addServer(
   );
   const name = answer(
     await text({
-      message: "Display name",
-      initialValue: scan?.discovery.name || id,
+      message: "Display name (shown in the Portal)",
+      initialValue: id
+        .split("-")
+        .map((word) => word[0].toUpperCase() + word.slice(1))
+        .join(" "),
       validate: (value = "") => (value.trim() ? undefined : "Name is required"),
       ...io,
     }),
@@ -186,17 +192,8 @@ export async function addServer(
         ...io,
       }),
     );
-    const adapter = answer(
-      await select({
-        message: "Worker adapter",
-        initialValue: suggestion.adapter === "native" ? "native" : "codex",
-        options: [
-          { value: "native" as const, label: "Native Cloudflare Worker" },
-          { value: "codex" as const, label: "Generate an adapter with Codex" },
-        ],
-        ...io,
-      }),
-    );
+    const adapter = suggestion.adapter;
+    if (adapter === "unsupported") throw new Error("Unsupported Worker adapter");
     const suggestedSecrets = [
       ...new Set(suggestion.secrets.filter((s) => s !== "MCP_UPSTREAM_TOKEN")),
     ];
@@ -225,13 +222,44 @@ export async function addServer(
     const vars: Record<string, string> = {};
     for (const setting of suggestion.settings) {
       note(setting.description, setting.name, { output });
-      vars[setting.name] = answer(
+      const selected = answer(
         await select({
           message: `Value for ${setting.name}`,
-          options: setting.options.map((value) => ({ value, label: value || "(empty)" })),
+          options: [
+            ...setting.options.map((value) => ({ value: `value:${value}`, label: value })),
+            { value: "default", label: "Use upstream default" },
+            ...(setting.kind === "choice" ? [] : [{ value: "custom", label: "Enter a value" }]),
+          ],
           ...io,
         }),
       );
+      if (selected === "default") continue;
+      if (selected.startsWith("value:")) {
+        vars[setting.name] = selected.slice(6);
+      } else {
+        vars[setting.name] = answer(
+          await text({
+            message: `Enter a non-secret value for ${setting.name}`,
+            validate: (value = "") => {
+              if (!value.trim() || value.length > 4096)
+                return "Enter a value of up to 4096 characters";
+              if (setting.kind === "url") {
+                try {
+                  const url = new URL(value);
+                  if (
+                    (url.protocol === "https:" || url.protocol === "http:") &&
+                    !url.username &&
+                    !url.password
+                  )
+                    return;
+                } catch {}
+                return "Enter an HTTP(S) URL without credentials";
+              }
+            },
+            ...io,
+          }),
+        );
+      }
     }
     server = {
       id,

@@ -252,6 +252,28 @@ describe("configuration and sources", () => {
       expect(() =>
         validateDiscovery({ ...result, secrets: ["MCP_UPSTREAM_TOKEN"] }, root),
       ).toThrow();
+      const settings = [
+        {
+          name: "READ_ONLY",
+          description: "Restrict writes",
+          kind: "choice",
+          options: ["true", "false"],
+        },
+        { name: "BASE_URL", description: "Optional endpoint", kind: "url", options: [] },
+        { name: "REGION", description: "Optional region", kind: "text", options: [] },
+      ];
+      expect(JSON.stringify(validateDiscovery({ ...result, settings }, root).settings)).toBe(
+        JSON.stringify(settings),
+      );
+      expect(() =>
+        validateDiscovery({ ...result, settings: [{ ...settings[1], options: ["a", "b"] }] }, root),
+      ).toThrow();
+      expect(() =>
+        validateDiscovery({ ...result, settings: [{ ...settings[0], options: ["true"] }] }, root),
+      ).toThrow();
+      expect(() =>
+        validateDiscovery({ ...result, settings: [{ ...settings[1], name: "API_TOKEN" }] }, root),
+      ).toThrow();
       expect(() =>
         validateDiscovery(
           {
