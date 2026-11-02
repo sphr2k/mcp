@@ -5,8 +5,9 @@ import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const usage = "Usage: npm run portal:validate | npm run portal:plan | npm run portal:apply [-- --config config/portal.yaml]";
+const usage = "Usage: bun run portal:validate | bun run portal:plan | bun run portal:apply [--config config/portal.yaml]";
 const args = process.argv.slice(2);
 const mode = args[0];
 if (!["validate", "plan", "apply"].includes(mode)) throw new Error(usage);
@@ -31,10 +32,10 @@ if (mode === "validate") {
   console.log(JSON.stringify({ valid: true, portal: config.portal, servers: config.servers.map(s => ({ id: s.id, auth: s.auth.type, enabled: s.enabled !== false })) }, null, 2));
   process.exit(0);
 }
-const accountId = process.env.CLOUDFLARE_ACCOUNT_ID || process.env.CF_ACCOUNT_ID;
-if (!accountId) throw new Error("Set CLOUDFLARE_ACCOUNT_ID (Cloudflare account UUID)");
-// The cf CLI handles OAuth token storage/refresh and API authorization.
-const profile = process.env.CF_MCP_PROFILE || "mcp-portal";
+// cf resolves the account from its OAuth session or CLOUDFLARE_ACCOUNT_ID.
+const cfBin = fileURLToPath(new URL("../node_modules/.bin/cf", import.meta.url));
+// The default login is sufficient. A dedicated named profile is optional.
+const profile = process.env.CF_MCP_PROFILE;
 function api(method, path, body) {
   const parts = path.split("/").filter(Boolean);
   let command;
@@ -49,7 +50,7 @@ function api(method, path, body) {
   } else {
     throw new Error("Unsupported Cloudflare API operation " + method + " " + path);
   }
-  command.push("--profile", profile);
+  if (profile) command.push("--profile", profile);
   let temp;
   try {
     if (body !== undefined) {
@@ -59,7 +60,7 @@ function api(method, path, body) {
       writeFileSync(file, JSON.stringify(body), { mode: 0o600 });
       command.push("--body", "@" + file);
     }
-    const output = execFileSync("cf", command, {
+    const output = execFileSync(cfBin, command, {
       encoding: "utf8", maxBuffer: 20 * 1024 * 1024,
       stdio: ["ignore", "pipe", "pipe"],
     });
