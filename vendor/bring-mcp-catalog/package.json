@@ -1,0 +1,15 @@
+{
+  "name": "@sphr2k/bring-mcp-catalog-inrepo",
+  "private": true,
+  "version": "0.3.0-esm.1",
+  "type": "module",
+  "description": "Vendored TypeScript ESM fork of SpellsPT/bring-mcp-catalog at c0fe610, integrated with Cloudflare Worker single MCP SDK",
+  "license": "MIT",
+  "upstream": {
+    "repository": "https://github.com/SpellsPT/bring-mcp-catalog",
+    "revision": "c0fe61002f8bbb32d8e4becbfa11d80c788eac98"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

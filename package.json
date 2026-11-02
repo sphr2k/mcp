@@ -4,17 +4,21 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "check": "wrangler deploy --dry-run --outdir .wrangler-build",
+    "check": "npm run check:fork && wrangler deploy --dry-run --outdir .wrangler-build",
     "dev": "wrangler dev",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "check:fork": "tsc --noEmit -p vendor/bring-mcp-catalog/tsconfig.json"
   },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
     "agents": "0.32.0",
-    "bring-mcp": "1.1.10",
-    "zod": "^4.6.5"
+    "zod": "^4.6.5",
+    "bring-shopping": "2.0.1",
+    "dotenv": "17.4.2"
   },
   "devDependencies": {
-    "wrangler": "^4.0.0"
+    "wrangler": "^4.0.0",
+    "typescript": "^6.0.3",
+    "@types/node": "^26.6.2"
   }
 }
