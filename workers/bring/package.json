@@ -1,0 +1,12 @@
+{
+  "name": "@homelab/bring-mcp-worker",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "dependencies": {
+    "@modelcontextprotocol/server": "2.4.0",
+    "agents": "0.32.0",
+    "bring-shopping": "2.0.1",
+    "zod": "4.6.5"
+  }
+}

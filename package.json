@@ -7,14 +7,14 @@
     "check": "bun run check:fork && bun run check:cli && bun run test && cf deploy --dry-run",
     "dev": "cf dev",
     "deploy": "cf deploy",
-    "check:fork": "tsc --noEmit -p vendor/bring-mcp-catalog/tsconfig.json",
+    "check:fork": "cd /tmp && bun check -p \"$OLDPWD/workers/bring/vendor/bring-mcp-catalog/tsconfig.json\"",
     "portal:plan": "bun src/cli/index.ts plan",
     "portal:apply": "bun src/cli/index.ts apply",
     "portal:validate": "bun src/cli/index.ts validate",
     "portal:auth": "bash scripts/auth.sh",
     "gateway": "bun src/cli/index.ts",
     "portal:rotate": "bun src/cli/index.ts rotate",
-    "check:cli": "tsc --noEmit -p tsconfig.cli.json",
+    "check:cli": "cd /tmp && bun check -p \"$OLDPWD/tsconfig.cli.json\"",
     "test": "bun test tests/reconcile.test.ts"
   },
   "dependencies": {
@@ -34,5 +34,5 @@
     "typescript": "^6.0.3",
     "vite": "^8.3.0"
   },
-  "packageManager": "bun@1.3.14"
+  "packageManager": "bun@1.4.3"
 }

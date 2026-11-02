@@ -6,7 +6,7 @@ import { schema, workerEndpoint, resolveWithin } from "../src/cli/config";
 import { CfCli, type Cloudflare, type PortalRemote, type ServerRemote } from "../src/cli/cloudflare";
 import { prepareGateway, applyGateway, rotateGeneratedBearer } from "../src/cli/reconcile";
 import { validateAdapter, adapterPrompt } from "../src/cli/adapter";
-import { hashSource, mirrorSource, ensureGeneratedPath } from "../src/cli/source";
+import { hashSource, mirrorSource, prepareSource, ensureGeneratedPath } from "../src/cli/source";
 
 const remote = { id: "imtakt", name: "imtakt", type: "remote", transport: "streamable-http", url: "https://endpoint-33.example.invalid/mcp", auth: { type: "none" }, enabled: true };
 const localWorker = { id: "bring", name: "Bring!", type: "worker", source: { type: "local", path: "./src-test" }, worker: { name: "bring-test", entrypoint: "src/index.ts", compatibilityDate: "2026-10-27" }, auth: { type: "generated-bearer" }, enabled: true };
@@ -38,6 +38,28 @@ function fixture() {
   return {base,state:join(base,".state","state.json"),cleanup(){rmSync(base,{recursive:true,force:true})}};
 }
 describe("configuration and sources",()=>{
+  test("local Worker fingerprints are isolated to their own source directory",()=>{
+    const f=fixture();try{
+      const server=config([localWorker]).servers[0] as any;
+      const fingerprint=()=>{const source=prepareSource(server,f.base);try{return source.fingerprint}finally{source.cleanup()}};
+      const initial=fingerprint();
+      writeFileSync(join(f.base,"gateway-tooling.ts"),"changed");
+      expect(fingerprint()).toBe(initial);
+      writeFileSync(join(f.base,"src-test","src","index.ts"),"export default {fetch(){return new Response('changed')}}");
+      expect(fingerprint()).not.toBe(initial);
+    }finally{f.cleanup()}
+  });
+  test("worker fingerprint detects package metadata and dependency changes",()=>{
+    const f=fixture();try{
+      const root=join(f.base,"src-test");const file=join(root,"package.json");
+      writeFileSync(file,JSON.stringify({dependencies:{example:"1.0.0"},scripts:{check:"tsc"},packageManager:"bun@1.3.14"}));
+      const original=hashSource(root);
+      writeFileSync(file,JSON.stringify({dependencies:{example:"1.0.0"},scripts:{check:"bun check"},packageManager:"bun@1.4.3"}));
+      expect(hashSource(root)).not.toBe(original);
+      writeFileSync(file,JSON.stringify({dependencies:{example:"2.0.0"}}));
+      expect(hashSource(root)).not.toBe(original);
+    }finally{f.cleanup()}
+  });
   test("typed remote and local Worker endpoints",()=>{
     const c=config([remote,localWorker]);
     expect(c.servers).toHaveLength(2);
