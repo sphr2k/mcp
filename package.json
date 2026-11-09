@@ -16,7 +16,7 @@
   "dependencies": {
     "@clack/prompts": "^1.8.0",
     "@modelcontextprotocol/server": "2.4.0",
-    "@sphr2k/clackcli": "file:vendor/clackcli",
+    "@sphr2k/clackcli": "github:sphr2k/clackcli#66b5d920d891b7234d9021d46e95abbae63f1de5",
     "agents": "0.32.0",
     "bring-shopping": "2.0.1",
     "dotenv": "17.4.2",
