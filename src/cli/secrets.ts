@@ -9,7 +9,7 @@ export async function collectWorkerSecrets(
 ): Promise<Record<string, string>> {
   const values: Record<string, string> = {};
   for (const op of state.operations) {
-    if (op.type !== "deploy-worker" || op.reason !== "new") continue;
+    if (op.type !== "deploy-worker" || (op.reason !== "new" && op.reason !== "replace")) continue;
     for (const [binding, { env }] of Object.entries(op.server.worker.secrets)) {
       if (values[env]) continue;
       const value = environment[env] || (ask && (await ask(env, op.server.worker.name, binding)));

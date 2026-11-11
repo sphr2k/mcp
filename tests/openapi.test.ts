@@ -1,8 +1,9 @@
 import { test, expect } from "bun:test";
-import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
+import { copyGeneratedWorker } from "../src/cli/add";
 import { generateOpenApiWorker } from "../src/cli/openapi";
 
 test("generates a bearer-protected MCP Worker from an OpenAPI file", async () => {
@@ -54,3 +55,19 @@ test("generates a bearer-protected MCP Worker from an OpenAPI file", async () =>
     rmSync(dir, { recursive: true, force: true });
   }
 }, 120_000);
+
+test("saves generated files without replacing an existing worker", () => {
+  const dir = mkdtempSync(join(tmpdir(), "openapi-save-"));
+  try {
+    const source = join(dir, "source");
+    const target = join(dir, "worker");
+    mkdirSync(join(source, "src"), { recursive: true });
+    writeFileSync(join(source, "src", "index.ts"), "generated");
+    copyGeneratedWorker(source, target);
+    expect(readFileSync(join(target, "src", "index.ts"), "utf8")).toBe("generated");
+    expect(() => copyGeneratedWorker(source, target)).toThrow();
+    expect(existsSync(join(target, "src", "index.ts"))).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

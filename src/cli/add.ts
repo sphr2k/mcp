@@ -9,14 +9,31 @@ import {
   cpSync,
   rmSync,
   mkdirSync,
+  readdirSync,
 } from "node:fs";
-import { resolve, relative } from "node:path";
+import { resolve, relative, join } from "node:path";
 import { generateOpenApiWorker } from "./openapi";
 import { parseDocument, stringify } from "yaml";
 import { createInteractiveReporter, UserCancelledError, type Runtime } from "@sphr2k/clackcli";
 import { loadConfig, schema } from "./config";
 import type { Discovery } from "./discovery";
 import { ignoreInputWhileWorking, runBackgroundTask, scanInBackground } from "./background-task";
+
+export function copyGeneratedWorker(source: string, target: string): void {
+  mkdirSync(target);
+  try {
+    for (const name of readdirSync(source)) {
+      cpSync(join(source, name), join(target, name), {
+        recursive: true,
+        errorOnExist: true,
+        force: false,
+      });
+    }
+  } catch (error) {
+    rmSync(target, { recursive: true, force: true });
+    throw error;
+  }
+}
 
 function answer<T>(value: T): Exclude<T, symbol> {
   if (isCancel(value)) throw new UserCancelledError();
@@ -381,13 +398,8 @@ export async function addServer(
     let createdWorker = false;
     try {
       if (generated && generatedTarget) {
-        mkdirSync(generatedTarget);
+        copyGeneratedWorker(generated.output, generatedTarget);
         createdWorker = true;
-        cpSync(generated.output, generatedTarget, {
-          recursive: true,
-          errorOnExist: true,
-          force: false,
-        });
       }
       writeFileSync(temp, doc.toString(), { flag: "wx", mode: statSync(path).mode & 0o777 });
       renameSync(temp, path);
