@@ -9,7 +9,7 @@
     "auth": "bash scripts/auth.sh",
     "gateway": "bun src/cli/index.ts",
     "typecheck": "cd /tmp && bun check -p \"$OLDPWD/workers/bring/vendor/bring-mcp-catalog/tsconfig.json\" && bun check -p \"$OLDPWD/tsconfig.cli.json\"",
-    "test": "bun test tests/reconcile.test.ts tests/static-json.test.mjs tests/adapter-smoke.test.mjs",
+    "test": "bun test tests/reconcile.test.ts tests/static-json.test.mjs tests/adapter-smoke.test.mjs tests/openapi.test.ts",
     "lint": "vp lint --deny-warnings",
     "format": "vp fmt"
   },
@@ -30,6 +30,7 @@
     "@types/node": "^26.6.2",
     "cf": "1.0.0-beta.26",
     "miniflare": "5.20261101.0-beta",
+    "openapi-mcp-generator": "5.0.1",
     "typescript": "^6.0.3",
     "vite": "^8.3.0",
     "vite-plus": "^1.4.0"
