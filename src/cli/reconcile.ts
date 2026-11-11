@@ -110,7 +110,7 @@ export function prepareGateway(
         throw new Error(
           "Existing upstream drift for " +
             server.id +
-            ": URL/auth type changes require explicit migration; use --replace-server " +
+            ": URL/auth type changes require explicit replacement; use --replace-server " +
             server.id,
         );
       }
@@ -147,7 +147,11 @@ export function prepareGateway(
         operations.push({ type: "provision-secret", server });
       }
       if (!upstream) operations.push({ type: "create-server", server });
-      else if (replacing) operations.push({ type: "replace-server", server, before: upstream });
+      else if (replacing) {
+        operations.push({ type: "replace-server", server, before: upstream });
+        if (!operations.some((op) => op.type === "attach-servers"))
+          operations.push({ type: "attach-servers" });
+      }
       if (c.portal.serverAccessPolicyId) {
         const apps = accessApps.filter(
           (app) =>
@@ -225,9 +229,9 @@ export function prepareGateway(
       if (op.type === "replace-server")
         risks.push({
           description:
-            "Replacing upstream " +
+            "Deleting and recreating account-wide upstream " +
             op.server.id +
-            " changes its endpoint and credentials and may interrupt existing clients",
+            " may interrupt all portals using it and discard server settings; recovery may require rerunning apply",
           level: "high",
         });
     }
@@ -397,8 +401,17 @@ export function applyGateway(
       ...(auth_credentials ? { auth_credentials } : {}),
     };
     if (op.type === "replace-server") {
-      const { id: _id, ...update } = body;
-      cf.updateServer(s.id, update);
+      cf.deleteServer(s.id);
+      cf.createServer(body);
+      const recreated = cf.servers().find((item) => item.id === s.id);
+      if (
+        !recreated ||
+        recreated.hostname !== remoteEndpoint(c, s) ||
+        recreated.auth_type !== expectedAuth(s)
+      )
+        throw new Error(
+          "Upstream recreation did not converge for " + s.id + "; rerun apply to recover",
+        );
     } else cf.createServer(body);
     existing.set(s.id, {
       id: s.id,
@@ -409,7 +422,32 @@ export function applyGateway(
     notify((op.type === "replace-server" ? "Replaced " : "Registered ") + s.id);
   }
   for (const op of operations) {
+    if (op.type !== "replace-server" || !c.portal.serverAccessPolicyId) continue;
+    const apps = cf
+      .accessApplications()
+      .filter(
+        (app) =>
+          app.type === "mcp" &&
+          app.destinations?.some(
+            (dest) => dest.type === "via_mcp_server_portal" && dest.mcp_server_id === op.server.id,
+          ),
+      );
+    if (apps.length > 1) throw new Error("Multiple Access applications for " + op.server.id);
+    if (!apps.length)
+      cf.createServerAccess(existing.get(op.server.id)!, c.portal.serverAccessPolicyId);
+    else if (
+      !apps[0].policies?.some(
+        (policy) => policy.id === c.portal.serverAccessPolicyId && policy.decision === "allow",
+      )
+    )
+      throw new Error("Access policy drift after replacement for " + op.server.id);
+  }
+  for (const op of operations) {
     if (op.type !== "create-server-access") continue;
+    if (
+      operations.some((item) => item.type === "replace-server" && item.server.id === op.server.id)
+    )
+      continue;
     cf.createServerAccess(
       {
         id: op.server.id,

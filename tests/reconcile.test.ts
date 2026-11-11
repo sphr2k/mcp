@@ -167,6 +167,10 @@ class Fake implements Cloudflare {
     if (payload.auth_credentials)
       this.credentials.set("portal:" + payload.id, payload.auth_credentials);
   }
+  deleteServer(id: string) {
+    this.actions.push("delete-server:" + id);
+    this.upstreams = this.upstreams.filter((s) => s.id !== id);
+  }
   updateServer(id: string, payload: any) {
     this.actions.push("update-server");
     if (payload.auth_credentials) this.credentials.set("portal:" + id, payload.auth_credentials);
@@ -714,6 +718,15 @@ describe("Cloudflare CLI compatibility", () => {
     expect(cf.worker("homelab-bring-mcp")?.name).toBe("homelab-bring-mcp");
     expect(commands[0]).toContain("workers scripts search --name homelab-bring-mcp");
   });
+  test("deletes a server noninteractively after the gateway confirmation", () => {
+    let args: string[] = [];
+    const cf = new CfCli("/tmp/mcp", undefined, (_bin, argv) => {
+      args = argv;
+      return "{}";
+    });
+    cf.deleteServer("server");
+    expect(args).toEqual(["mcp", "servers", "delete", "server", "--force"]);
+  });
   test("patches a single secret using a private request body", () => {
     let args: string[] = [];
     let body: any;
@@ -892,10 +905,62 @@ describe("safe reconciliation", () => {
         cloud.credentials.get("worker:bring-test"),
       );
       expect(cloud.actions.indexOf("deploy:bring-test")).toBeLessThan(
-        cloud.actions.indexOf("update-server"),
+        cloud.actions.indexOf("delete-server:bring"),
+      );
+      expect(cloud.actions.indexOf("delete-server:bring")).toBeLessThan(
+        cloud.actions.indexOf("create-server:bring"),
       );
       expect(cloud.actions).toContain("sync:bring");
       p.cleanup();
+    } finally {
+      f.cleanup();
+    }
+  });
+  test("a replacement interrupted after deletion can be retried", () => {
+    const f = fixture();
+    const cloud = new Fake();
+    cloud.upstreams = [
+      { id: "bring", name: "old", hostname: "https://old.example.com/mcp", auth_type: "bearer" },
+    ];
+    cloud.portalValue!.servers = [{ server_id: "bring", on_behalf: false }];
+    const create = cloud.createServer.bind(cloud);
+    try {
+      const p = prepareGateway(
+        config([localWorker]),
+        f.base,
+        cloud,
+        f.state,
+        new Set(),
+        new Set(["bring"]),
+      );
+      cloud.createServer = () => {
+        throw new Error("temporary create failure");
+      };
+      expect(() =>
+        applyGateway(
+          p.state,
+          cloud,
+          () => {},
+          () => ({ root: f.base, entrypoint: "src/index.ts", prebuilt: false }),
+        ),
+      ).toThrow("temporary create failure");
+      p.cleanup();
+      expect(cloud.upstreams).toHaveLength(0);
+      cloud.createServer = create;
+      const retry = prepareGateway(
+        config([localWorker]),
+        f.base,
+        cloud,
+        f.state,
+        new Set(),
+        new Set(["bring"]),
+      );
+      applyGateway(retry.state, cloud);
+      expect(cloud.upstreams[0].hostname).toBe("https://bring-test.acme.workers.dev/mcp");
+      expect(cloud.credentials.get("portal:bring")).toBe(
+        cloud.credentials.get("worker:bring-test"),
+      );
+      retry.cleanup();
     } finally {
       f.cleanup();
     }
