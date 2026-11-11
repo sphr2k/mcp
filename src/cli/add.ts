@@ -12,7 +12,7 @@ import {
   readdirSync,
 } from "node:fs";
 import { resolve, relative, join } from "node:path";
-import { generateOpenApiWorker } from "./openapi";
+import { generateOpenApiWorker, inspectOpenApiSpec, isSafeApiBaseUrl } from "./openapi";
 import { parseDocument, stringify } from "yaml";
 import { createInteractiveReporter, UserCancelledError, type Runtime } from "@sphr2k/clackcli";
 import { loadConfig, schema } from "./config";
@@ -183,15 +183,55 @@ export async function addServer(
     generatedTarget = resolve(baseDir, "../workers", id);
     if (existsSync(generatedTarget))
       throw new Error("Worker directory already exists: " + generatedTarget);
-    const activity = createInteractiveReporter(runtime).start("Generating OpenAPI Worker");
+    const inspected = await inspectOpenApiSpec(spec.trim());
+    let baseUrl: string;
     try {
-      generated = await ignoreInputWhileWorking(runtime.input, async () =>
-        generateOpenApiWorker(id, spec.trim()),
-      );
-      activity.complete("OpenAPI Worker generated");
-    } catch (error) {
-      activity.fail("OpenAPI generation failed");
-      throw error;
+      if (inspected.servers.length === 1 && !inspected.multipleServers) {
+        baseUrl = inspected.servers[0].url;
+        note(baseUrl, "API base URL", { output });
+      } else {
+        const choice = inspected.servers.length
+          ? answer(
+              await select({
+                message: "API base URL",
+                options: [
+                  ...inspected.servers.map((item) => ({
+                    value: item.url,
+                    label: item.description ? `${item.description} — ${item.url}` : item.url,
+                  })),
+                  { value: "custom", label: "Enter an API URL" },
+                ],
+                ...io,
+              }),
+            )
+          : "custom";
+        baseUrl =
+          choice === "custom"
+            ? answer(
+                await text({
+                  message: "API base URL (HTTP(S), no credentials, query or fragment)",
+                  validate: (value = "") =>
+                    isSafeApiBaseUrl(value)
+                      ? undefined
+                      : "Enter an HTTP(S) URL without credentials, query or fragment",
+                  ...io,
+                }),
+              )
+            : choice;
+      }
+      inspected.verify();
+      const activity = createInteractiveReporter(runtime).start("Generating OpenAPI Worker");
+      try {
+        generated = await ignoreInputWhileWorking(runtime.input, async () =>
+          generateOpenApiWorker(id, inspected.input, baseUrl),
+        );
+        activity.complete("OpenAPI Worker generated");
+      } catch (error) {
+        activity.fail("OpenAPI generation failed");
+        throw error;
+      }
+    } finally {
+      inspected.cleanup();
     }
     note(
       "Review generated source before applying. Do not include credentials in your specification.",
@@ -209,6 +249,7 @@ export async function addServer(
         compatibilityDate: new Date().toISOString().slice(0, 10),
         compatibilityFlags: ["nodejs_compat"],
         path: "/mcp",
+        vars: { API_BASE_URL: baseUrl },
         secrets: Object.fromEntries(generated.secrets.map((s) => [s, { env: s }])),
       },
       adapter: { mode: "native" },

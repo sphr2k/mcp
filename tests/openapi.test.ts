@@ -4,7 +4,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { execFileSync } from "node:child_process";
 import { copyGeneratedWorker } from "../src/cli/add";
-import { generateOpenApiWorker } from "../src/cli/openapi";
+import {
+  generateOpenApiWorker,
+  openApiServers,
+  inspectOpenApiSpec,
+  isSafeApiBaseUrl,
+} from "../src/cli/openapi";
 
 test("generates a bearer-protected MCP Worker from an OpenAPI file", async () => {
   const dir = mkdtempSync(join(tmpdir(), "openapi-test-"));
@@ -16,7 +21,7 @@ test("generates a bearer-protected MCP Worker from an OpenAPI file", async () =>
       JSON.stringify({
         openapi: "3.0.0",
         info: { title: "Example", version: "1.0.0" },
-        servers: [{ url: "https://example.com" }],
+        servers: [{ url: "https://test.example.com" }, { url: "https://api.example.com" }],
         paths: {
           "/items": {
             get: { operationId: "listItems", responses: { "200": { description: "OK" } } },
@@ -28,7 +33,10 @@ test("generates a bearer-protected MCP Worker from an OpenAPI file", async () =>
         security: [{ apiKey: [] }],
       }),
     );
-    result = generateOpenApiWorker("example", spec);
+    result = generateOpenApiWorker("example", spec, "https://api.example.com");
+    expect(readFileSync(join(result.output, "src/index.ts"), "utf8")).toContain(
+      'const DEFAULT_BASE_URL = "https://api.example.com"',
+    );
     expect(result.secrets).toEqual(["APIKEY_API_KEY"]);
     execFileSync("bun", ["install", "--ignore-scripts", "--frozen-lockfile"], {
       cwd: result.output,
@@ -67,6 +75,39 @@ test("saves generated files without replacing an existing worker", () => {
     expect(readFileSync(join(target, "src", "index.ts"), "utf8")).toBe("generated");
     expect(() => copyGeneratedWorker(source, target)).toThrow();
     expect(existsSync(join(target, "src", "index.ts"))).toBe(true);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("discovers generic OpenAPI servers and expands defaults without exposing credentials", async () => {
+  const yaml = `openapi: 3.0.0
+servers:
+  - url: https://{environment}.example.com/v1
+    description: Primary
+    variables:
+      environment:
+        default: api
+  - url: https://test.example.com/v1
+    description: Test
+  - url: https://user:secret@example.com
+  - url: /relative
+`;
+  expect(openApiServers(yaml)).toEqual([
+    { url: "https://api.example.com/v1", description: "Primary" },
+    { url: "https://test.example.com/v1", description: "Test" },
+  ]);
+  expect(openApiServers('{"openapi":"3.0.0"}')).toEqual([]);
+  expect(isSafeApiBaseUrl("https://example.com/path?token=secret")).toBe(false);
+  const dir = mkdtempSync(join(tmpdir(), "openapi-spec-"));
+  try {
+    const file = join(dir, "api.yaml");
+    writeFileSync(file, yaml);
+    const inspection = await inspectOpenApiSpec(file);
+    expect(inspection.servers).toHaveLength(2);
+    writeFileSync(file, "servers: []");
+    expect(() => inspection.verify()).toThrow("changed during selection");
+    inspection.cleanup();
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

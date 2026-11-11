@@ -2,9 +2,110 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { parse } from "yaml";
+
+export function isSafeApiBaseUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return (
+      (url.protocol === "https:" || url.protocol === "http:") &&
+      !url.username &&
+      !url.password &&
+      !url.search &&
+      !url.hash &&
+      value.length <= 4096
+    );
+  } catch {
+    return false;
+  }
+}
+
+export function openApiServers(content: string): Array<{ url: string; description?: string }> {
+  const spec: unknown = parse(content, { uniqueKeys: true });
+  if (!spec || typeof spec !== "object" || !("servers" in spec) || !Array.isArray(spec.servers))
+    return [];
+  const servers: Array<{ url: string; description?: string }> = [];
+  for (const entry of spec.servers) {
+    if (!entry || typeof entry !== "object" || typeof entry.url !== "string") continue;
+    const expanded = entry.url.replace(/\{([^{}]+)\}/g, (match: string, key: string) => {
+      const value = entry.variables?.[key]?.default;
+      return typeof value === "string" || typeof value === "number" ? String(value) : match;
+    });
+    if (
+      !isSafeApiBaseUrl(expanded) ||
+      /[{}]/.test(expanded) ||
+      servers.some((server) => server.url === expanded)
+    )
+      continue;
+    servers.push({
+      url: expanded,
+      ...(typeof entry.description === "string" && entry.description.trim()
+        ? { description: entry.description.trim().slice(0, 120) }
+        : {}),
+    });
+  }
+  return servers;
+}
+
+/** Fetch remote specifications once; the generator consumes the same snapshot. */
+export async function inspectOpenApiSpec(spec: string): Promise<{
+  input: string;
+  servers: ReturnType<typeof openApiServers>;
+  multipleServers: boolean;
+  verify(): void;
+  cleanup(): void;
+}> {
+  if (/^https?:\/\//i.test(spec)) {
+    const url = new URL(spec);
+    if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash)
+      throw new Error("OpenAPI URL must be HTTPS without credentials, query or fragment");
+    const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(30_000) });
+    if (!response.ok)
+      throw new Error(`Could not fetch OpenAPI specification (HTTP ${response.status})`);
+    const content = await response.text();
+    if (Buffer.byteLength(content) > 4 * 1024 * 1024)
+      throw new Error("OpenAPI specification exceeds 4 MiB");
+    const servers = openApiServers(content);
+    const doc = parse(content, { uniqueKeys: true });
+    const multipleServers = Array.isArray(doc?.servers) && doc.servers.length > 1;
+    const temp = mkdtempSync(join(tmpdir(), "mcp-openapi-spec-"));
+    const input = join(temp, "openapi.yaml");
+    try {
+      writeFileSync(input, content, { mode: 0o600 });
+    } catch (error) {
+      rmSync(temp, { recursive: true, force: true });
+      throw error;
+    }
+    return {
+      input,
+      servers,
+      multipleServers,
+      verify() {},
+      cleanup: () => rmSync(temp, { recursive: true, force: true }),
+    };
+  }
+  const input = resolve(spec);
+  if (!existsSync(input)) throw new Error("OpenAPI file not found");
+  const content = readFileSync(input, "utf8");
+  if (Buffer.byteLength(content) > 4 * 1024 * 1024)
+    throw new Error("OpenAPI specification exceeds 4 MiB");
+  return {
+    input,
+    servers: openApiServers(content),
+    multipleServers: (() => {
+      const doc = parse(content, { uniqueKeys: true });
+      return Array.isArray(doc?.servers) && doc.servers.length > 1;
+    })(),
+    verify() {
+      if (readFileSync(input, "utf8") !== content)
+        throw new Error("OpenAPI specification changed during selection; retry");
+    },
+    cleanup() {},
+  };
+}
 
 /** Generate in isolation; never forward credentials or generator diagnostics to the terminal. */
-export function generateOpenApiWorker(id: string, spec: string) {
+export function generateOpenApiWorker(id: string, spec: string, baseUrl?: string) {
   const temp = mkdtempSync(join(tmpdir(), "mcp-openapi-"));
   const output = join(temp, "worker");
   try {
@@ -36,6 +137,7 @@ export function generateOpenApiWorker(id: string, spec: string) {
           "cloudflare-worker",
           "--inbound-auth",
           "bearer",
+          ...(baseUrl ? ["--base-url", baseUrl] : []),
         ],
         {
           stdio: "pipe",
