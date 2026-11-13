@@ -1,0 +1,88 @@
+import { describe, expect, test } from "bun:test";
+import {
+  aggregateOffers,
+  verifyUpstreamIdentity,
+  type Market,
+  type Upstream,
+} from "../workers/offers/src/aggregate";
+
+const zip = "53113";
+const mk = (id: string, name: string, postalCode = zip): Market => ({
+  id,
+  name,
+  postalCode,
+  address: name,
+});
+function fixture(opts: { misroute?: string; fail?: string } = {}): Upstream {
+  const sources: Record<string, Market[]> = {
+    edeka: [mk("128", "EDEKA Markt Steilen"), mk("129", "EDEKA Markt Altstadt")],
+    lidl: [mk("DE777", "Lidl Hauptbahnhof", "53111")],
+    "aldi-sued": [mk("aldi-sued", "ALDI SÜD")],
+    rewe: [mk("region-53113", "REWE Regional")],
+  };
+  const items: Record<string, { title: string; price_numeric: number }[]> = {
+    edeka: [{ title: "Kölln Zarte Haferflocken", price_numeric: 1.89 }],
+    lidl: [{ title: "Kölln Kernige Flocken", price_numeric: 1.59 }],
+    "aldi-sued": [{ title: "Haferflocken Eigenmarke", price_numeric: 0.99 }],
+    rewe: [{ title: "Kölln Flocken", price_numeric: 2.19 }],
+  };
+  return {
+    async markets(retailer: string) {
+      await Bun.sleep(retailer === "lidl" ? 25 : retailer === "edeka" ? 3 : 8);
+      return sources[retailer] || [];
+    },
+    async offers(retailer: string, marketId: string) {
+      await Bun.sleep(retailer === "rewe" ? 2 : retailer === "lidl" ? 30 : 10);
+      if (retailer === opts.fail) throw new Error("Simulated provider outage");
+      return {
+        retailer: retailer === opts.misroute ? "rewe" : retailer,
+        marketId,
+        offers: items[retailer] || [],
+      };
+    },
+  };
+}
+
+describe("aggregated offers search", () => {
+  test("one query spans all chains, matches partial product words, reports scope and sorts prices", async () => {
+    const result = await aggregateOffers(fixture(), zip, "Kölln Flocken");
+    expect(result.checkedRetailers).toBe(4);
+    expect(result.complete).toBe(true);
+    expect(result.offers.map((m) => m.retailer)).toEqual(["lidl", "edeka", "edeka", "rewe"]);
+    expect(result.offers.map((m) => m.offer.priceEUR)).toEqual([1.59, 1.89, 1.89, 2.19]);
+    expect(result.offers.find((m) => m.retailer === "rewe")?.sourceScope).toBe("regional");
+    expect(result.offers.find((m) => m.retailer === "aldi-sued")).toBeUndefined();
+    expect(result.coverage).toHaveLength(4);
+  });
+
+  test("failed provider does not masquerade as no offers and other retailers still succeed", async () => {
+    const result = await aggregateOffers(fixture({ fail: "lidl" }), zip, "Kölln Flocken");
+    expect(result.complete).toBe(false);
+    expect(result.coverage.find((c) => c.retailer === "lidl")?.status).toBe("unavailable");
+    expect(result.offers.every((m) => m.retailer !== "lidl")).toBe(true);
+    expect(result.offers.some((m) => m.retailer === "rewe")).toBe(true);
+  });
+
+  test("mismatched upstream retailer must never silently appear under requested retailer", async () => {
+    const result = await aggregateOffers(fixture({ misroute: "edeka" }), zip, "Kölln Flocken");
+    expect(result.coverage.find((c) => c.retailer === "edeka")?.marketsChecked).toBe(0);
+    expect(result.coverage.find((c) => c.retailer === "edeka")?.status).toBe("unavailable");
+    expect(result.offers.every((m) => m.retailer !== "edeka")).toBe(true);
+    expect(result.complete).toBe(false);
+    expect(() =>
+      verifyUpstreamIdentity("lidl", mk("DE777", "Lidl"), {
+        retailer: "edeka",
+        marketId: "DE777",
+        offers: [],
+      }),
+    ).toThrow("identity mismatch");
+  });
+
+  test("partial coverage is explicit when market scan is capped", async () => {
+    const result = await aggregateOffers(fixture(), zip, "Kölln", 1, 1);
+    expect(result.coverage.find((c) => c.retailer === "edeka")?.status).toBe("partial");
+    expect(result.offers).toHaveLength(1);
+    expect(result.matches).toBe(3);
+    expect(result.complete).toBe(false);
+  });
+});

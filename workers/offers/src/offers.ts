@@ -36,12 +36,17 @@ export function normalizeOffer(raw: RawOffer): Offer | null {
 }
 
 export function searchOffers(offers: readonly Offer[], query: string): Offer[] {
-  const search = query.trim().toLocaleLowerCase("de");
-  if (!search) return [...offers];
-  return offers.filter((offer) =>
-    [offer.title, offer.basePrice, offer.category]
-      .join(" ")
+  const fold = (text: string) =>
+    text
       .toLocaleLowerCase("de")
-      .includes(search),
-  );
+      .replaceAll("ä", "ae")
+      .replaceAll("ö", "oe")
+      .replaceAll("ü", "ue")
+      .replaceAll("ß", "ss");
+  const tokens = fold(query).trim().split(/\s+/).filter(Boolean);
+  if (!tokens.length) return [...offers];
+  return offers.filter((offer) => {
+    const haystack = fold([offer.title, offer.basePrice, offer.category].join(" "));
+    return tokens.every((token) => haystack.includes(token));
+  });
 }

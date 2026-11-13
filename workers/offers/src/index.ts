@@ -1,7 +1,8 @@
 import { createMcpHandler } from "agents/mcp/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { normalizeOffer, searchOffers, type RawOffer, type Offer } from "./offers";
+import { normalizeOffer, searchOffers, type Offer } from "./offers";
+import { aggregateOffers, verifyUpstreamIdentity, type Upstream } from "./aggregate";
 
 const retailers = ["edeka", "lidl", "aldi-sued", "rewe"] as const;
 const retailerSchema = z.enum(retailers).default("edeka");
@@ -26,19 +27,6 @@ const offerSchema = z.object({
   validUntil: z.string(),
   category: z.string(),
 });
-type Market = z.infer<typeof marketSchema>;
-type Upstream = {
-  markets(retailer: string, postalCode: string): Promise<Market[]>;
-  offers(
-    retailer: string,
-    marketId: string,
-    marketUrl?: string,
-  ): Promise<{
-    offers: RawOffer[];
-    national?: boolean;
-    total?: number;
-  }>;
-};
 type Env = { MCP_UPSTREAM_TOKEN: string; UPSTREAM: Upstream };
 
 async function isAuthorized(presented: string | null, secret: string): Promise<boolean> {
@@ -68,7 +56,7 @@ function createOffersServer(upstream: Upstream) {
   const server = new McpServer({
     name: "supermarket-offers",
     title: "Supermarket weekly offers",
-    version: "0.2.0",
+    version: "0.3.0",
     description: "Read-only weekly supermarket offers using pinned FaserF upstream modules.",
   });
   server.registerTool(
@@ -128,6 +116,7 @@ function createOffersServer(upstream: Upstream) {
           : (markets.find((m) => m.postalCode === postal_code) ?? markets[0]);
         if (!selected) return unavailable("No matching market");
         const raw = await upstream.offers(retailer, selected.id, selected.url ?? "");
+        verifyUpstreamIdentity(retailer, selected, raw);
         const all = (raw.offers ?? [])
           .map(normalizeOffer)
           .filter((offer): offer is Offer => offer !== null);
@@ -143,6 +132,74 @@ function createOffersServer(upstream: Upstream) {
       } catch (error) {
         console.error("Offers RPC failed:", error);
         return unavailable("Offers unavailable for " + retailer);
+      }
+    },
+  );
+  server.registerTool(
+    "search_all_offers",
+    {
+      title: "Compare supermarket offers for a product",
+      description:
+        "Find offers for a product across EDEKA, Lidl, ALDI SÜD and REWE in one request. Returns prices ordered ascending and reports the actual number of markets checked per retailer. " +
+        "REWE Marktguru and ALDI SÜD are regional rather than confirmed branch-level data. Partial coverage and provider errors are always reported. " +
+        "Supports multiple search tokens, e.g. 'Kölln Flocken' matches 'Kölln Haferflocken'.",
+      inputSchema: z.object({
+        postal_code: postcodeSchema,
+        query: z
+          .string()
+          .trim()
+          .min(1)
+          .max(100)
+          .describe("Product name or keywords, e.g. Kölln Flocken"),
+        limit: z.number().int().min(1).max(100).default(30),
+        markets_per_retailer: z
+          .number()
+          .int()
+          .min(1)
+          .max(10)
+          .default(3)
+          .describe("Maximum local EDEKA/Lidl branches to check per retailer (1–10)"),
+      }),
+      outputSchema: z.object({
+        postalCode: z.string(),
+        query: z.string(),
+        checkedRetailers: z.number(),
+        matches: z.number(),
+        complete: z.boolean(),
+        coverage: z.array(
+          z.object({
+            retailer: z.enum(retailers),
+            status: z.enum(["ok", "partial", "unavailable", "no_markets"]),
+            marketsAvailable: z.number(),
+            marketsChecked: z.number(),
+            sourceScope: z.enum(["regional", "store"]),
+            errors: z.array(z.string()),
+          }),
+        ),
+        offers: z.array(
+          z.object({
+            retailer: z.enum(retailers),
+            market: marketSchema,
+            sourceScope: z.enum(["regional", "store"]),
+            offer: offerSchema,
+          }),
+        ),
+      }),
+      annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
+    },
+    async ({ postal_code, query, limit, markets_per_retailer }) => {
+      try {
+        const result = await aggregateOffers(
+          upstream,
+          postal_code,
+          query,
+          limit,
+          markets_per_retailer,
+        );
+        return ok(result);
+      } catch (error) {
+        console.error("Aggregated offers failed:", error);
+        return unavailable("Aggregated offer search failed");
       }
     },
   );
