@@ -39,5 +39,17 @@ describe("shared FaserF offers contract", () => {
     expect(searchOffers(items, "milka").map((o) => o.priceEUR)).toEqual([2.99]);
     expect(searchOffers(items, " FLEISCH ").map((o) => o.title)).toEqual(["Schweinegulasch"]);
     expect(searchOffers(items, "")).toHaveLength(2);
+    expect(
+      searchOffers(
+        [normalizeOffer({ title: "Kölln Zarte Haferflocken", price_numeric: 2.19 })!],
+        "Kölln Flocken",
+      ),
+    ).toHaveLength(1);
+    expect(
+      searchOffers(
+        [normalizeOffer({ title: "Kölln Zarte Haferflocken", price_numeric: 2.19 })!],
+        "Koelln Flocken",
+      ),
+    ).toHaveLength(1);
   });
 });

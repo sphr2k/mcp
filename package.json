@@ -9,7 +9,7 @@
     "auth": "bash scripts/auth.sh",
     "gateway": "bun src/cli/index.ts",
     "typecheck": "cd /tmp && bun check -p \"$OLDPWD/workers/bring/vendor/bring-mcp-catalog/tsconfig.json\" && bun check -p \"$OLDPWD/tsconfig.cli.json\"",
-    "test": "bun test tests/reconcile.test.ts tests/static-json.test.mjs tests/adapter-smoke.test.mjs tests/openapi.test.ts tests/offers.test.ts tests/offers-cache.test.ts && python3 -m unittest discover -s tests/offer_transport -p 'test_*.py'",
+    "test": "bun test tests/reconcile.test.ts tests/static-json.test.mjs tests/adapter-smoke.test.mjs tests/openapi.test.ts tests/offers.test.ts tests/offers-aggregate.test.ts tests/offers-cache.test.ts && python3 -m unittest discover -s tests/offer_transport -p 'test_*.py'",
     "lint": "vp lint --deny-warnings",
     "format": "vp fmt",
     "deploy:offers-python": "bun scripts/deploy-offers-python.ts",

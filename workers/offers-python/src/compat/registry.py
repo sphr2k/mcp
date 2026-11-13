@@ -19,7 +19,40 @@ async def markets(retailer: str, postcode: str):
 
     if retailer == "lidl":
         from vendor.lidl.api import LidlAPIClient
-        rows = LidlAPIClient("DE").search_stores(postcode)
+        from workers import fetch
+        from math import asin, cos, radians, sin, sqrt
+        client = LidlAPIClient("DE")
+        rows = client.search_stores(postcode)
+        if not rows:
+            # The postcode may have no Lidl branch (e.g. 53113).
+            # Resolve its locality and return nearby branches instead of failing.
+            response = await fetch("https://api.zippopotam.us/de/" + postcode)
+            if response.status == 200:
+                places = (await response.json()).get("places", [])
+                if places:
+                    locality = places[0].get("place name", "")
+                    fallback = client.search_stores(locality) if locality else []
+                    fallback = [
+                        m for m in fallback
+                        if (m.locality or "").casefold() == locality.casefold()
+                    ]
+                    try:
+                        latitude = float(places[0]["latitude"])
+                        longitude = float(places[0]["longitude"])
+                        if not (-90 <= latitude <= 90 and -180 <= longitude <= 180):
+                            raise ValueError("Invalid coordinates")
+                        def distance(store):
+                            try:
+                                lat = float(store.location.latitude)
+                                lon = float(store.location.longitude)
+                                a = sin(radians(lat-latitude)/2)**2 + cos(radians(latitude))*cos(radians(lat))*sin(radians(lon-longitude)/2)**2
+                                return 6371 * 2 * asin(min(1, sqrt(max(0, a))))
+                            except (AttributeError, ValueError, TypeError):
+                                return 1e6
+                        fallback.sort(key=distance)
+                    except (KeyError, ValueError, TypeError):
+                        pass
+                    rows = fallback
         return [
             {"id": m.store_key, "name": m.title,
              "postalCode": m.postal_code or "", "address": m.label}
