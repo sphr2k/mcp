@@ -2,40 +2,10 @@ import { createMcpHandler } from "agents/mcp/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-type Market = {
-  id: string | number;
-  name?: string;
-  zipCode_keyword?: string;
-  zipCode?: string;
-  address_searchable?: string;
-};
-
-type RawOffer = {
-  angebotid?: number;
-  externeid?: number;
-  titel?: string;
-  preis?: number;
-  beschreibung?: string;
-  warengruppe?: string;
-  basicPrice?: string;
-  gueltig_von?: number;
-  gueltig_bis?: number;
-};
-type Upstream = {
-  markets(retailer: string, postalCode: string): Promise<Market[]>;
-  offers(retailer: string, marketId: string): Promise<{
-    docs?: RawOffer[];
-    national?: boolean;
-    gueltig_von?: number;
-    gueltig_bis?: number;
-  }>;
-};
-type Env = {
-  MCP_UPSTREAM_TOKEN: string;
-  UPSTREAM: Upstream;
-};
-
-const currency = z.number().nonnegative();
+const retailers = ["edeka", "lidl", "aldi-sued", "aldi-nord", "rewe"] as const;
+const retailerSchema = z.enum(retailers).default("edeka");
+const postcodeSchema = z.string().regex(/^\d{5}$/).describe("German postal code");
+const marketIdSchema = z.string().regex(/^[a-zA-Z0-9-]{1,30}$/);
 const marketSchema = z.object({
   id: z.string(),
   name: z.string(),
@@ -43,15 +13,51 @@ const marketSchema = z.object({
   address: z.string(),
 });
 const offerSchema = z.object({
-  id: z.string(),
   title: z.string(),
-  priceEUR: currency,
-  description: z.string(),
-  category: z.string(),
+  priceEUR: z.number().positive(),
+  originalPrice: z.string(),
   basePrice: z.string(),
+  image: z.string(),
+  validUntil: z.string(),
+  category: z.string(),
 });
+type Market = z.infer<typeof marketSchema>;
 type Offer = z.infer<typeof offerSchema>;
-const postcodeSchema = z.string().regex(/^\d{5}$/).describe("German 5-digit postal code");
+type RawOffer = {
+  title?: string;
+  price_numeric?: number | null;
+  price_raw?: string;
+  base_price?: string;
+  picture?: string;
+  valid_until?: string | null;
+  category?: string;
+};
+
+type Upstream = {
+  markets(retailer: string, postalCode: string): Promise<Market[]>;
+  offers(retailer: string, marketId: string): Promise<{
+    offers: RawOffer[];
+    national?: boolean;
+    total?: number;
+  }>;
+};
+type Env = { MCP_UPSTREAM_TOKEN: string; UPSTREAM: Upstream };
+
+function normalize(o: RawOffer): Offer | null {
+  // The generic FaserF Grocery Deals coordinator already parsed retailer prices.
+  const priceEUR = o.price_numeric;
+  if (!o.title || typeof priceEUR !== "number" || !Number.isFinite(priceEUR) || priceEUR <= 0)
+    return null;
+  return {
+    title: o.title,
+    priceEUR,
+    originalPrice: o.price_raw ?? "",
+    basePrice: o.base_price ?? "",
+    image: o.picture ?? "",
+    validUntil: o.valid_until ?? "",
+    category: o.category ?? "",
+  };
+}
 
 async function isAuthorized(presented: string | null, secret: string): Promise<boolean> {
   if (!presented?.startsWith("Bearer ") || !secret || secret.length < 32) return false;
@@ -60,68 +66,61 @@ async function isAuthorized(presented: string | null, secret: string): Promise<b
     crypto.subtle.digest("SHA-256", encoder.encode(presented.slice(7))),
     crypto.subtle.digest("SHA-256", encoder.encode(secret)),
   ]);
-  const left = new Uint8Array(a);
-  const right = new Uint8Array(b);
+  const left = new Uint8Array(a), right = new Uint8Array(b);
   let mismatch = 0;
   for (let i = 0; i < left.length; i++) mismatch |= left[i]! ^ right[i]!;
   return mismatch === 0;
 }
 
-function normalize(o: RawOffer): Offer | null {
-  const priceEUR = Number(o.preis);
-  if (!o.titel || !Number.isFinite(priceEUR) || priceEUR <= 0) return null;
+function ok<T extends object>(value: T) {
   return {
-    id: String(o.angebotid ?? o.externeid ?? ""),
-    title: o.titel,
-    priceEUR,
-    description: o.beschreibung ?? "",
-    category: o.warengruppe ?? "",
-    basePrice: o.basicPrice ?? "",
+    content: [{ type: "text" as const, text: JSON.stringify(value) }],
+    structuredContent: value,
   };
 }
-
+function unavailable(message: string) {
+  return { content: [{ type: "text" as const, text: message }], isError: true as const };
+}
 function createOffersServer(upstream: Upstream) {
   const server = new McpServer({
     name: "supermarket-offers",
     title: "Supermarket weekly offers",
-    version: "0.1.0",
-    description: "Read-only public weekly offers at nearby German supermarkets.",
+    version: "0.2.0",
+    description: "Read-only weekly supermarket offers using pinned FaserF upstream modules.",
   });
   server.registerTool(
     "find_markets",
     {
       title: "Find supermarkets near a postal code",
-      description: "Return EDEKA markets for a German postal code. Prototype: EDEKA only.",
-      inputSchema: z.object({ postal_code: postcodeSchema }),
+      description: "Find retailer markets for a postal code. Aldi has regional weekly brochures instead of specific store prices.",
+      inputSchema: z.object({
+        retailer: retailerSchema,
+        postal_code: postcodeSchema,
+      }),
       outputSchema: z.object({ retailer: z.string(), markets: z.array(marketSchema) }),
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async ({ postal_code }) => {
+    async ({ retailer, postal_code }) => {
       try {
-        const items = await upstream.markets("edeka", postal_code);
-        const markets = items.filter(m => m.id).slice(0, 25).map(m => ({
-          id: String(m.id),
-          name: m.name ?? "",
-          postalCode: String(m.zipCode_keyword ?? m.zipCode ?? ""),
-          address: m.address_searchable ?? "",
-        }));
-        const value = { retailer: "edeka", markets };
-        return { content: [{ type: "text" as const, text: JSON.stringify(value) }], structuredContent: value };
+        const rows = await upstream.markets(retailer, postal_code);
+        const markets = rows.slice(0, 30).map((m) => marketSchema.parse(m));
+        return ok({ retailer, markets });
       } catch (error) {
-        console.error("offers RPC error:", error);
-        return { content: [{ type: "text" as const, text: "Market lookup unavailable" }], isError: true };
+        console.error("Market lookup failed:", error);
+        return unavailable("Market lookup unavailable for " + retailer);
       }
     },
   );
   server.registerTool(
     "search_offers",
     {
-      title: "Search weekly supermarket offers",
-      description: "Find discounted products from the selected EDEKA market. Only actual weekly specials, not the full catalog. Prototype: EDEKA only.",
+      title: "Search supermarket weekly offers",
+      description: "Search current weekly specials by product name. Lidl/EDEKA/Aldi use the pinned FaserF normalizers; REWE may require an unsupported mTLS transport.",
       inputSchema: z.object({
+        retailer: retailerSchema,
         postal_code: postcodeSchema,
-        query: z.string().max(100).default("").describe("Product substring, e.g. Butter"),
-        market_id: z.string().regex(/^\d{1,16}$/).optional().describe("Optional explicit market ID from find_markets"),
+        query: z.string().max(100).default(""),
+        market_id: marketIdSchema.optional().describe("Optional explicit market ID from find_markets"),
         limit: z.number().int().min(1).max(50).default(20),
       }),
       outputSchema: z.object({
@@ -134,36 +133,31 @@ function createOffersServer(upstream: Upstream) {
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async ({ postal_code, query, market_id, limit }) => {
+    async ({ retailer, postal_code, query, market_id, limit }) => {
       try {
-        const markets = await upstream.markets("edeka", postal_code);
+        const markets = await upstream.markets(retailer, postal_code);
         const selected = market_id
-          ? markets.find(m => String(m.id) === market_id)
-          : markets.find(m => String(m.zipCode_keyword ?? m.zipCode) === postal_code) ?? markets[0];
-        if (!selected) throw new Error("No matching market");
-        const raw = await upstream.offers("edeka", String(selected.id));
-        const all = (raw.docs ?? []).map(normalize).filter((v): v is Offer => v !== null);
+          ? markets.find((m) => m.id === market_id)
+          : markets.find((m) => m.postalCode === postal_code) ?? markets[0];
+        if (!selected) return unavailable("No matching market");
+        const raw = await upstream.offers(retailer, selected.id);
+        const all = (raw.offers ?? []).map(normalize).filter((offer): offer is Offer => offer !== null);
         const search = query.trim().toLocaleLowerCase("de");
         const matched = search
-          ? all.filter(o => [o.title, o.description, o.category].join(" ").toLocaleLowerCase("de").includes(search))
+          ? all.filter((offer) =>
+              [offer.title, offer.basePrice, offer.category].join(" ").toLocaleLowerCase("de").includes(search))
           : all;
-        const value = {
-          retailer: "edeka",
-          market: {
-            id: String(selected.id),
-            name: selected.name ?? "",
-            postalCode: String(selected.zipCode_keyword ?? selected.zipCode ?? ""),
-            address: selected.address_searchable ?? "",
-          },
+        return ok({
+          retailer,
+          market: marketSchema.parse(selected),
           totalOffers: all.length,
           matches: matched.length,
           national: Boolean(raw.national),
           offers: matched.slice(0, limit),
-        };
-        return { content: [{ type: "text" as const, text: JSON.stringify(value) }], structuredContent: value };
+        });
       } catch (error) {
-        console.error("offers RPC error:", error);
-        return { content: [{ type: "text" as const, text: "Offers unavailable for this market" }], isError: true };
+        console.error("Offers RPC failed:", error);
+        return unavailable("Offers unavailable for " + retailer);
       }
     },
   );
@@ -172,7 +166,7 @@ function createOffersServer(upstream: Upstream) {
 
 const headers = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: Parameters<ReturnType<typeof createMcpHandler>>[2]): Promise<Response> {
     if (new URL(request.url).pathname !== "/mcp") return new Response("Not found", { status: 404, headers });
     if (!(await isAuthorized(request.headers.get("Authorization"), env.MCP_UPSTREAM_TOKEN)))
       return new Response('{"error":"unauthorized"}', {
@@ -180,6 +174,6 @@ export default {
         headers: { ...headers, "Content-Type": "application/json" },
       });
     const handler = createMcpHandler(() => createOffersServer(env.UPSTREAM));
-    return handler(request, env);
+    return handler(request, env, ctx);
   },
 };

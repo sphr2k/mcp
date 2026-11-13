@@ -1,0 +1,15 @@
+[submodule "faserf-ha-edeka"]
+	path = workers/offers-python/upstreams/ha-edeka
+	url = https://github.com/FaserF/ha-edeka.git
+[submodule "faserf-ha-lidl"]
+	path = workers/offers-python/upstreams/ha-lidl
+	url = https://github.com/FaserF/ha-lidl.git
+[submodule "faserf-ha-aldi"]
+	path = workers/offers-python/upstreams/ha-aldi
+	url = https://github.com/FaserF/ha-aldi.git
+[submodule "faserf-ha-rewe"]
+	path = workers/offers-python/upstreams/ha-rewe
+	url = https://github.com/FaserF/ha-rewe.git
+[submodule "faserf-ha-grocery-deals"]
+	path = workers/offers-python/upstreams/ha-grocery-deals
+	url = https://github.com/FaserF/ha-grocery-deals.git

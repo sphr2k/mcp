@@ -1,26 +1,30 @@
 """Private, read-only FaserF upstream RPC (no public API)."""
 from workers import WorkerEntrypoint, Response
+from compat.http import install as install_requests
+from compat.aiohttp import install as install_aiohttp
 
-from compat.http import install
-install()  # Imports unchanged FaserF modules only after installing transport shims.
+install_requests()
+install_aiohttp()
 
-from vendor.edeka.api import EdekaAPIClient
+from compat.registry import markets, offers
+
+SUPPORTED = ("edeka", "lidl", "aldi-sued", "aldi-nord", "rewe")
 
 
 class Default(WorkerEntrypoint):
     async def markets(self, retailer: str, postal_code: str):
-        if retailer != "edeka":
-            raise ValueError("Retailer not yet supported")
+        if retailer not in SUPPORTED:
+            raise ValueError("Unknown retailer")
         if not (postal_code.isascii() and postal_code.isdigit() and len(postal_code) == 5):
-            raise ValueError("Expected 5-digit postcode")
-        return EdekaAPIClient().market_search(postal_code)
+            raise ValueError("Expected 5-digit postal code")
+        return await markets(retailer, postal_code)
 
     async def offers(self, retailer: str, market_id: str):
-        if retailer != "edeka":
-            raise ValueError("Retailer not yet supported")
-        if not (market_id.isascii() and market_id.isdigit() and len(market_id) <= 16):
+        if retailer not in SUPPORTED:
+            raise ValueError("Unknown retailer")
+        if not market_id or len(market_id) > 30 or not all(c.isascii() and (c.isalnum() or c=="-") for c in market_id):
             raise ValueError("Invalid market ID")
-        return EdekaAPIClient().get_offers(market_id)
+        return await offers(retailer, market_id)
 
     async def fetch(self, request):
         return Response("Not found", status=404)

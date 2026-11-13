@@ -12,7 +12,8 @@
     "test": "bun test tests/reconcile.test.ts tests/static-json.test.mjs tests/adapter-smoke.test.mjs",
     "lint": "vp lint --deny-warnings",
     "format": "vp fmt",
-    "deploy:offers-python": "bun scripts/deploy-offers-python.ts"
+    "deploy:offers-python": "bun scripts/deploy-offers-python.ts",
+    "sync:offers-upstreams": "bun scripts/sync-python-upstreams.ts"
   },
   "dependencies": {
     "@clack/prompts": "^1.8.0",

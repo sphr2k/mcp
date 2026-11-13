@@ -9,3 +9,4 @@ python_modules/
 .dev.vars
 .dev.vars.*
 .python_modules/
+src/vendor/

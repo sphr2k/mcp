@@ -1,12 +1,8 @@
-"""Minimal synchronous curl_cffi API over async Workers fetch using JSPI.
-
-Transport details are deliberately separate from unmodified vendor source.
-Only the read-only GET paths used by current EDEKA upstream are implemented.
-"""
+"""Synchronous curl_cffi.requests interface using JSPI and Workers fetch."""
 import json
 import sys
 import types
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlparse
 
 from pyodide.ffi import run_sync
 from workers import fetch
@@ -32,15 +28,21 @@ async def _fetch(url, headers=None):
     return Response(response.status, await response.text())
 
 
-def request(method, url, *, params=None, headers=None, cookies=None, timeout=None, **_kwargs):
+def request(method, url, *, params=None, headers=None, cookies=None, timeout=None, **kwargs):
     if method.upper() != "GET":
-        raise NotImplementedError("Prototype supports GET requests only")
-    if not url.startswith("https://www.edeka.de/"):
-        raise ValueError("Unexpected upstream host")
+        raise NotImplementedError("Only public GET requests are supported")
+    host = urlparse(url).hostname
+    if host not in {
+        "www.edeka.de",
+        "stores.lidlplus.com", "offers.lidlplus.com",
+        "mobile-clients-api.rewe.de",
+    }:
+        raise ValueError("Upstream host not permitted")
     if params:
         url += ("&" if "?" in url else "?") + urlencode(params)
-    # CDN currently rejects browser UAs, but accepts curl's profile.
-    headers = {**(headers or {}), "User-Agent": "curl/8.5.0", "Accept": "*/*"}
+    headers = {**(headers or {})}
+    if host == "www.edeka.de":
+        headers.update({"User-Agent": "curl/8.5.0", "Accept": "*/*"})
     return run_sync(_fetch(url, headers))
 
 
