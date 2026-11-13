@@ -356,6 +356,7 @@ export function applyGateway(
       flags: s.worker.compatibilityFlags,
       ...(s.worker.vars ? { vars: s.worker.vars } : {}),
       ...(s.worker.services ? { services: s.worker.services } : {}),
+      ...(s.worker.r2 ? { r2: s.worker.r2 } : {}),
       ...(build.prebuilt ? { prebuilt: true } : {}),
     });
     workers.add(s.id);

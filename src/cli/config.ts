@@ -60,6 +60,9 @@ const worker = common
         services: z
           .record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.object({ worker: id }).strict())
           .optional(),
+        r2: z
+          .record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.object({ bucket: id }).strict())
+          .optional(),
         vars: z.record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.string().max(4096)).optional(),
         // Reference secret values by environment variable, never YAML plaintext.
         secrets: z
@@ -124,12 +127,27 @@ export const schema = z
             message: "MCP_UPSTREAM_TOKEN is managed by the controller",
           });
         const serviceBindings = Object.keys(s.worker.services ?? {});
+        const r2Bindings = Object.keys(s.worker.r2 ?? {});
         const secretBindings = Object.keys(s.worker.secrets);
+        for (const name of r2Bindings) {
+          if (
+            name === "MCP_UPSTREAM_TOKEN" ||
+            serviceBindings.includes(name) ||
+            name in (s.worker.vars ?? {}) ||
+            secretBindings.includes(name)
+          )
+            ctx.addIssue({
+              code: "custom",
+              path: ["servers", i, "worker", "r2", name],
+              message: "R2 binding conflicts with an existing binding",
+            });
+        }
         for (const name of serviceBindings) {
           if (
             name === "MCP_UPSTREAM_TOKEN" ||
             name in (s.worker.vars ?? {}) ||
-            secretBindings.includes(name)
+            secretBindings.includes(name) ||
+            r2Bindings.includes(name)
           )
             ctx.addIssue({
               code: "custom",

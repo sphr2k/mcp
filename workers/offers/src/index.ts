@@ -2,7 +2,8 @@ import { createMcpHandler } from "agents/mcp/server";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import { normalizeOffer, searchOffers, type Offer } from "./offers";
-import { aggregateOffers, verifyUpstreamIdentity, type Upstream } from "./aggregate";
+import { aggregateOffers, verifyUpstreamIdentity, type Upstream, type Market } from "./aggregate";
+import { cachedSnapshot, snapshotKey, matchesMarketRetailer, type CacheBucket } from "./cache";
 
 const retailers = ["edeka", "lidl", "aldi-sued", "rewe"] as const;
 const retailerSchema = z.enum(retailers).default("edeka");
@@ -27,7 +28,7 @@ const offerSchema = z.object({
   validUntil: z.string(),
   category: z.string(),
 });
-type Env = { MCP_UPSTREAM_TOKEN: string; UPSTREAM: Upstream };
+type Env = { MCP_UPSTREAM_TOKEN: string; UPSTREAM: Upstream; CACHE: CacheBucket };
 
 async function isAuthorized(presented: string | null, secret: string): Promise<boolean> {
   if (!presented?.startsWith("Bearer ") || !secret || secret.length < 32) return false;
@@ -51,6 +52,36 @@ function ok<T extends object>(value: T) {
 }
 function unavailable(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true as const };
+}
+const MARKET_TTL = 24 * 3600;
+const OFFER_TTL = 6 * 3600;
+function cachedUpstream(upstream: Upstream, bucket: CacheBucket): Upstream {
+  return {
+    markets: (retailer, postalCode) =>
+      cachedSnapshot(
+        bucket,
+        snapshotKey("markets", retailer, postalCode),
+        MARKET_TTL,
+        () => upstream.markets(retailer, postalCode),
+        (v): v is Market[] => matchesMarketRetailer(retailer, v),
+      ),
+    offers: (retailer, marketId, marketUrl) =>
+      cachedSnapshot(
+        bucket,
+        snapshotKey("offers", retailer, marketId),
+        OFFER_TTL,
+        () => upstream.offers(retailer, marketId, marketUrl),
+        (v): v is Awaited<ReturnType<Upstream["offers"]>> =>
+          !!v &&
+          typeof v === "object" &&
+          "retailer" in v &&
+          v.retailer === retailer &&
+          "marketId" in v &&
+          v.marketId === marketId &&
+          "offers" in v &&
+          Array.isArray(v.offers),
+      ),
+  };
 }
 function createOffersServer(upstream: Upstream) {
   const server = new McpServer({
@@ -220,7 +251,9 @@ export default {
         status: 401,
         headers: { ...headers, "Content-Type": "application/json" },
       });
-    const handler = createMcpHandler(() => createOffersServer(env.UPSTREAM));
+    const handler = createMcpHandler(() =>
+      createOffersServer(cachedUpstream(env.UPSTREAM, env.CACHE)),
+    );
     return handler(request, env, ctx);
   },
 };
