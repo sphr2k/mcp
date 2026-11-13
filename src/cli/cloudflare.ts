@@ -47,6 +47,7 @@ export interface Cloudflare {
     flags: string[];
     vars?: Record<string, string>;
     services?: Record<string, { worker: string }>;
+    r2?: Record<string, { bucket: string }>;
     prebuilt?: boolean;
   }): void;
   putWorkerSecret(name: string, key: string, value: string): void;
@@ -184,6 +185,7 @@ export class CfCli implements Cloudflare {
     flags,
     vars,
     services,
+    r2,
     prebuilt,
   }: {
     root: string;
@@ -193,6 +195,7 @@ export class CfCli implements Cloudflare {
     flags: string[];
     vars?: Record<string, string>;
     services?: Record<string, { worker: string }>;
+    r2?: Record<string, { bucket: string }>;
     prebuilt?: boolean;
   }) {
     if (prebuilt) {
@@ -216,7 +219,9 @@ export class CfCli implements Cloudflare {
       compatibilityFlags: flags,
       workersDev: true,
       observability: { enabled: true },
-      ...((vars && Object.keys(vars).length) || (services && Object.keys(services).length)
+      ...((vars && Object.keys(vars).length) ||
+      (services && Object.keys(services).length) ||
+      (r2 && Object.keys(r2).length)
         ? {
             env: {
               ...Object.fromEntries(
@@ -226,6 +231,12 @@ export class CfCli implements Cloudflare {
                 Object.entries(services ?? {}).map(([name, target]) => [
                   name,
                   { type: "worker", worker: target.worker },
+                ]),
+              ),
+              ...Object.fromEntries(
+                Object.entries(r2 ?? {}).map(([name, target]) => [
+                  name,
+                  { type: "r2", name: target.bucket },
                 ]),
               ),
             },
