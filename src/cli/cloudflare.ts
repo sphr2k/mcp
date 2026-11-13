@@ -46,6 +46,7 @@ export interface Cloudflare {
     date: string;
     flags: string[];
     vars?: Record<string, string>;
+    services?: Record<string, { worker: string }>;
     prebuilt?: boolean;
   }): void;
   putWorkerSecret(name: string, key: string, value: string): void;
@@ -182,6 +183,7 @@ export class CfCli implements Cloudflare {
     date,
     flags,
     vars,
+    services,
     prebuilt,
   }: {
     root: string;
@@ -190,6 +192,7 @@ export class CfCli implements Cloudflare {
     date: string;
     flags: string[];
     vars?: Record<string, string>;
+    services?: Record<string, { worker: string }>;
     prebuilt?: boolean;
   }) {
     if (prebuilt) {
@@ -213,11 +216,19 @@ export class CfCli implements Cloudflare {
       compatibilityFlags: flags,
       workersDev: true,
       observability: { enabled: true },
-      ...(vars && Object.keys(vars).length
+      ...((vars && Object.keys(vars).length) || (services && Object.keys(services).length)
         ? {
-            env: Object.fromEntries(
-              Object.entries(vars).map(([name, value]) => [name, { type: "text", value }]),
-            ),
+            env: {
+              ...Object.fromEntries(
+                Object.entries(vars ?? {}).map(([name, value]) => [name, { type: "text", value }]),
+              ),
+              ...Object.fromEntries(
+                Object.entries(services ?? {}).map(([name, target]) => [
+                  name,
+                  { type: "worker", worker: target.worker },
+                ]),
+              ),
+            },
           }
         : {}),
     };

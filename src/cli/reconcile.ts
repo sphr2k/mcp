@@ -33,6 +33,7 @@ export interface ReconcileState {
   portal?: PortalRemote;
   localState: LocalState;
   localStatePath: string;
+  onlyServer?: string;
 }
 export interface PreparedGateway extends Prepared<ReconcileState> {}
 export const emptyState = (): LocalState => ({ version: 1, workers: {} });
@@ -77,7 +78,10 @@ export function prepareGateway(
   stateFile: string,
   forceWorkerIds: ReadonlySet<string> = new Set(),
   replaceServerIds: ReadonlySet<string> = new Set(),
+  onlyServer?: string,
 ): PreparedGateway {
+  if (onlyServer && !c.servers.some((server) => server.id === onlyServer && server.enabled))
+    throw new Error("Unknown or disabled --only-server id: " + onlyServer);
   const sources = new Map<string, PreparedSource>();
   try {
     const localState = readState(stateFile);
@@ -85,21 +89,25 @@ export function prepareGateway(
     const existing = new Map(cf.servers().map((s) => [s.id, s]));
     const accessApps = c.portal.serverAccessPolicyId ? cf.accessApplications() : [];
     const operations: Operation[] = [];
+    if (onlyServer && !portal) throw new Error("--only-server requires an existing Portal");
     if (!portal) operations.push({ type: "create-portal" });
     else if (
-      portal.hostname !== c.portal.hostname ||
-      portal.name !== c.portal.name ||
-      portal.code_mode !== c.portal.codeMode ||
-      !!portal.secure_web_gateway !== c.portal.secureWebGateway
+      !onlyServer &&
+      (portal.hostname !== c.portal.hostname ||
+        portal.name !== c.portal.name ||
+        portal.code_mode !== c.portal.codeMode ||
+        !!portal.secure_web_gateway !== c.portal.secureWebGateway)
     ) {
       operations.push({ type: "update-portal" });
     }
     const members = new Set((portal?.servers || []).map((s) => s.server_id));
-    const desired = new Set(c.servers.filter((s) => s.enabled).map((s) => s.id));
+    const desired = new Set(
+      onlyServer ? [...members, onlyServer] : c.servers.filter((s) => s.enabled).map((s) => s.id),
+    );
     const removed = [...members].filter((id) => !desired.has(id));
     if (removed.length) operations.push({ type: "attach-servers" });
     for (const server of c.servers) {
-      if (!server.enabled) continue;
+      if (!server.enabled || (onlyServer && server.id !== onlyServer)) continue;
       const upstream = existing.get(server.id);
       const endpoint = remoteEndpoint(c, server);
       const drift =
@@ -251,6 +259,7 @@ export function prepareGateway(
         portal,
         localState,
         localStatePath: stateFile,
+        ...(onlyServer ? { onlyServer } : {}),
       },
       cleanup: () => {
         for (const source of sources.values()) source.cleanup();
@@ -346,6 +355,7 @@ export function applyGateway(
       date: s.worker.compatibilityDate,
       flags: s.worker.compatibilityFlags,
       ...(s.worker.vars ? { vars: s.worker.vars } : {}),
+      ...(s.worker.services ? { services: s.worker.services } : {}),
       ...(build.prebuilt ? { prebuilt: true } : {}),
     });
     workers.add(s.id);
@@ -459,11 +469,15 @@ export function applyGateway(
     );
     notify("Created Access application for " + op.server.id);
   }
-  const desired = new Set(c.servers.filter((s) => s.enabled).map((s) => s.id));
+  const desired = new Set(
+    state.onlyServer
+      ? [...(state.portal?.servers || []).map((s) => s.server_id), state.onlyServer]
+      : c.servers.filter((s) => s.enabled).map((s) => s.id),
+  );
   const attached = (state.portal?.servers || []).filter((s) => desired.has(s.server_id));
   const ids = new Set(attached.map((x) => x.server_id));
   for (const s of c.servers)
-    if (s.enabled && !ids.has(s.id)) {
+    if (s.enabled && (!state.onlyServer || s.id === state.onlyServer) && !ids.has(s.id)) {
       attached.push({ server_id: s.id, on_behalf: false });
       ids.add(s.id);
     }

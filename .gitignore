@@ -10,3 +10,7 @@ node_modules/
 .mcp-gateway/
 
 .cloudflare/
+
+# Python transport test artifacts
+__pycache__/
+*.pyc

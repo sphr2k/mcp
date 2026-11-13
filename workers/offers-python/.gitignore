@@ -1,0 +1,12 @@
+.venv*/
+.python_modules/
+.wrangler/
+.pywrangler/
+__pycache__/
+*.pyc
+python_modules/
+.cloudflare/
+.dev.vars
+.dev.vars.*
+.python_modules/
+src/vendor/
