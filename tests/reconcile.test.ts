@@ -167,9 +167,19 @@ class Fake implements Cloudflare {
     if (payload.auth_credentials)
       this.credentials.set("portal:" + payload.id, payload.auth_credentials);
   }
+  deleteServer(id: string) {
+    this.actions.push("delete-server:" + id);
+    this.upstreams = this.upstreams.filter((s) => s.id !== id);
+  }
   updateServer(id: string, payload: any) {
     this.actions.push("update-server");
-    this.credentials.set("portal:" + id, payload.auth_credentials);
+    if (payload.auth_credentials) this.credentials.set("portal:" + id, payload.auth_credentials);
+    const upstream = this.upstreams.find((s) => s.id === id);
+    if (upstream)
+      Object.assign(upstream, {
+        ...(payload.hostname ? { hostname: payload.hostname } : {}),
+        ...(payload.auth_type ? { auth_type: payload.auth_type } : {}),
+      });
   }
   syncServer(id: string) {
     this.actions.push("sync:" + id);
@@ -708,6 +718,15 @@ describe("Cloudflare CLI compatibility", () => {
     expect(cf.worker("homelab-bring-mcp")?.name).toBe("homelab-bring-mcp");
     expect(commands[0]).toContain("workers scripts search --name homelab-bring-mcp");
   });
+  test("deletes a server noninteractively after the gateway confirmation", () => {
+    let args: string[] = [];
+    const cf = new CfCli("/tmp/mcp", undefined, (_bin, argv) => {
+      args = argv;
+      return "{}";
+    });
+    cf.deleteServer("server");
+    expect(args).toEqual(["mcp", "servers", "delete", "server", "--force"]);
+  });
   test("patches a single secret using a private request body", () => {
     let args: string[] = [];
     let body: any;
@@ -841,6 +860,131 @@ describe("safe reconciliation", () => {
       expect(p.plan.changes.map((x) => x.description)).toContain("Deploy Worker bring-test");
       // A forced deployment never replaces existing Portal Bearer secrets.
       expect(p.state.operations.map((x) => x.type)).not.toContain("provision-secret");
+      p.cleanup();
+    } finally {
+      f.cleanup();
+    }
+  });
+  test("explicit replacement deploys the new worker and updates the upstream with matching credentials", async () => {
+    const f = fixture();
+    const cloud = new Fake();
+    const server = {
+      ...localWorker,
+      worker: { ...localWorker.worker, secrets: { API_KEY: { env: "TEST_API_KEY" } } },
+    };
+    cloud.upstreams = [
+      { id: "bring", name: "old", hostname: "https://old.example.com/mcp", auth_type: "bearer" },
+    ];
+    cloud.portalValue!.servers = [{ server_id: "bring", on_behalf: false }];
+    try {
+      expect(() => prepareGateway(config([server]), f.base, cloud, f.state)).toThrow(
+        "--replace-server bring",
+      );
+      const p = prepareGateway(
+        config([server]),
+        f.base,
+        cloud,
+        f.state,
+        new Set(),
+        new Set(["bring"]),
+      );
+      expect(p.plan.changes.map((x) => x.description)).toContain("Replace MCP upstream bring");
+      expect(p.plan.risks?.some((x) => x.level === "high")).toBe(true);
+      await expect(collectWorkerSecrets(p.state, {})).rejects.toThrow("TEST_API_KEY");
+      expect(() => applyGateway(p.state, cloud, () => {}, undefined, {})).toThrow("TEST_API_KEY");
+      expect(cloud.actions).toEqual([]);
+      applyGateway(
+        p.state,
+        cloud,
+        () => {},
+        () => ({ root: f.base, entrypoint: "src/index.ts", prebuilt: false }),
+        { TEST_API_KEY: "api-key" },
+      );
+      expect(cloud.upstreams[0].hostname).toBe("https://bring-test.acme.workers.dev/mcp");
+      expect(cloud.credentials.get("portal:bring")).toBe(
+        cloud.credentials.get("worker:bring-test"),
+      );
+      expect(cloud.actions.indexOf("deploy:bring-test")).toBeLessThan(
+        cloud.actions.indexOf("delete-server:bring"),
+      );
+      expect(cloud.actions.indexOf("delete-server:bring")).toBeLessThan(
+        cloud.actions.indexOf("create-server:bring"),
+      );
+      expect(cloud.actions).toContain("sync:bring");
+      p.cleanup();
+    } finally {
+      f.cleanup();
+    }
+  });
+  test("a replacement interrupted after deletion can be retried", () => {
+    const f = fixture();
+    const cloud = new Fake();
+    cloud.upstreams = [
+      { id: "bring", name: "old", hostname: "https://old.example.com/mcp", auth_type: "bearer" },
+    ];
+    cloud.portalValue!.servers = [{ server_id: "bring", on_behalf: false }];
+    const create = cloud.createServer.bind(cloud);
+    try {
+      const p = prepareGateway(
+        config([localWorker]),
+        f.base,
+        cloud,
+        f.state,
+        new Set(),
+        new Set(["bring"]),
+      );
+      cloud.createServer = () => {
+        throw new Error("temporary create failure");
+      };
+      expect(() =>
+        applyGateway(
+          p.state,
+          cloud,
+          () => {},
+          () => ({ root: f.base, entrypoint: "src/index.ts", prebuilt: false }),
+        ),
+      ).toThrow("temporary create failure");
+      p.cleanup();
+      expect(cloud.upstreams).toHaveLength(0);
+      cloud.createServer = create;
+      const retry = prepareGateway(
+        config([localWorker]),
+        f.base,
+        cloud,
+        f.state,
+        new Set(),
+        new Set(["bring"]),
+      );
+      applyGateway(retry.state, cloud);
+      expect(cloud.upstreams[0].hostname).toBe("https://bring-test.acme.workers.dev/mcp");
+      expect(cloud.credentials.get("portal:bring")).toBe(
+        cloud.credentials.get("worker:bring-test"),
+      );
+      retry.cleanup();
+    } finally {
+      f.cleanup();
+    }
+  });
+  test("replacement of an existing worker never adopts opaque credentials", () => {
+    const f = fixture();
+    const cloud = new Fake();
+    cloud.workers.add("bring-test");
+    cloud.upstreams = [
+      { id: "bring", name: "old", hostname: "https://old.example.com/mcp", auth_type: "bearer" },
+    ];
+    try {
+      const p = prepareGateway(
+        config([localWorker]),
+        f.base,
+        cloud,
+        f.state,
+        new Set(),
+        new Set(["bring"]),
+      );
+      expect(
+        p.state.operations.some((op) => op.type === "deploy-worker" && op.reason === "replace"),
+      ).toBe(true);
+      expect(p.state.operations.some((op) => op.type === "adopt-worker")).toBe(false);
       p.cleanup();
     } finally {
       f.cleanup();

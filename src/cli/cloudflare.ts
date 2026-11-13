@@ -37,6 +37,7 @@ export interface Cloudflare {
   updatePortal(id: string, payload: Record<string, unknown>): void;
   createServer(payload: Record<string, unknown>): void;
   updateServer(id: string, payload: Record<string, unknown>): void;
+  deleteServer(id: string): void;
   syncServer(id: string): { status?: string; tools?: unknown[] };
   deployWorker(args: {
     root: string;
@@ -165,6 +166,9 @@ export class CfCli implements Cloudflare {
   }
   createServer(payload: Record<string, unknown>) {
     this.cf(["mcp", "servers", "create"], payload);
+  }
+  deleteServer(id: string) {
+    this.cf(["mcp", "servers", "delete", id, "--force"]);
   }
   updateServer(id: string, payload: Record<string, unknown>) {
     this.cf(["mcp", "servers", "update", id], payload);

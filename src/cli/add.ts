@@ -1,11 +1,39 @@
 import { confirm, intro, isCancel, note, select, text } from "@clack/prompts";
-import { readFileSync, writeFileSync, renameSync, unlinkSync, statSync } from "node:fs";
-import { resolve } from "node:path";
+import {
+  readFileSync,
+  writeFileSync,
+  renameSync,
+  unlinkSync,
+  statSync,
+  existsSync,
+  cpSync,
+  rmSync,
+  mkdirSync,
+  readdirSync,
+} from "node:fs";
+import { resolve, relative, join } from "node:path";
+import { generateOpenApiWorker } from "./openapi";
 import { parseDocument, stringify } from "yaml";
 import { createInteractiveReporter, UserCancelledError, type Runtime } from "@sphr2k/clackcli";
 import { loadConfig, schema } from "./config";
 import type { Discovery } from "./discovery";
 import { ignoreInputWhileWorking, runBackgroundTask, scanInBackground } from "./background-task";
+
+export function copyGeneratedWorker(source: string, target: string): void {
+  mkdirSync(target);
+  try {
+    for (const name of readdirSync(source)) {
+      cpSync(join(source, name), join(target, name), {
+        recursive: true,
+        errorOnExist: true,
+        force: false,
+      });
+    }
+  } catch (error) {
+    rmSync(target, { recursive: true, force: true });
+    throw error;
+  }
+}
 
 function answer<T>(value: T): Exclude<T, symbol> {
   if (isCancel(value)) throw new UserCancelledError();
@@ -31,6 +59,7 @@ export async function addServer(
       options: [
         { value: "remote" as const, label: "Existing HTTP endpoint" },
         { value: "git" as const, label: "Build a Worker from a Git repository" },
+        { value: "openapi" as const, label: "Generate a Worker from an OpenAPI specification" },
       ],
       ...io,
     }),
@@ -126,18 +155,67 @@ export async function addServer(
       ...io,
     }),
   );
-  const name = answer(
-    await text({
-      message: "Display name (shown in the Portal)",
-      initialValue: id
-        .split("-")
-        .map((word) => word[0].toUpperCase() + word.slice(1))
-        .join(" "),
-      validate: (value = "") => (value.trim() ? undefined : "Name is required"),
-      ...io,
-    }),
-  );
+  const name =
+    kind === "openapi"
+      ? id
+      : answer(
+          await text({
+            message: "Display name (shown in the Portal)",
+            initialValue: id
+              .split("-")
+              .map((word) => word[0].toUpperCase() + word.slice(1))
+              .join(" "),
+            validate: (value = "") => (value.trim() ? undefined : "Name is required"),
+            ...io,
+          }),
+        );
+  let generated: ReturnType<typeof generateOpenApiWorker> | undefined;
+  let generatedTarget: string | undefined;
   let server: unknown;
+  if (kind === "openapi") {
+    const spec = answer(
+      await text({
+        message: "OpenAPI specification (local JSON/YAML file or HTTPS URL)",
+        validate: (value = "") => (value.trim() ? undefined : "Specification is required"),
+        ...io,
+      }),
+    );
+    generatedTarget = resolve(baseDir, "../workers", id);
+    if (existsSync(generatedTarget))
+      throw new Error("Worker directory already exists: " + generatedTarget);
+    const activity = createInteractiveReporter(runtime).start("Generating OpenAPI Worker");
+    try {
+      generated = await ignoreInputWhileWorking(runtime.input, async () =>
+        generateOpenApiWorker(id, spec.trim()),
+      );
+      activity.complete("OpenAPI Worker generated");
+    } catch (error) {
+      activity.fail("OpenAPI generation failed");
+      throw error;
+    }
+    note(
+      "Review generated source before applying. Do not include credentials in your specification.",
+      "Generated Worker",
+      { output },
+    );
+    server = {
+      id,
+      name,
+      type: "worker",
+      source: { type: "local", path: relative(baseDir, generatedTarget) },
+      worker: {
+        name: `${id.slice(0, 28).replace(/-+$/, "")}-mcp`,
+        entrypoint: "src/gateway.ts",
+        compatibilityDate: new Date().toISOString().slice(0, 10),
+        compatibilityFlags: ["nodejs_compat"],
+        path: "/mcp",
+        secrets: Object.fromEntries(generated.secrets.map((s) => [s, { env: s }])),
+      },
+      adapter: { mode: "native" },
+      auth: { type: "generated-bearer" },
+      enabled: true,
+    };
+  }
   if (kind === "remote") {
     const endpoint = answer(
       await text({
@@ -184,7 +262,7 @@ export async function addServer(
       auth: tokenEnv ? { type: "bearer", tokenEnv } : { type: "none" },
       enabled: true,
     };
-  } else {
+  } else if (kind === "git") {
     const suggestion = scan!.discovery;
     const entrypoint = suggestion.entrypoint;
     const adapter = suggestion.adapter;
@@ -275,52 +353,68 @@ export async function addServer(
       enabled: true,
     };
   }
-  const next = schema.parse({ ...config, servers: [...config.servers, server] });
-  const candidate = next.servers[next.servers.length - 1];
-  if (candidate.type === "worker" && candidate.adapter.mode === "codex") {
-    const activity = createInteractiveReporter(runtime).start(
-      "Building and checking the generated adapter",
-    );
-    try {
-      await ignoreInputWhileWorking(runtime.input, () =>
-        runBackgroundTask({ type: "verify", server: candidate, baseDir }),
-      );
-      activity.complete("Adapter build and MCP checks passed");
-      note(
-        "The adapter is generated again and reverified during apply. No Worker or secret has been created.",
-        "Verification",
-        { output },
-      );
-    } catch (error) {
-      activity.fail("Adapter verification failed; no configuration was saved");
-      throw error;
-    }
-  }
-  const doc = parseDocument(before);
-  doc.addIn(["servers"], server);
-  note(stringify(server).trim(), "Proposed configuration", { output });
-  while (!answer(await confirm({ message: `Save ${candidate.id} to ${path}?`, ...io }))) {
-    if (
-      answer(
-        await confirm({
-          message: "Discard this proposal?",
-          initialValue: false,
-          ...io,
-        }),
-      )
-    )
-      return undefined;
-  }
-  if (readFileSync(path, "utf8") !== before)
-    throw new Error("Configuration changed during the dialog; no changes were saved");
-  const temp = `${path}.${process.pid}.tmp`;
   try {
-    writeFileSync(temp, doc.toString(), { flag: "wx", mode: statSync(path).mode & 0o777 });
-    renameSync(temp, path);
-  } finally {
+    const next = schema.parse({ ...config, servers: [...config.servers, server] });
+    const candidate = next.servers[next.servers.length - 1];
+    if (candidate.type === "worker" && candidate.adapter.mode === "codex") {
+      const activity = createInteractiveReporter(runtime).start(
+        "Building and checking the generated adapter",
+      );
+      try {
+        await ignoreInputWhileWorking(runtime.input, () =>
+          runBackgroundTask({ type: "verify", server: candidate, baseDir }),
+        );
+        activity.complete("Adapter build and MCP checks passed");
+        note(
+          "The adapter is generated again and reverified during apply. No Worker or secret has been created.",
+          "Verification",
+          { output },
+        );
+      } catch (error) {
+        activity.fail("Adapter verification failed; no configuration was saved");
+        throw error;
+      }
+    }
+    const doc = parseDocument(before);
+    doc.addIn(["servers"], server);
+    note(stringify(server).trim(), "Proposed configuration", { output });
+    while (!answer(await confirm({ message: `Save ${candidate.id} to ${path}?`, ...io }))) {
+      if (
+        answer(
+          await confirm({
+            message: "Discard this proposal?",
+            initialValue: false,
+            ...io,
+          }),
+        )
+      ) {
+        generated?.cleanup();
+        return undefined;
+      }
+    }
+    if (readFileSync(path, "utf8") !== before)
+      throw new Error("Configuration changed during the dialog; no changes were saved");
+    const temp = `${path}.${process.pid}.tmp`;
+    let createdWorker = false;
     try {
-      unlinkSync(temp);
-    } catch {}
+      if (generated && generatedTarget) {
+        copyGeneratedWorker(generated.output, generatedTarget);
+        createdWorker = true;
+      }
+      writeFileSync(temp, doc.toString(), { flag: "wx", mode: statSync(path).mode & 0o777 });
+      renameSync(temp, path);
+    } catch (error) {
+      if (createdWorker && generatedTarget)
+        rmSync(generatedTarget, { recursive: true, force: true });
+      throw error;
+    } finally {
+      generated?.cleanup();
+      try {
+        unlinkSync(temp);
+      } catch {}
+    }
+    return { id: candidate.id, config: path };
+  } finally {
+    generated?.cleanup();
   }
-  return { id: candidate.id, config: path };
 }

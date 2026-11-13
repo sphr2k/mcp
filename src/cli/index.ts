@@ -28,8 +28,10 @@ const json = args.includes("--json");
 const yes = args.includes("--yes");
 const forceWorker = value("--force-worker");
 const onlyServer = value("--only-server");
+const replaceServer = value("--replace-server");
 const usage =
-  "Usage: bun run gateway <add|validate|plan|apply|rotate SERVER_ID> [--config FILE] [--json] [--yes] [--force-worker ID] [--only-server ID]\n";
+  "Usage: bun run gateway <add|validate|plan|apply|rotate SERVER_ID> [--config FILE] [--json] [--yes] [--force-worker ID] [--replace-server ID] [--only-server ID]\n";
+
 const repoRoot = resolve(import.meta.dir, "../..");
 try {
   if (!["add", "validate", "plan", "apply", "rotate"].includes(command)) {
@@ -116,12 +118,15 @@ try {
         ) {
           throw new Error("Unknown --force-worker id: " + forceWorker);
         }
+        if (replaceServer && !config.servers.some((s) => s.id === replaceServer && s.enabled))
+          throw new Error("Unknown or disabled --replace-server id: " + replaceServer);
         const prepared = prepareGateway(
           config,
           baseDir,
           cf,
           statePath,
           new Set(forceWorker ? [forceWorker] : []),
+          new Set(replaceServer ? [replaceServer] : []),
           onlyServer,
         );
         if (command === "plan") {

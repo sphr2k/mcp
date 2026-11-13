@@ -14,9 +14,10 @@ type Operation =
   | { type: "create-portal" }
   | { type: "update-portal" }
   | { type: "create-server"; server: Server }
+  | { type: "replace-server"; server: Server; before: ServerRemote }
   | { type: "create-server-access"; server: Server; policyId: string }
   | { type: "attach-servers" }
-  | { type: "deploy-worker"; server: WorkerServer; reason: "new" | "changed" }
+  | { type: "deploy-worker"; server: WorkerServer; reason: "new" | "changed" | "replace" }
   | { type: "adopt-worker"; server: WorkerServer }
   | { type: "provision-secret"; server: WorkerServer };
 export interface LocalState {
@@ -76,6 +77,7 @@ export function prepareGateway(
   cf: Cloudflare,
   stateFile: string,
   forceWorkerIds: ReadonlySet<string> = new Set(),
+  replaceServerIds: ReadonlySet<string> = new Set(),
   onlyServer?: string,
 ): PreparedGateway {
   if (onlyServer && !c.servers.some((server) => server.id === onlyServer && server.enabled))
@@ -110,14 +112,16 @@ export function prepareGateway(
       if (!server.enabled || (onlyServer && server.id !== onlyServer)) continue;
       const upstream = existing.get(server.id);
       const endpoint = remoteEndpoint(c, server);
-      if (
-        upstream &&
-        (upstream.hostname !== endpoint || upstream.auth_type !== expectedAuth(server))
-      ) {
+      const drift =
+        !!upstream &&
+        (upstream.hostname !== endpoint || upstream.auth_type !== expectedAuth(server));
+      const replacing = !!upstream && replaceServerIds.has(server.id);
+      if (drift && !replacing) {
         throw new Error(
           "Existing upstream drift for " +
             server.id +
-            ": URL/auth type changes require explicit migration",
+            ": URL/auth type changes require explicit replacement; use --replace-server " +
+            server.id,
         );
       }
       if (server.type === "worker") {
@@ -132,13 +136,15 @@ export function prepareGateway(
           .update(JSON.stringify({ worker: server.worker, adapter: server.adapter }))
           .digest("hex");
         if (!found) {
-          if (upstream)
+          if (upstream && !replacing)
             throw new Error(
               "Worker " +
                 server.worker.name +
                 " is missing but Portal stores an opaque credential; use explicit repair",
             );
           operations.push({ type: "deploy-worker", server, reason: "new" });
+        } else if (replacing) {
+          operations.push({ type: "deploy-worker", server, reason: "replace" });
         } else if (forceWorkerIds.has(server.id)) {
           operations.push({ type: "deploy-worker", server, reason: "changed" });
         } else if (!previous) {
@@ -151,6 +157,11 @@ export function prepareGateway(
         operations.push({ type: "provision-secret", server });
       }
       if (!upstream) operations.push({ type: "create-server", server });
+      else if (replacing) {
+        operations.push({ type: "replace-server", server, before: upstream });
+        if (!operations.some((op) => op.type === "attach-servers"))
+          operations.push({ type: "attach-servers" });
+      }
       if (c.portal.serverAccessPolicyId) {
         const apps = accessApps.filter(
           (app) =>
@@ -194,6 +205,12 @@ export function prepareGateway(
           description: "Register MCP upstream " + o.server.id,
           after: remoteEndpoint(c, o.server),
         };
+      if (o.type === "replace-server")
+        return {
+          description: "Replace MCP upstream " + o.server.id,
+          before: o.before.hostname + " (" + o.before.auth_type + ")",
+          after: remoteEndpoint(c, o.server) + " (" + expectedAuth(o.server) + ")",
+        };
       if (o.type === "create-server-access")
         return { description: "Create MCP server Access application", after: o.server.id };
       if (o.type === "attach-servers")
@@ -216,8 +233,18 @@ export function prepareGateway(
         description:
           "Cloudflare Worker will publish a new version: " +
           (o as Extract<Operation, { type: "deploy-worker" }>).server.worker.name,
-        level: "medium" as const,
+        level: "medium" as "medium" | "high",
       }));
+    for (const op of operations) {
+      if (op.type === "replace-server")
+        risks.push({
+          description:
+            "Deleting and recreating account-wide upstream " +
+            op.server.id +
+            " may interrupt all portals using it and discard server settings; recovery may require rerunning apply",
+          level: "high",
+        });
+    }
     const plan: Plan = {
       summary: "Reconcile " + c.portal.hostname + " (" + operations.length + " operations)",
       changes,
@@ -289,7 +316,7 @@ export function applyGateway(
   const pendingTokens = new Map<string, string>();
   // Validate all required environment secrets before ANY cloud mutation.
   for (const op of operations) {
-    if (op.type !== "deploy-worker" || op.reason !== "new") continue;
+    if (op.type !== "deploy-worker" || (op.reason !== "new" && op.reason !== "replace")) continue;
     for (const [name, binding] of Object.entries(op.server.worker.secrets)) {
       if (!secretValues[binding.env])
         throw new Error(
@@ -300,6 +327,16 @@ export function applyGateway(
             " binding " +
             name,
         );
+    }
+  }
+  for (const op of operations) {
+    if (
+      (op.type === "create-server" || op.type === "replace-server") &&
+      op.server.auth.type === "bearer"
+    ) {
+      const token = secretValues[op.server.auth.tokenEnv];
+      if (!token || token.length < 32)
+        throw new Error("Missing or invalid bearer token for " + op.server.id);
     }
   }
   const builds = new Map<string, ReturnType<typeof prepareBuild>>();
@@ -324,7 +361,7 @@ export function applyGateway(
       ...(build.prebuilt ? { prebuilt: true } : {}),
     });
     workers.add(s.id);
-    if (op.reason === "new") {
+    if (op.reason === "new" || op.reason === "replace") {
       for (const [name, binding] of Object.entries(s.worker.secrets)) {
         if (name === "MCP_UPSTREAM_TOKEN")
           throw new Error(
@@ -359,10 +396,10 @@ export function applyGateway(
     notify("Created Portal " + c.portal.id);
   }
   for (const op of operations) {
-    if (op.type !== "create-server") continue;
+    if (op.type !== "create-server" && op.type !== "replace-server") continue;
     const s = op.server;
     let auth_credentials: string | undefined;
-    if (s.auth.type === "bearer") auth_credentials = process.env[s.auth.tokenEnv];
+    if (s.auth.type === "bearer") auth_credentials = secretValues[s.auth.tokenEnv];
     if (s.auth.type === "generated-bearer") auth_credentials = pendingTokens.get(s.id);
     if (s.auth.type !== "none" && (!auth_credentials || auth_credentials.length < 32)) {
       throw new Error("Missing generated or provided bearer token for " + s.id);
@@ -375,17 +412,54 @@ export function applyGateway(
       auth_type: expectedAuth(s),
       ...(auth_credentials ? { auth_credentials } : {}),
     };
-    cf.createServer(body);
+    if (op.type === "replace-server") {
+      cf.deleteServer(s.id);
+      cf.createServer(body);
+      const recreated = cf.servers().find((item) => item.id === s.id);
+      if (
+        !recreated ||
+        recreated.hostname !== remoteEndpoint(c, s) ||
+        recreated.auth_type !== expectedAuth(s)
+      )
+        throw new Error(
+          "Upstream recreation did not converge for " + s.id + "; rerun apply to recover",
+        );
+    } else cf.createServer(body);
     existing.set(s.id, {
       id: s.id,
       name: s.name,
       hostname: remoteEndpoint(c, s),
       auth_type: expectedAuth(s),
     });
-    notify("Registered " + s.id);
+    notify((op.type === "replace-server" ? "Replaced " : "Registered ") + s.id);
+  }
+  for (const op of operations) {
+    if (op.type !== "replace-server" || !c.portal.serverAccessPolicyId) continue;
+    const apps = cf
+      .accessApplications()
+      .filter(
+        (app) =>
+          app.type === "mcp" &&
+          app.destinations?.some(
+            (dest) => dest.type === "via_mcp_server_portal" && dest.mcp_server_id === op.server.id,
+          ),
+      );
+    if (apps.length > 1) throw new Error("Multiple Access applications for " + op.server.id);
+    if (!apps.length)
+      cf.createServerAccess(existing.get(op.server.id)!, c.portal.serverAccessPolicyId);
+    else if (
+      !apps[0].policies?.some(
+        (policy) => policy.id === c.portal.serverAccessPolicyId && policy.decision === "allow",
+      )
+    )
+      throw new Error("Access policy drift after replacement for " + op.server.id);
   }
   for (const op of operations) {
     if (op.type !== "create-server-access") continue;
+    if (
+      operations.some((item) => item.type === "replace-server" && item.server.id === op.server.id)
+    )
+      continue;
     cf.createServerAccess(
       {
         id: op.server.id,
@@ -425,8 +499,10 @@ export function applyGateway(
   const syncIds = new Set([
     ...workers,
     ...operations
-      .filter((op) => op.type === "create-server")
-      .map((op) => (op as Extract<Operation, { type: "create-server" }>).server.id),
+      .filter((op) => op.type === "create-server" || op.type === "replace-server")
+      .map(
+        (op) => (op as Extract<Operation, { type: "create-server" | "replace-server" }>).server.id,
+      ),
   ]);
   for (const id of syncIds) {
     const result = cf.syncServer(id);
