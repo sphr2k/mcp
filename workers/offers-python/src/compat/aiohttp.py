@@ -30,12 +30,11 @@ class _Request:
         from urllib.parse import urlparse
         host = urlparse(self.url).hostname or ""
         allowed = (
-            host.endswith(".aldi-nord.de")
-            or host.endswith(".aldi-sued.de")
+            host.endswith(".aldi-sued.de")
             or host.endswith(".publitas.com")
             or host.endswith(".publitas.nl")
             or host.endswith(".aldi.cx")
-            or host in {"www.aldi-nord.de", "www.aldi-sued.de", "cdn.ipaper.io"}
+            or host in {"www.aldi-sued.de"}
         )
         if not allowed:
             raise ClientError(f"Upstream host not allowed: {host}")

@@ -14,35 +14,54 @@ if (!existsSync(join(runtime, "workers/__init__.py")))
   throw new Error("Python runtime not synced; run uv run pywrangler dev first");
 
 rmSync(join(root, ".cloudflare/output"), { recursive: true, force: true });
-mkdirSync(bundle, {recursive:true});
-const modules: Record<string, {type:"python"|"data"|"esm"}> = {};
-const walk = (base:string, dir:string) => {
-  for (const entry of readdirSync(dir,{withFileTypes:true})) {
-    if (entry.isSymbolicLink()) throw new Error("Unsupported symlink: "+ entry.name);
-    const path=join(dir,entry.name);
-    if(entry.isDirectory()){if(entry.name==="__pycache__") continue; walk(base,path); continue;}
-    if(!entry.isFile() || entry.name.endsWith(".pyc") || entry.name===".synced") continue;
-    const relativePath=relative(base,path).replaceAll("\\","/");
-    const rel=base===runtime ? "python_modules/"+relativePath : relativePath;
-    const dest=join(bundle,rel);
-    mkdirSync(dirname(dest),{recursive:true});
-    cpSync(path,dest);
-    modules[rel] = rel.endsWith(".py") && base===src ? {type:"python"} :
-      base===runtime && rel.startsWith("python_modules/workers/") && /\.m?js$/.test(rel) ? {type:"esm"} :
-      {type:"data"};
+mkdirSync(bundle, { recursive: true });
+const modules: Record<string, { type: "python" | "data" | "esm" }> = {};
+const walk = (base: string, dir: string) => {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.isSymbolicLink()) throw new Error("Unsupported symlink: " + entry.name);
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "__pycache__") continue;
+      walk(base, path);
+      continue;
+    }
+    if (!entry.isFile() || entry.name.endsWith(".pyc") || entry.name === ".synced") continue;
+    const relativePath = relative(base, path).replaceAll("\\", "/");
+    const rel = base === runtime ? "python_modules/" + relativePath : relativePath;
+    const dest = join(bundle, rel);
+    mkdirSync(dirname(dest), { recursive: true });
+    cpSync(path, dest);
+    modules[rel] =
+      rel.endsWith(".py") && base === src
+        ? { type: "python" }
+        : base === runtime && rel.startsWith("python_modules/workers/") && /\.m?js$/.test(rel)
+          ? { type: "esm" }
+          : { type: "data" };
   }
 };
-walk(src,src);
-walk(runtime,runtime);
-modules["index.py"]={type:"python"};
-mkdirSync(output,{recursive:true});
-writeFileSync(join(output,"config.json"),JSON.stringify({buildContext:{isPreview:false,mode:"production"}}));
-writeFileSync(join(output,"workers/default/worker.config.json"),JSON.stringify({
-  name,
-  compatibilityDate:"2026-11-08",
-  compatibilityFlags:["python_workers"],
-  workersDev:false,
-  manifest:{type:"complete",mainModule:"index.py",modules}
-}));
-const parsed=await readBuildOutput(root);
-console.log(JSON.stringify({name,modules:Object.keys(modules).length,mainModule:parsed.workers.default.config.manifest?.mainModule}));
+walk(src, src);
+walk(runtime, runtime);
+modules["index.py"] = { type: "python" };
+mkdirSync(output, { recursive: true });
+writeFileSync(
+  join(output, "config.json"),
+  JSON.stringify({ buildContext: { isPreview: false, mode: "production" } }),
+);
+writeFileSync(
+  join(output, "workers/default/worker.config.json"),
+  JSON.stringify({
+    name,
+    compatibilityDate: "2026-11-08",
+    compatibilityFlags: ["python_workers"],
+    workersDev: false,
+    manifest: { type: "complete", mainModule: "index.py", modules },
+  }),
+);
+const parsed = await readBuildOutput(root);
+console.log(
+  JSON.stringify({
+    name,
+    modules: Object.keys(modules).length,
+    mainModule: parsed.workers.default.config.manifest?.mainModule,
+  }),
+);

@@ -8,7 +8,7 @@ install_aiohttp()
 
 from compat.registry import markets, offers
 
-SUPPORTED = ("edeka", "lidl", "aldi-sued", "aldi-nord", "rewe")
+SUPPORTED = ("edeka", "lidl", "aldi-sued", "rewe")
 
 
 class Default(WorkerEntrypoint):
@@ -19,12 +19,12 @@ class Default(WorkerEntrypoint):
             raise ValueError("Expected 5-digit postal code")
         return await markets(retailer, postal_code)
 
-    async def offers(self, retailer: str, market_id: str):
+    async def offers(self, retailer: str, market_id: str, market_url: str = ""):
         if retailer not in SUPPORTED:
             raise ValueError("Unknown retailer")
         if not market_id or len(market_id) > 30 or not all(c.isascii() and (c.isalnum() or c=="-") for c in market_id):
             raise ValueError("Invalid market ID")
-        return await offers(retailer, market_id)
+        return await offers(retailer, market_id, market_url)
 
     async def fetch(self, request):
         return Response("Not found", status=404)

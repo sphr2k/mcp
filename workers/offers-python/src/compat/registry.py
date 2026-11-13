@@ -26,28 +26,29 @@ async def markets(retailer: str, postcode: str):
             for m in rows if m.store_key
         ]
 
-    if retailer in ("aldi-sued", "aldi-nord"):
+    if retailer == "aldi-sued":
         # ALDI weekly brochures are region-scoped, not market-scoped.
-        return [{"id": retailer, "name": retailer.upper().replace("-", " "),
+        return [{"id": retailer, "name": "ALDI SÜD",
                  "postalCode": postcode, "address": "Deutschlandweit / Region"}]
 
     if retailer == "rewe":
-        from vendor.rewe.api import ReweAPIClient
-        client = ReweAPIClient("", "")
-        rows = client.market_search(postcode)
-        return [
-            {"id": str(m.get("id")), "name": m.get("name", "REWE"),
-             "postalCode": str(m.get("zipCode", "")),
-             "address": str(m.get("address", ""))}
-            for m in rows if m.get("id")
-        ]
+        from compat.rewe_web import markets as rewe_markets
+        return await rewe_markets(postcode)
 
     raise ValueError(f"Unknown retailer: {retailer}")
 
 
-async def offers(retailer: str, market_id: str):
+async def offers(retailer: str, market_id: str, market_url: str = ""):
     hass = HomeAssistant()
-    if retailer == "edeka":
+    if retailer == "rewe":
+        from vendor.rewe.coordinator import ReweDataUpdateCoordinator
+        from compat.rewe_web import discounts as rewe_discounts
+        entry = ConfigEntry({"market_id": market_id}, entry_id=f"rewe-{market_id}",
+                            title=f"REWE {market_id}")
+        coordinator = ReweDataUpdateCoordinator(hass, entry)
+        data = coordinator._parse_discounts(await rewe_discounts(market_id, market_url))
+        domain = "rewe"
+    elif retailer == "edeka":
         from vendor.edeka.coordinator import EdekaDataUpdateCoordinator
         config = {"market_id": market_id}
         coordinator_class = EdekaDataUpdateCoordinator
@@ -57,23 +58,19 @@ async def offers(retailer: str, market_id: str):
         config = {"store_key": market_id, "country": "DE"}
         coordinator_class = LidlDataUpdateCoordinator
         domain = "lidl"
-    elif retailer in ("aldi-sued", "aldi-nord"):
+    elif retailer == "aldi-sued":
         from vendor.aldi.coordinator import AldiDataUpdateCoordinator
         if market_id != retailer:
             raise ValueError("Market must match ALDI region")
-        config = {"region": retailer.removeprefix("aldi-"), "country": "de"}
+        config = {"region": "sued", "country": "de"}
         coordinator_class = AldiDataUpdateCoordinator
         domain = "aldi"
-    elif retailer == "rewe":
-        from vendor.rewe.coordinator import ReweDataUpdateCoordinator
-        config = {"market_id": market_id, "product_filters": []}
-        coordinator_class = ReweDataUpdateCoordinator
-        domain = "rewe"
     else:
         raise ValueError(f"Unknown retailer: {retailer}")
-    entry = ConfigEntry(config, entry_id=f"{domain}-{market_id}", title=f"{retailer} {market_id}")
-    coordinator = coordinator_class(hass, entry)
-    data = await coordinator._async_update_data()
+    if retailer != "rewe":
+        entry = ConfigEntry(config, entry_id=f"{domain}-{market_id}", title=f"{retailer} {market_id}")
+        coordinator = coordinator_class(hass, entry)
+        data = await coordinator._async_update_data()
     if not isinstance(data, dict):
         raise ValueError("Upstream returned unexpected data")
 
@@ -86,7 +83,5 @@ async def offers(retailer: str, market_id: str):
         aggregator._normalize_offer(row, domain, retailer, entry.title)
         for row in raw if isinstance(row, dict)
     ]
-    if retailer == "aldi-nord" and not normalized:
-        raise ValueError("No ALDI Nord offers extracted; upstream brochure parser requires investigation")
     return {"offers": normalized, "national": bool(data.get("national", False)),
             "total": len(normalized), "marketId": market_id, "retailer": retailer}

@@ -1,8 +1,13 @@
 {
   "name": "@homelab/offers-mcp-worker",
   "version": "0.1.0",
-  "type": "module",
   "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "cf dev",
+    "build": "cf build",
+    "deploy": "cf deploy"
+  },
   "dependencies": {
     "@modelcontextprotocol/server": "2.4.0",
     "agents": "0.32.0",
@@ -11,12 +16,7 @@
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-beta.v.9",
     "cf": "1.0.0-beta.26",
-    "vite": "8.3.5",
-    "typescript": "6.0.3"
-  },
-  "scripts": {
-    "dev": "cf dev",
-    "build": "cf build",
-    "deploy": "cf deploy"
+    "typescript": "6.0.3",
+    "vite": "8.3.5"
   }
 }

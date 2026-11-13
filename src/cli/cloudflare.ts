@@ -216,7 +216,7 @@ export class CfCli implements Cloudflare {
       compatibilityFlags: flags,
       workersDev: true,
       observability: { enabled: true },
-      ...(vars && Object.keys(vars).length || services && Object.keys(services).length
+      ...((vars && Object.keys(vars).length) || (services && Object.keys(services).length)
         ? {
             env: {
               ...Object.fromEntries(
@@ -224,7 +224,8 @@ export class CfCli implements Cloudflare {
               ),
               ...Object.fromEntries(
                 Object.entries(services ?? {}).map(([name, target]) => [
-                  name, { type: "worker", worker: target.worker },
+                  name,
+                  { type: "worker", worker: target.worker },
                 ]),
               ),
             },

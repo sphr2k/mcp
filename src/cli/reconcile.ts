@@ -89,22 +89,20 @@ export function prepareGateway(
     const existing = new Map(cf.servers().map((s) => [s.id, s]));
     const accessApps = c.portal.serverAccessPolicyId ? cf.accessApplications() : [];
     const operations: Operation[] = [];
-    if (onlyServer && !portal)
-      throw new Error("--only-server requires an existing Portal");
+    if (onlyServer && !portal) throw new Error("--only-server requires an existing Portal");
     if (!portal) operations.push({ type: "create-portal" });
-    else if (!onlyServer && (
-      portal.hostname !== c.portal.hostname ||
-      portal.name !== c.portal.name ||
-      portal.code_mode !== c.portal.codeMode ||
-      !!portal.secure_web_gateway !== c.portal.secureWebGateway
-    )) {
+    else if (
+      !onlyServer &&
+      (portal.hostname !== c.portal.hostname ||
+        portal.name !== c.portal.name ||
+        portal.code_mode !== c.portal.codeMode ||
+        !!portal.secure_web_gateway !== c.portal.secureWebGateway)
+    ) {
       operations.push({ type: "update-portal" });
     }
     const members = new Set((portal?.servers || []).map((s) => s.server_id));
     const desired = new Set(
-      onlyServer
-        ? [...members, onlyServer]
-        : c.servers.filter((s) => s.enabled).map((s) => s.id),
+      onlyServer ? [...members, onlyServer] : c.servers.filter((s) => s.enabled).map((s) => s.id),
     );
     const removed = [...members].filter((id) => !desired.has(id));
     if (removed.length) operations.push({ type: "attach-servers" });
