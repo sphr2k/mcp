@@ -11,7 +11,8 @@
     "typecheck": "cd /tmp && bun check -p \"$OLDPWD/workers/bring/vendor/bring-mcp-catalog/tsconfig.json\" && bun check -p \"$OLDPWD/tsconfig.cli.json\"",
     "test": "bun test tests/reconcile.test.ts tests/static-json.test.mjs tests/adapter-smoke.test.mjs",
     "lint": "vp lint --deny-warnings",
-    "format": "vp fmt"
+    "format": "vp fmt",
+    "deploy:offers-python": "bun scripts/deploy-offers-python.ts"
   },
   "dependencies": {
     "@clack/prompts": "^1.8.0",

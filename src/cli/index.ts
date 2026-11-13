@@ -27,8 +27,9 @@ const configFile = value("--config") || "config/portal.yaml";
 const json = args.includes("--json");
 const yes = args.includes("--yes");
 const forceWorker = value("--force-worker");
+const onlyServer = value("--only-server");
 const usage =
-  "Usage: bun run gateway <add|validate|plan|apply|rotate SERVER_ID> [--config FILE] [--json] [--yes] [--force-worker ID]\n";
+  "Usage: bun run gateway <add|validate|plan|apply|rotate SERVER_ID> [--config FILE] [--json] [--yes] [--force-worker ID] [--only-server ID]\n";
 const repoRoot = resolve(import.meta.dir, "../..");
 try {
   if (!["add", "validate", "plan", "apply", "rotate"].includes(command)) {
@@ -121,6 +122,7 @@ try {
           cf,
           statePath,
           new Set(forceWorker ? [forceWorker] : []),
+          onlyServer,
         );
         if (command === "plan") {
           if (json) writeJsonResult(prepared.plan, runtime);

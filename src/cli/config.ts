@@ -56,6 +56,11 @@ const worker = common
         compatibilityDate: z.string().regex(/^\d{4}-\d\d-\d\d$/),
         compatibilityFlags: z.array(nonEmpty).default(["nodejs_compat"]),
         path: z.string().default("/mcp"),
+        // Internal Worker-to-Worker RPC, not an HTTP URL or a secret.
+        services: z.record(
+          z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
+          z.object({ worker: id }).strict(),
+        ).optional(),
         vars: z.record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.string().max(4096)).optional(),
         // Reference secret values by environment variable, never YAML plaintext.
         secrets: z
@@ -119,6 +124,18 @@ export const schema = z
             path: ["servers", i, "worker", "secrets", "MCP_UPSTREAM_TOKEN"],
             message: "MCP_UPSTREAM_TOKEN is managed by the controller",
           });
+        const serviceBindings = Object.keys(s.worker.services ?? {});
+        const secretBindings = Object.keys(s.worker.secrets);
+        for (const name of serviceBindings) {
+          if (name === "MCP_UPSTREAM_TOKEN" ||
+              name in (s.worker.vars ?? {}) ||
+              secretBindings.includes(name))
+            ctx.addIssue({
+              code: "custom",
+              path: ["servers", i, "worker", "services", name],
+              message: "Service binding conflicts with an existing binding",
+            });
+        }
         for (const name of Object.keys(s.worker.vars ?? {})) {
           if (
             /(?:SECRET|PASSWORD|TOKEN|API_KEY|PRIVATE_KEY)/.test(name) ||
