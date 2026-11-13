@@ -81,12 +81,38 @@ export function verifyUpstreamIdentity(
   }
 }
 
+/** Bound simultaneous upstream requests across all four retailers. */
+function limiter(maxConcurrent: number) {
+  let reserved = 0;
+  const waiting: Array<() => void> = [];
+  const acquire = async () => {
+    if (reserved < maxConcurrent) {
+      reserved++;
+      return;
+    }
+    await new Promise<void>((resolve) => waiting.push(resolve));
+  };
+  const release = () => {
+    const next = waiting.shift();
+    if (next) next();
+    else reserved--;
+  };
+  return async <T>(operation: () => Promise<T>): Promise<T> => {
+    await acquire();
+    try {
+      return await operation();
+    } finally {
+      release();
+    }
+  };
+}
+
 export async function aggregateOffers(
   upstream: Upstream,
   postalCode: string,
   query: string,
   limit: number = 30,
-  maxMarketsPerRetailer: number = 3,
+  maxMarketsPerRetailer: number = 10,
 ): Promise<AggregateResult> {
   if (!/^\d{5}$/.test(postalCode)) throw new Error("Expected 5-digit German postcode");
   if (!query.trim() || query.length > 100) throw new Error("Expected nonempty product query");
@@ -98,6 +124,7 @@ export async function aggregateOffers(
   )
     throw new Error("Invalid market limit");
 
+  const runLimited = limiter(6);
   const sources = await Promise.all(
     RETAILERS.map(async (retailer) => {
       const defaultScope =
@@ -134,12 +161,14 @@ export async function aggregateOffers(
           retailer === "rewe" || retailer === "aldi-sued" ? 1 : maxMarketsPerRetailer,
         );
         const results = await Promise.allSettled(
-          targets.map(async (market) => {
-            const raw = await upstream.offers(retailer, market.id, market.url ?? "");
-            verifyUpstreamIdentity(retailer, market, raw);
-            const offers = raw.offers.map(normalizeOffer).filter((o): o is Offer => o !== null);
-            return { market, found: searchOffers(offers, query) };
-          }),
+          targets.map((market) =>
+            runLimited(async () => {
+              const raw = await upstream.offers(retailer, market.id, market.url ?? "");
+              verifyUpstreamIdentity(retailer, market, raw);
+              const offers = raw.offers.map(normalizeOffer).filter((o): o is Offer => o !== null);
+              return { market, found: searchOffers(offers, query) };
+            }),
+          ),
         );
         for (let i = 0; i < results.length; i++) {
           const result = results[i]!;

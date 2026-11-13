@@ -188,7 +188,7 @@ function createOffersServer(upstream: Upstream) {
           .int()
           .min(1)
           .max(10)
-          .default(3)
+          .default(10)
           .describe("Maximum local EDEKA/Lidl branches to check per retailer (1–10)"),
       }),
       outputSchema: z.object({

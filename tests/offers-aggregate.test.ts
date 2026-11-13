@@ -86,3 +86,38 @@ describe("aggregated offers search", () => {
     expect(result.complete).toBe(false);
   });
 });
+
+test("limits cold upstream concurrency while checking all returned markets", async () => {
+  let active = 0,
+    peak = 0;
+  const upstream: Upstream = {
+    async markets(retailer) {
+      const n = retailer === "edeka" || retailer === "lidl" ? 10 : 1;
+      return Array.from({ length: n }, (_, i) =>
+        mk(
+          retailer === "edeka"
+            ? String(300 + i)
+            : retailer === "lidl"
+              ? "DE" + (500 + i)
+              : retailer === "rewe"
+                ? "region-53113"
+                : "aldi-sued",
+          retailer + "-" + i,
+        ),
+      );
+    },
+    async offers(retailer, marketId) {
+      active++;
+      peak = Math.max(peak, active);
+      await Bun.sleep(10);
+      active--;
+      return { retailer, marketId, offers: [] };
+    },
+  };
+  const result = await aggregateOffers(upstream, zip, "Kölln");
+  expect(result.complete).toBe(true);
+  expect(result.coverage.find((x) => x.retailer === "edeka")?.marketsChecked).toBe(10);
+  expect(result.coverage.find((x) => x.retailer === "lidl")?.marketsChecked).toBe(10);
+  expect(peak).toBeLessThanOrEqual(6);
+  expect(peak).toBeGreaterThan(1);
+});
