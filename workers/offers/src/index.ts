@@ -4,6 +4,7 @@ import { z } from "zod";
 import { normalizeOffer, searchOffers, type Offer } from "./offers";
 import { aggregateOffers, verifyUpstreamIdentity, type Upstream, type Market } from "./aggregate";
 import { cachedSnapshot, snapshotKey, matchesMarketRetailer, type CacheBucket } from "./cache";
+import { searchNearbyOffers } from "./geo-search";
 
 const retailers = ["edeka", "lidl", "aldi-sued", "rewe"] as const;
 const retailerSchema = z.enum(retailers).default("edeka");
@@ -83,11 +84,11 @@ function cachedUpstream(upstream: Upstream, bucket: CacheBucket): Upstream {
       ),
   };
 }
-function createOffersServer(upstream: Upstream) {
+function createOffersServer(upstream: Upstream, geoBucket: CacheBucket) {
   const server = new McpServer({
     name: "supermarket-offers",
     title: "Supermarket weekly offers",
-    version: "0.3.0",
+    version: "0.4.0",
     description: "Read-only weekly supermarket offers using pinned FaserF upstream modules.",
   });
   server.registerTool(
@@ -171,11 +172,26 @@ function createOffersServer(upstream: Upstream) {
     {
       title: "Compare supermarket offers for a product",
       description:
-        "Find offers for a product across EDEKA, Lidl, ALDI SÜD and REWE in one request. Returns prices ordered ascending and reports the actual number of markets checked per retailer. " +
+        "Find offers across EDEKA, Lidl, ALDI SÜD and REWE by German postcode or by exact street address plus radius_km. Address search uses offline OpenStreetMap geodata from R2. Returns advertised prices ascending with source coverage. " +
         "REWE Marktguru and ALDI SÜD are regional rather than confirmed branch-level data. Partial coverage and provider errors are always reported. " +
         "Supports multiple search tokens, e.g. 'Kölln Flocken' matches 'Kölln Haferflocken'.",
       inputSchema: z.object({
-        postal_code: postcodeSchema,
+        postal_code: postcodeSchema
+          .optional()
+          .describe("German postcode for classic search; supply address instead for radius search"),
+        address: z
+          .string()
+          .trim()
+          .min(6)
+          .max(200)
+          .optional()
+          .describe("Street and house number, comma, city; e.g. Königstraße 79, Bonn"),
+        radius_km: z
+          .number()
+          .min(0.5)
+          .max(8)
+          .default(3)
+          .describe("Radius in kilometres, only used with address (default: 3)"),
         query: z
           .string()
           .trim()
@@ -213,13 +229,36 @@ function createOffersServer(upstream: Upstream) {
             market: marketSchema,
             sourceScope: z.enum(["regional", "store"]),
             offer: offerSchema,
+            distanceKm: z.number().optional(),
           }),
         ),
+        location: z
+          .object({
+            address: z.string(),
+            postcode: z.string(),
+            lat: z.number(),
+            lon: z.number(),
+            radiusKm: z.number(),
+            geoStoresFound: z.number(),
+            geoStoresMatched: z.number(),
+            unmatchedStores: z.number(),
+            indexedAt: z.string(),
+            precision: z.literal("address"),
+            attribution: z.string(),
+          })
+          .optional(),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async ({ postal_code, query, limit, markets_per_retailer }) => {
+    async ({ postal_code, address, radius_km, query, limit, markets_per_retailer }) => {
       try {
+        if (address) {
+          if (postal_code) return unavailable("Supply address or postal_code, not both");
+          return ok(
+            await searchNearbyOffers(upstream, geoBucket, address, radius_km, query, limit),
+          );
+        }
+        if (!postal_code) return unavailable("Supply postal_code or address");
         const result = await aggregateOffers(
           upstream,
           postal_code,
@@ -252,7 +291,7 @@ export default {
         headers: { ...headers, "Content-Type": "application/json" },
       });
     const handler = createMcpHandler(() =>
-      createOffersServer(cachedUpstream(env.UPSTREAM, env.CACHE)),
+      createOffersServer(cachedUpstream(env.UPSTREAM, env.CACHE), env.CACHE),
     );
     return handler(request, env, ctx);
   },

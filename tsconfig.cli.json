@@ -9,5 +9,5 @@
     "types": ["bun", "node"],
     "allowImportingTsExtensions": true
   },
-  "include": ["src/cli/**/*.ts", "tests/**/*.ts"]
+  "include": ["src/cli/**/*.ts", "tests/**/*.ts", "scripts/geo.ts", "workers/offers/src/geo*.ts"]
 }
