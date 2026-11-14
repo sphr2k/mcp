@@ -20,8 +20,17 @@ export function isSafeApiBaseUrl(value: string): boolean {
   }
 }
 
+/** Parser diagnostics can echo source excerpts, including credentials; never forward them. */
+function safeParseOpenApi(content: string): unknown {
+  try {
+    return parse(content, { uniqueKeys: true });
+  } catch {
+    throw new Error("Invalid OpenAPI specification: unable to parse JSON or YAML");
+  }
+}
+
 export function openApiServers(content: string): Array<{ url: string; description?: string }> {
-  const spec: unknown = parse(content, { uniqueKeys: true });
+  const spec: unknown = safeParseOpenApi(content);
   if (!spec || typeof spec !== "object" || !("servers" in spec) || !Array.isArray(spec.servers))
     return [];
   const servers: Array<{ url: string; description?: string }> = [];
@@ -66,7 +75,7 @@ export async function inspectOpenApiSpec(spec: string): Promise<{
     if (Buffer.byteLength(content) > 4 * 1024 * 1024)
       throw new Error("OpenAPI specification exceeds 4 MiB");
     const servers = openApiServers(content);
-    const doc = parse(content, { uniqueKeys: true });
+    const doc = safeParseOpenApi(content) as { servers?: unknown[] };
     const multipleServers = Array.isArray(doc?.servers) && doc.servers.length > 1;
     const temp = mkdtempSync(join(tmpdir(), "mcp-openapi-spec-"));
     const input = join(temp, "openapi.yaml");
@@ -93,7 +102,7 @@ export async function inspectOpenApiSpec(spec: string): Promise<{
     input,
     servers: openApiServers(content),
     multipleServers: (() => {
-      const doc = parse(content, { uniqueKeys: true });
+      const doc = safeParseOpenApi(content) as { servers?: unknown[] };
       return Array.isArray(doc?.servers) && doc.servers.length > 1;
     })(),
     verify() {

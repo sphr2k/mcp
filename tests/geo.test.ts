@@ -159,6 +159,19 @@ describe("offline geo lookup", () => {
     expect(result.offers).toHaveLength(2);
     expect(result.offers.map((x) => x.retailer)).toEqual(["edeka", "lidl"]);
     expect(result.location.unmatchedStores).toBe(0);
+    expect(result.offers.every((o) => o.markets?.length === 1)).toBe(true);
+    expect(result.offers.every((o) => o.markets?.[0]?.distanceKm !== undefined)).toBe(true);
+    const flat = await searchNearbyOffers(
+      upstream,
+      bucket,
+      "Königstraße 79, Bonn",
+      3,
+      "Kölln",
+      20,
+      false,
+    );
+    expect(flat.grouped).toBe(false);
+    expect(flat.offers.every((o) => o.markets === undefined)).toBe(true);
     expect(result.location.radiusKm).toBe(3);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   aggregateOffers,
+  groupIdenticalOffers,
   verifyUpstreamIdentity,
   type Market,
   type Upstream,
@@ -48,8 +49,15 @@ describe("aggregated offers search", () => {
     const result = await aggregateOffers(fixture(), zip, "Kölln Flocken");
     expect(result.checkedRetailers).toBe(4);
     expect(result.complete).toBe(true);
-    expect(result.offers.map((m) => m.retailer)).toEqual(["lidl", "edeka", "edeka", "rewe"]);
-    expect(result.offers.map((m) => m.offer.priceEUR)).toEqual([1.59, 1.89, 1.89, 2.19]);
+    expect(result.offers.map((m) => m.retailer)).toEqual(["lidl", "edeka", "rewe"]);
+    expect(result.offers.map((m) => m.offer.priceEUR)).toEqual([1.59, 1.89, 2.19]);
+    expect(result.matches).toBe(3);
+    expect(result.branchMatches).toBe(4);
+    expect(result.grouped).toBe(true);
+    expect(result.offers.find((m) => m.retailer === "edeka")?.markets?.map((m) => m.id)).toEqual([
+      "128",
+      "129",
+    ]);
     expect(result.offers.find((m) => m.retailer === "rewe")?.sourceScope).toBe("regional");
     expect(result.offers.find((m) => m.retailer === "aldi-sued")).toBeUndefined();
     expect(result.coverage).toHaveLength(4);
@@ -120,4 +128,44 @@ test("limits cold upstream concurrency while checking all returned markets", asy
   expect(result.coverage.find((x) => x.retailer === "lidl")?.marketsChecked).toBe(10);
   expect(peak).toBeLessThanOrEqual(6);
   expect(peak).toBeGreaterThan(1);
+});
+
+test("flat compatibility mode retains one result for every market", async () => {
+  const result = await aggregateOffers(fixture(), zip, "Kölln Flocken", 30, 10, false);
+  expect(result.offers.map((o) => o.retailer)).toEqual(["lidl", "edeka", "edeka", "rewe"]);
+  expect(result.offers.every((o) => o.markets === undefined)).toBe(true);
+  expect(result.matches).toBe(4);
+  expect(result.branchMatches).toBe(4);
+  expect(result.grouped).toBe(false);
+});
+
+test("grouping keeps different prices and validity dates distinct and deduplicates repeated branch", () => {
+  const base = {
+    retailer: "edeka" as const,
+    sourceScope: "store" as const,
+    market: mk("128", "EDEKA Steilen"),
+    offer: {
+      title: "EDEKA Weidebutter",
+      priceEUR: 1.11,
+      originalPrice: "1,11 €",
+      basePrice: "250 g",
+      validUntil: "2026-11-14",
+      image: "",
+      category: "Molkerei",
+    },
+  };
+  const rows = [
+    base,
+    { ...base, market: mk("129", "EDEKA Altstadt") },
+    { ...base, market: mk("128", "EDEKA Steilen") },
+    { ...base, offer: { ...base.offer, priceEUR: 1.29 } },
+    { ...base, offer: { ...base.offer, validUntil: "2026-11-21" } },
+    { ...base, retailer: "rewe" as const, sourceScope: "regional" as const },
+  ];
+  const grouped = groupIdenticalOffers(rows);
+  expect(grouped).toHaveLength(4);
+  expect(grouped[0].markets?.map((x) => x.id)).toEqual(["128", "129"]);
+  expect(grouped[1].offer.priceEUR).toBe(1.29);
+  expect(grouped[2].offer.validUntil).toBe("2026-11-21");
+  expect(grouped[3].retailer).toBe("rewe");
 });

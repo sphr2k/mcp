@@ -19,6 +19,7 @@ const marketSchema = z.object({
   postalCode: z.string(),
   address: z.string(),
   url: z.string().optional(),
+  distanceKm: z.number().optional(),
 });
 const offerSchema = z.object({
   title: z.string(),
@@ -88,7 +89,7 @@ function createOffersServer(upstream: Upstream, geoBucket: CacheBucket) {
   const server = new McpServer({
     name: "supermarket-offers",
     title: "Supermarket weekly offers",
-    version: "0.4.0",
+    version: "0.5.0",
     description: "Read-only weekly supermarket offers using pinned FaserF upstream modules.",
   });
   server.registerTool(
@@ -174,7 +175,8 @@ function createOffersServer(upstream: Upstream, geoBucket: CacheBucket) {
       description:
         "Find offers across EDEKA, Lidl, ALDI SÜD and REWE by German postcode or by exact street address plus radius_km. Address search uses offline OpenStreetMap geodata from R2. Returns advertised prices ascending with source coverage. " +
         "REWE Marktguru and ALDI SÜD are regional rather than confirmed branch-level data. Partial coverage and provider errors are always reported. " +
-        "Supports multiple search tokens, e.g. 'Kölln Flocken' matches 'Kölln Haferflocken'.",
+        "Identical retailer offers are grouped across branches by default into markets[]; market is the representative branch for compatibility. Set group_by_offer=false for flat results. " +
+        "matches counts distinct offers when grouped; branchMatches counts original branch entries.",
       inputSchema: z.object({
         postal_code: postcodeSchema
           .optional()
@@ -199,6 +201,12 @@ function createOffersServer(upstream: Upstream, geoBucket: CacheBucket) {
           .max(100)
           .describe("Product name or keywords, e.g. Kölln Flocken"),
         limit: z.number().int().min(1).max(100).default(30),
+        group_by_offer: z
+          .boolean()
+          .default(true)
+          .describe(
+            "Group identical offers across branches; false retains flat one-entry-per-market format",
+          ),
         markets_per_retailer: z
           .number()
           .int()
@@ -212,6 +220,8 @@ function createOffersServer(upstream: Upstream, geoBucket: CacheBucket) {
         query: z.string(),
         checkedRetailers: z.number(),
         matches: z.number(),
+        branchMatches: z.number(),
+        grouped: z.boolean(),
         complete: z.boolean(),
         coverage: z.array(
           z.object({
@@ -227,6 +237,7 @@ function createOffersServer(upstream: Upstream, geoBucket: CacheBucket) {
           z.object({
             retailer: z.enum(retailers),
             market: marketSchema,
+            markets: z.array(marketSchema.extend({ distanceKm: z.number().optional() })).optional(),
             sourceScope: z.enum(["regional", "store"]),
             offer: offerSchema,
             distanceKm: z.number().optional(),
@@ -250,12 +261,28 @@ function createOffersServer(upstream: Upstream, geoBucket: CacheBucket) {
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
-    async ({ postal_code, address, radius_km, query, limit, markets_per_retailer }) => {
+    async ({
+      postal_code,
+      address,
+      radius_km,
+      query,
+      limit,
+      markets_per_retailer,
+      group_by_offer,
+    }) => {
       try {
         if (address) {
           if (postal_code) return unavailable("Supply address or postal_code, not both");
           return ok(
-            await searchNearbyOffers(upstream, geoBucket, address, radius_km, query, limit),
+            await searchNearbyOffers(
+              upstream,
+              geoBucket,
+              address,
+              radius_km,
+              query,
+              limit,
+              group_by_offer,
+            ),
           );
         }
         if (!postal_code) return unavailable("Supply postal_code or address");
@@ -265,6 +292,7 @@ function createOffersServer(upstream: Upstream, geoBucket: CacheBucket) {
           query,
           limit,
           markets_per_retailer,
+          group_by_offer,
         );
         return ok(result);
       } catch (error) {

@@ -53,6 +53,7 @@ export async function searchNearbyOffers(
   radiusKm: number,
   query: string,
   limit: number,
+  groupByOffer: boolean = true,
 ): Promise<GeoSearchResult> {
   const { origin, stores, manifest } = await findNearbyGeoStores(bucket, address, radiusKm);
   const selected = new Map<Retailer, Market[]>();
@@ -131,7 +132,7 @@ export async function searchNearbyOffers(
     markets: async (retailer) => selected.get(retailer as Retailer) ?? [],
     offers: (retailer, marketId, marketUrl) => upstream.offers(retailer, marketId, marketUrl),
   };
-  const result = await aggregateOffers(scoped, origin.postcode, query, limit, 10);
+  const result = await aggregateOffers(scoped, origin.postcode, query, limit, 10, groupByOffer);
   let unmatchedStores = 0;
   for (const coverage of result.coverage) {
     const retailer = coverage.retailer;
@@ -152,10 +153,21 @@ export async function searchNearbyOffers(
   return {
     ...result,
     complete: result.coverage.every((c) => c.status === "ok"),
-    offers: result.offers.map((o) => ({
-      ...o,
-      distanceKm: distances.get(o.retailer + "/" + o.market.id),
-    })),
+    offers: result.offers.map((o) => {
+      const markets = o.markets
+        ?.map((m) => ({
+          ...m,
+          distanceKm: distances.get(o.retailer + "/" + m.id),
+        }))
+        .sort((a, b) => (a.distanceKm ?? Infinity) - (b.distanceKm ?? Infinity));
+      const representative = markets?.[0] ?? o.market;
+      return {
+        ...o,
+        market: representative,
+        ...(markets ? { markets } : {}),
+        distanceKm: distances.get(o.retailer + "/" + representative.id),
+      };
+    }),
     location: {
       address,
       postcode: origin.postcode,

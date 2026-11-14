@@ -10,6 +10,7 @@ export type Market = {
   postalCode: string;
   address: string;
   url?: string;
+  distanceKm?: number;
 };
 export type Upstream = {
   markets(retailer: string, postalCode: string): Promise<Market[]>;
@@ -35,15 +36,23 @@ export type Coverage = {
 };
 export type OfferMatch = {
   retailer: Retailer;
+  /** Representative branch, retained for existing MCP clients. */
   market: Market;
+  /** Every branch carrying this identical offer; present with grouped results. */
+  markets?: Market[];
   sourceScope: "regional" | "store";
   offer: Offer;
+  distanceKm?: number;
 };
 export type AggregateResult = {
   postalCode: string;
   query: string;
   checkedRetailers: number;
+  /** Number of distinct offers when grouped, raw branch entries otherwise. */
   matches: number;
+  /** Total individual branch-offer entries before grouping. */
+  branchMatches: number;
+  grouped: boolean;
   complete: boolean;
   coverage: Coverage[];
   offers: OfferMatch[];
@@ -63,6 +72,33 @@ function scopeOf(retailer: Retailer, market: Market): "regional" | "store" {
   return retailer === "aldi-sued" || (retailer === "rewe" && market.id.startsWith("region-"))
     ? "regional"
     : "store";
+}
+
+/** Product identity includes both retailer and scope; identical names at different
+ * prices or different validity dates must never be grouped together.
+ */
+export function groupIdenticalOffers(matches: readonly OfferMatch[]): OfferMatch[] {
+  const byOffer = new Map<string, OfferMatch>();
+  for (const match of matches) {
+    const offer = match.offer;
+    const key = JSON.stringify([
+      match.retailer,
+      match.sourceScope,
+      offer.title,
+      offer.priceEUR,
+      offer.basePrice,
+      offer.validUntil,
+      offer.originalPrice,
+    ]);
+    const existing = byOffer.get(key);
+    if (!existing) {
+      byOffer.set(key, { ...match, markets: [match.market] });
+      continue;
+    }
+    const stores = existing.markets!;
+    if (!stores.some((store) => store.id === match.market.id)) stores.push(match.market);
+  }
+  return [...byOffer.values()];
 }
 
 /** Prevents cross-request response corruption from silently entering results. */
@@ -113,6 +149,7 @@ export async function aggregateOffers(
   query: string,
   limit: number = 30,
   maxMarketsPerRetailer: number = 10,
+  groupByOffer: boolean = true,
 ): Promise<AggregateResult> {
   if (!/^\d{5}$/.test(postalCode)) throw new Error("Expected 5-digit German postcode");
   if (!query.trim() || query.length > 100) throw new Error("Expected nonempty product query");
@@ -194,8 +231,9 @@ export async function aggregateOffers(
     }),
   );
 
-  const offers = sources
-    .flatMap((x) => x.matches)
+  const flat = sources.flatMap((x) => x.matches);
+  const matched = groupByOffer ? groupIdenticalOffers(flat) : flat;
+  const offers = matched
     .sort((a, b) => a.offer.priceEUR - b.offer.priceEUR || a.retailer.localeCompare(b.retailer))
     .slice(0, limit);
   const coverage = sources.map((s) => s.coverage);
@@ -204,7 +242,9 @@ export async function aggregateOffers(
     query,
     checkedRetailers: RETAILERS.length,
     offers,
-    matches: sources.reduce((count, s) => count + s.matches.length, 0),
+    matches: matched.length,
+    branchMatches: flat.length,
+    grouped: groupByOffer,
     complete: coverage.every((c) => c.status === "ok"),
     coverage,
   };

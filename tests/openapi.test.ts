@@ -112,3 +112,31 @@ servers:
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("OpenAPI parser never leaks credentials embedded in malformed source", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "openapi-leak-test-"));
+  try {
+    const secret = "SECRET_CREDENTIAL_DO_NOT_LOG_8c647ac";
+    const source = join(dir, "unsafe.yaml");
+    writeFileSync(
+      source,
+      "openapi: 3.0.0\nservers:\n  - url: https://api.example.org\n  malformed: [" + secret + "\n",
+    );
+    try {
+      openApiServers(readFileSync(source, "utf8"));
+      throw new Error("Expected parser failure");
+    } catch (error) {
+      expect(String(error)).toContain("Invalid OpenAPI specification");
+      expect(String(error)).not.toContain(secret);
+    }
+    try {
+      await inspectOpenApiSpec(source);
+      throw new Error("Expected inspector failure");
+    } catch (error) {
+      expect(String(error)).toContain("Invalid OpenAPI specification");
+      expect(String(error)).not.toContain(secret);
+    }
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
