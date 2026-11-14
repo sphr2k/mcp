@@ -337,6 +337,13 @@ export function applyGateway(
         throw new Error("Missing or invalid bearer token for " + op.server.id);
     }
   }
+  for (const op of operations) {
+    if (op.type !== "create-server" && op.type !== "replace-server") continue;
+    if (op.server.type !== "worker" || op.server.auth.type !== "access-service-token") continue;
+    const auth = op.server.auth;
+    if (!secretValues[auth.clientIdEnv] || !secretValues[auth.clientSecretEnv])
+      throw new Error("Missing Access Service Token environment variables for " + op.server.id);
+  }
   const builds = new Map<string, ReturnType<typeof prepareBuild>>();
   for (const op of operations) {
     if (op.type === "deploy-worker")
@@ -368,9 +375,11 @@ export function applyGateway(
           );
         cf.putWorkerSecret(s.worker.name, name, secretValues[binding.env]!);
       }
-      const token = randomBytes(32).toString("hex");
-      cf.putWorkerSecret(s.worker.name, "MCP_UPSTREAM_TOKEN", token);
-      pendingTokens.set(s.id, token);
+      if (s.auth.type === "generated-bearer") {
+        const token = randomBytes(32).toString("hex");
+        cf.putWorkerSecret(s.worker.name, "MCP_UPSTREAM_TOKEN", token);
+        pendingTokens.set(s.id, token);
+      }
     }
     localState.workers[s.worker.name] = sources.get(s.id)!.fingerprint;
     saveState(localStatePath, localState);
@@ -385,10 +394,12 @@ export function applyGateway(
     if (op.type !== "provision-secret") continue;
     // Existing worker but no Portal registration: create matching credentials.
     if (pendingTokens.has(op.server.id)) continue;
-    const token = randomBytes(32).toString("hex");
-    cf.putWorkerSecret(op.server.worker.name, "MCP_UPSTREAM_TOKEN", token);
-    pendingTokens.set(op.server.id, token);
-    notify("Generated shared upstream credential for " + op.server.id);
+    if (op.server.auth.type === "generated-bearer") {
+      const token = randomBytes(32).toString("hex");
+      cf.putWorkerSecret(op.server.worker.name, "MCP_UPSTREAM_TOKEN", token);
+      pendingTokens.set(op.server.id, token);
+      notify("Generated shared upstream credential for " + op.server.id);
+    }
   }
   if (operations.some((op) => op.type === "create-portal")) {
     cf.createPortal(portalPayload(c));
@@ -400,8 +411,16 @@ export function applyGateway(
     let auth_credentials: string | undefined;
     if (s.auth.type === "bearer") auth_credentials = secretValues[s.auth.tokenEnv];
     if (s.auth.type === "generated-bearer") auth_credentials = pendingTokens.get(s.id);
+    if (s.type === "worker" && s.auth.type === "access-service-token") {
+      auth_credentials = JSON.stringify({
+        headers: {
+          "CF-Access-Client-Id": secretValues[s.auth.clientIdEnv],
+          "CF-Access-Client-Secret": secretValues[s.auth.clientSecretEnv],
+        },
+      });
+    }
     if (s.auth.type !== "none" && (!auth_credentials || auth_credentials.length < 32)) {
-      throw new Error("Missing generated or provided bearer token for " + s.id);
+      throw new Error("Missing upstream authentication credentials for " + s.id);
     }
     const body: Record<string, unknown> = {
       id: s.id,

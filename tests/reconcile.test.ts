@@ -1102,3 +1102,32 @@ describe("safe reconciliation", () => {
     }
   });
 });
+
+test("Access Service Auth keeps only environment references in gateway config", () => {
+  const current = config([
+    {
+      ...localWorker,
+      worker: { ...localWorker.worker, name: "mcp-bring" },
+      auth: {
+        type: "access-service-token",
+        clientIdEnv: "MCP_ACCESS_CLIENT_ID",
+        clientSecretEnv: "MCP_ACCESS_CLIENT_SECRET",
+      },
+    },
+  ]);
+  const auth = current.servers[0]!.auth;
+  expect(auth.type).toBe("access-service-token");
+  expect(JSON.stringify(current)).not.toContain("CF-Access-Client-Secret");
+  expect(() =>
+    config([
+      {
+        ...localWorker,
+        auth: {
+          type: "access-service-token",
+          clientIdEnv: "MCP_ACCESS_CLIENT_ID",
+          clientSecretEnv: "plain-secret-with-hyphens",
+        },
+      },
+    ]),
+  ).toThrow();
+});

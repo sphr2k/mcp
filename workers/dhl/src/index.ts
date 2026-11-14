@@ -316,7 +316,7 @@ export default {
     }
     return withCors(await handleMcp(request, env));
   },
-} satisfies ExportedHandler<Env>;
+} satisfies { fetch(request: Request, env: Env): Promise<Response> };
 
 const DEFAULT_BASE_URL = "https://api-test.dhl.com/track";
 

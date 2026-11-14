@@ -9,5 +9,11 @@
     "types": ["bun", "node"],
     "allowImportingTsExtensions": true
   },
-  "include": ["src/cli/**/*.ts", "tests/**/*.ts", "scripts/geo.ts", "workers/offers/src/geo*.ts"]
+  "include": [
+    "src/cli/**/*.ts",
+    "tests/**/*.ts",
+    "scripts/geo.ts",
+    "workers/offers/src/geo*.ts",
+    "tests/access-auth.test.ts"
+  ]
 }

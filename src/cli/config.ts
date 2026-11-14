@@ -30,6 +30,13 @@ const bearerAuth = z
   .object({ type: z.literal("bearer"), tokenEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/) })
   .strict();
 const generatedAuth = z.object({ type: z.literal("generated-bearer") }).strict();
+const accessServiceAuth = z
+  .object({
+    type: z.literal("access-service-token"),
+    clientIdEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
+    clientSecretEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
+  })
+  .strict();
 const common = z.object({
   id,
   name: nonEmpty,
@@ -85,7 +92,7 @@ const worker = common
         // Native Workers do not run Codex; retain their existing fingerprint.
         model: adapter.model ?? (adapter.mode === "codex" ? "gpt-6.1-terra" : "gpt-6-terra"),
       })),
-    auth: generatedAuth,
+    auth: z.discriminatedUnion("type", [generatedAuth, accessServiceAuth]),
   })
   .strict();
 export const schema = z

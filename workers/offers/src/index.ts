@@ -30,21 +30,7 @@ const offerSchema = z.object({
   validUntil: z.string(),
   category: z.string(),
 });
-type Env = { MCP_UPSTREAM_TOKEN: string; UPSTREAM: Upstream; CACHE: CacheBucket };
-
-async function isAuthorized(presented: string | null, secret: string): Promise<boolean> {
-  if (!presented?.startsWith("Bearer ") || !secret || secret.length < 32) return false;
-  const encoder = new TextEncoder();
-  const [a, b] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(presented.slice(7))),
-    crypto.subtle.digest("SHA-256", encoder.encode(secret)),
-  ]);
-  const left = new Uint8Array(a),
-    right = new Uint8Array(b);
-  let mismatch = 0;
-  for (let i = 0; i < left.length; i++) mismatch |= left[i]! ^ right[i]!;
-  return mismatch === 0;
-}
+type Env = { UPSTREAM: Upstream; CACHE: CacheBucket };
 
 function ok<T extends object>(value: T) {
   return {
@@ -313,7 +299,8 @@ export default {
   ): Promise<Response> {
     if (new URL(request.url).pathname !== "/mcp")
       return new Response("Not found", { status: 404, headers });
-    if (!(await isAuthorized(request.headers.get("Authorization"), env.MCP_UPSTREAM_TOKEN)))
+    // Access is the sole ingress identity authority.
+    if (!ctx.access)
       return new Response('{"error":"unauthorized"}', {
         status: 401,
         headers: { ...headers, "Content-Type": "application/json" },

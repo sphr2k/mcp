@@ -4,7 +4,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { readBuildOutput } from "@cloudflare/build-output-utils";
 
 const root = resolve(process.argv[2] ?? "workers/offers-python");
-const name = process.argv[3] ?? "homelab-offers-python";
+const name = process.argv[3] ?? "mcp-offers-python";
 const src = join(root, "src");
 const runtime = join(root, "python_modules");
 const output = join(root, ".cloudflare/output/v0");
