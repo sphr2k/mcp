@@ -16,7 +16,12 @@ import type { AdapterResponse } from "./adapter";
 import { ensureGeneratedPath, mirrorSource } from "./source";
 
 /** Build and run an adapter with fake bindings before allowing any cloud mutation. */
-export function verifyAdapter(server: WorkerServer, root: string, adapter: AdapterResponse) {
+export function verifyAdapter(
+  server: WorkerServer,
+  root: string,
+  adapter: AdapterResponse,
+  fingerprint = "0".repeat(64),
+) {
   const temp = mkdtempSync(join(tmpdir(), "mcp-adapter-check-"));
   try {
     const project = join(temp, "project");
@@ -55,7 +60,6 @@ export function verifyAdapter(server: WorkerServer, root: string, adapter: Adapt
     const bindings = {
       ...fakeBindings,
       ...server.worker.vars,
-      MCP_UPSTREAM_TOKEN: "adapter-test-token-0123456789-0123456789",
     };
     const worker = {
       name: server.worker.name,
@@ -64,12 +68,15 @@ export function verifyAdapter(server: WorkerServer, root: string, adapter: Adapt
       compatibilityFlags: server.worker.compatibilityFlags,
       workersDev: true,
       observability: { enabled: true },
-      env: Object.fromEntries(
-        Object.entries(server.worker.vars ?? {}).map(([name, value]) => [
-          name,
-          { type: "text", value },
-        ]),
-      ),
+      env: {
+        ...Object.fromEntries(
+          Object.entries(server.worker.vars ?? {}).map(([name, value]) => [
+            name,
+            { type: "text", value },
+          ]),
+        ),
+        MCP_DEPLOY_FINGERPRINT: { type: "text", value: fingerprint },
+      },
     };
     writeFileSync(
       join(project, "cloudflare.config.ts"),
@@ -125,8 +132,8 @@ export function verifyAdapter(server: WorkerServer, root: string, adapter: Adapt
       const common = `${sourceImport}\nconst args=${args};\nfunction bind(v,env){if(Array.isArray(v))return v.map(x=>bind(x,env));if(v&&typeof v==='object'){if(Object.keys(v).length===1&&v.$runtime==='fetch')return globalThis.fetch.bind(globalThis);if(Object.keys(v).length===1&&typeof v.$binding==='string'){if(!(v.$binding in env))throw new Error('Missing reference binding '+v.$binding);return env[v.$binding]}return Object.fromEntries(Object.entries(v).map(([k,x])=>[k,bind(x,env)]))}return v}\nconst make=env=>source[${JSON.stringify(adapter.reference.factory)}](...bind(args,env));\n`;
       const transport =
         adapter.reference.sdk === "v1"
-          ? `import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";\n${common}export default {async fetch(req,env){if(req.headers.get('authorization')!=='Bearer '+env.MCP_UPSTREAM_TOKEN)return new Response('Unauthorized',{status:401});const server=await make(env);const transport=new WebStandardStreamableHTTPServerTransport({sessionIdGenerator:undefined});await server.connect(transport);return transport.handleRequest(req)}};\n`
-          : `import { createMcpHandler } from "agents/mcp/server";\n${common}export default {fetch(req,env,ctx){if(req.headers.get('authorization')!=='Bearer '+env.MCP_UPSTREAM_TOKEN)return new Response('Unauthorized',{status:401});return createMcpHandler(()=>make(env))(req,env,ctx)}};\n`;
+          ? `import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";\n${common}export default {async fetch(req,env,ctx){if(!ctx.access)return new Response('Unauthorized',{status:401});const server=await make(env);const transport=new WebStandardStreamableHTTPServerTransport({sessionIdGenerator:undefined});await server.connect(transport);return transport.handleRequest(req)}};\n`
+          : `import { createMcpHandler } from "agents/mcp/server";\n${common}export default {fetch(req,env,ctx){if(!ctx.access)return new Response('Unauthorized',{status:401});return createMcpHandler(()=>make(env))(req,env,ctx)}};\n`;
       writeFileSync(referencePath, transport, { flag: "wx" });
       writeFileSync(
         join(project, "cloudflare.config.ts"),

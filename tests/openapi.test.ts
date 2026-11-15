@@ -11,7 +11,7 @@ import {
   isSafeApiBaseUrl,
 } from "../src/cli/openapi";
 
-test("generates a bearer-protected MCP Worker from an OpenAPI file", async () => {
+test("generates an Access-protected MCP Worker from an OpenAPI file", async () => {
   const dir = mkdtempSync(join(tmpdir(), "openapi-test-"));
   let result: ReturnType<typeof generateOpenApiWorker> | undefined;
   try {
@@ -54,8 +54,8 @@ test("generates a bearer-protected MCP Worker from an OpenAPI file", async () =>
         },
         body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list", params: {} }),
       });
-    expect((await worker.fetch(request(), { MCP_UPSTREAM_TOKEN: "wrong" })).status).toBe(401);
-    const response = await worker.fetch(request(), { MCP_UPSTREAM_TOKEN: "test-token" });
+    expect((await worker.fetch(request(), {}, {})).status).toBe(401);
+    const response = await worker.fetch(request(), {}, { access: { aud: "test" } });
     expect(response.status).toBe(200);
     expect(await response.text()).toContain("listItems");
   } finally {

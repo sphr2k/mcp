@@ -29,7 +29,6 @@ const noneAuth = z.object({ type: z.literal("none") }).strict();
 const bearerAuth = z
   .object({ type: z.literal("bearer"), tokenEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/) })
   .strict();
-const generatedAuth = z.object({ type: z.literal("generated-bearer") }).strict();
 const accessServiceAuth = z
   .object({
     type: z.literal("access-service-token"),
@@ -92,7 +91,7 @@ const worker = common
         // Native Workers do not run Codex; retain their existing fingerprint.
         model: adapter.model ?? (adapter.mode === "codex" ? "gpt-6.1-terra" : "gpt-6-terra"),
       })),
-    auth: z.discriminatedUnion("type", [generatedAuth, accessServiceAuth]),
+    auth: accessServiceAuth,
   })
   .strict();
 export const schema = z
@@ -107,6 +106,8 @@ export const schema = z
         codeMode: z.enum(["off", "opt_in", "default_on", "enforced"]).default("opt_in"),
         secureWebGateway: z.boolean().default(false),
         serverAccessPolicyId: z.uuid().optional(),
+        workerAccessApplicationId: z.uuid().optional(),
+        workerAccessServiceTokenId: z.uuid().optional(),
         oauth: z
           .object({ provider: z.literal("cloudflare-access") })
           .default({ provider: "cloudflare-access" }),
@@ -116,6 +117,15 @@ export const schema = z
   })
   .strict()
   .superRefine((v, ctx) => {
+    if (
+      v.servers.some((s) => s.enabled && s.type === "worker") &&
+      (!v.portal.workerAccessApplicationId || !v.portal.workerAccessServiceTokenId)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["portal"],
+        message: "Worker Access application and service-token IDs required",
+      });
     const ids = new Set<string>();
     const workerNames = new Set<string>();
     for (const [i, s] of v.servers.entries()) {
@@ -127,18 +137,18 @@ export const schema = z
         });
       ids.add(s.id);
       if (s.type === "worker") {
-        if ("MCP_UPSTREAM_TOKEN" in s.worker.secrets)
+        if ("MCP_DEPLOY_FINGERPRINT" in s.worker.secrets)
           ctx.addIssue({
             code: "custom",
-            path: ["servers", i, "worker", "secrets", "MCP_UPSTREAM_TOKEN"],
-            message: "MCP_UPSTREAM_TOKEN is managed by the controller",
+            path: ["servers", i, "worker", "secrets", "MCP_DEPLOY_FINGERPRINT"],
+            message: "MCP_DEPLOY_FINGERPRINT is managed by the controller",
           });
         const serviceBindings = Object.keys(s.worker.services ?? {});
         const r2Bindings = Object.keys(s.worker.r2 ?? {});
         const secretBindings = Object.keys(s.worker.secrets);
         for (const name of r2Bindings) {
           if (
-            name === "MCP_UPSTREAM_TOKEN" ||
+            name === "MCP_DEPLOY_FINGERPRINT" ||
             serviceBindings.includes(name) ||
             name in (s.worker.vars ?? {}) ||
             secretBindings.includes(name)
@@ -151,7 +161,7 @@ export const schema = z
         }
         for (const name of serviceBindings) {
           if (
-            name === "MCP_UPSTREAM_TOKEN" ||
+            name === "MCP_DEPLOY_FINGERPRINT" ||
             name in (s.worker.vars ?? {}) ||
             secretBindings.includes(name) ||
             r2Bindings.includes(name)
@@ -163,6 +173,12 @@ export const schema = z
             });
         }
         for (const name of Object.keys(s.worker.vars ?? {})) {
+          if (name === "MCP_DEPLOY_FINGERPRINT")
+            ctx.addIssue({
+              code: "custom",
+              path: ["servers", i, "worker", "vars", name],
+              message: "Controller-managed binding",
+            });
           if (
             /(?:SECRET|PASSWORD|TOKEN|API_KEY|PRIVATE_KEY)/.test(name) ||
             name in s.worker.secrets

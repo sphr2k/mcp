@@ -169,7 +169,7 @@ export function generateOpenApiWorker(id: string, spec: string, baseUrl?: string
       );
     writeFileSync(
       join(output, "src/gateway.ts"),
-      `import worker from "./index";\nexport default {\n  fetch(request: Request, env: Record<string, string>) {\n    return worker.fetch(request, { ...env, MCP_AUTH_TOKEN: env.MCP_UPSTREAM_TOKEN, MCP_AUTH_TOKENS: undefined, MCP_PLAYGROUND: "off" });\n  },\n};\n`,
+      `import worker from "./index";\nexport default {\n  fetch(request: Request, env: Record<string, string>, ctx: { access?: unknown }) {\n    if (!ctx.access) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "Cache-Control": "no-store", "Content-Type": "application/json" } });\n    const ephemeral = crypto.randomUUID() + crypto.randomUUID();\n    const headers = new Headers(request.headers);\n    headers.set("Authorization", "Bearer " + ephemeral);\n    return worker.fetch(new Request(request, { headers }), { ...env, MCP_AUTH_TOKEN: ephemeral, MCP_AUTH_TOKENS: undefined, MCP_PLAYGROUND: "off" });\n  },\n};\n`,
     );
     execFileSync("bun", ["install", "--ignore-scripts"], {
       cwd: output,

@@ -7,8 +7,7 @@ const [root, path, bindingsJson, smokeJson, referenceRoot] = process.argv.slice(
 if (!root || !path || !bindingsJson || !smokeJson || !referenceRoot)
   throw new Error("Missing adapter verification arguments");
 const smoke = JSON.parse(smokeJson);
-const token = "adapter-test-token-0123456789-0123456789";
-const bindings = { ...JSON.parse(bindingsJson), MCP_UPSTREAM_TOKEN: token };
+const bindings = JSON.parse(bindingsJson);
 const types = {
   esm: "ESModule",
   cjs: "CommonJS",
@@ -26,7 +25,7 @@ async function start(root) {
     manifest.mainModule,
     ...Object.keys(manifest.modules).filter((n) => n !== manifest.mainModule),
   ];
-  const modules = await Promise.all(
+  const originalModules = await Promise.all(
     names
       .filter((name) => manifest.modules[name].type !== "sourcemap")
       .map(async (name) => {
@@ -40,6 +39,25 @@ async function start(root) {
         };
       }),
   );
+  // This wrapper exists only in Miniflare verification, never in production.
+  // It injects Access runtime context for authenticated smoke calls and leaves
+  // all unauthenticated calls unchanged.
+  const main = manifest.mainModule;
+  const renamedMain = "__adapter_original_main.mjs";
+  const modules = originalModules.map((module) =>
+    module.path === join(worker.bundleDir, main)
+      ? { ...module, path: join(worker.bundleDir, renamedMain) }
+      : module,
+  );
+  modules.unshift({
+    type: "ESModule",
+    path: join(worker.bundleDir, main),
+    contents: `import original from './${renamedMain}';
+export default { fetch(req,env,ctx) {
+  const trusted = req.headers.get('x-adapter-verifier-access') === 'yes';
+  return original.fetch(req,env,trusted ? { ...ctx, access: { aud: 'test-only' } } : ctx);
+} };`,
+  });
   const stats = { outbound: 0, unexpected: 0 };
   const runtime = new Miniflare(
     convertV4MiniflareOptions({
@@ -78,7 +96,7 @@ async function request(runtime, method, params, id) {
   const response = await runtime.dispatchFetch(url, {
     method: "POST",
     headers: {
-      authorization: `Bearer ${token}`,
+      "x-adapter-verifier-access": "yes",
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
     },
@@ -116,7 +134,7 @@ try {
       body: JSON.stringify({ jsonrpc: "2.0", id: 99, method: "tools/list", params: {} }),
     });
     if (response.status !== 401)
-      throw new Error(`Expected 401 for invalid Bearer, got ${response.status}`);
+      throw new Error(`Expected 401 without trusted Access context, got ${response.status}`);
   }
   const init = {
     protocolVersion: "2025-03-26",

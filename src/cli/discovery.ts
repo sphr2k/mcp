@@ -63,7 +63,7 @@ export function validateDiscovery(value: unknown, root?: string): Discovery {
       (s) =>
         /(?:SECRET|PASSWORD|TOKEN|API_KEY|PRIVATE_KEY)/.test(s.name) ||
         result.secrets.includes(s.name) ||
-        s.name === "MCP_UPSTREAM_TOKEN" ||
+        s.name === "MCP_DEPLOY_FINGERPRINT" ||
         (s.kind === "choice" ? s.options.length < 2 : s.options.length !== 0) ||
         new Set(s.options).size !== s.options.length,
     )
@@ -83,10 +83,10 @@ export function validateDiscovery(value: unknown, root?: string): Discovery {
     throw new Error("Adapter requires an existing source entrypoint file");
   if (
     new Set(result.secrets).size !== result.secrets.length ||
-    result.secrets.includes("MCP_UPSTREAM_TOKEN")
+    result.secrets.includes("MCP_DEPLOY_FINGERPRINT")
   )
     throw new Error(
-      "Secret names must be unique and must not include the controller-managed MCP_UPSTREAM_TOKEN",
+      "Secret names must be unique and must not include the controller-managed MCP_DEPLOY_FINGERPRINT",
     );
   return result;
 }

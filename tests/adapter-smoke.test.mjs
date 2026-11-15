@@ -29,8 +29,8 @@ test("checks the built Worker with fake auth and mock-only outbound requests", (
     );
     writeFileSync(
       join(worker, "bundle/index.js"),
-      `export default {async fetch(req,env) {
-      if (req.headers.get('authorization') !== 'Bearer '+env.MCP_UPSTREAM_TOKEN) return new Response('',{status:401});
+      `export default {async fetch(req,env,ctx) {
+      if (!ctx.access) return new Response('',{status:401});
       const message=await req.json();let result;
       if(message.method==='initialize') result={serverInfo:{name:'probe',version:'1'}};
       if(message.method==='tools/list') result={tools:[{name:'ping',inputSchema:{type:'object',properties:{}}}]};

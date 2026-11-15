@@ -70,7 +70,7 @@ export function adapterPrompt(server: WorkerServer, sourceSha: string): string {
     "The build pipeline already inlines static relative JSON reads of the form createRequire(import.meta.url)('../package.json'); do not reject a repository solely for that pattern. Other dynamic filesystem or native Node APIs still require compatibility evidence.",
     "Reuse the upstream project's existing MCP tool definitions and handlers; do not reimplement functionality.",
     "An upstream CommonJS MCP server must NOT be returned directly from its legacy factory.",
-    "Expose exactly /mcp. Enforce Authorization: Bearer env.MCP_UPSTREAM_TOKEN in constant time before any MCP handling.",
+    "Expose exactly /mcp. Require a trusted Cloudflare Access runtime context (ctx.access), returning HTTP 401 before MCP handling if absent. Never trust caller-supplied headers or static bearer tokens.",
     "Reject missing/invalid tokens with HTTP 401; require token length >=32.",
     "Do not read or write secrets. All external API credentials are Worker env bindings (no env files).",
     "Non-secret Worker settings are available as env bindings; use the configured values rather than process.env.",

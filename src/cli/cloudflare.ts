@@ -19,12 +19,21 @@ export type ServerRemote = {
   auth_type: string;
   status?: string;
 };
-export type WorkerRemote = { id?: string; name?: string; script?: string; [key: string]: unknown };
+export type WorkerRemote = {
+  id?: string;
+  name?: string;
+  fingerprint?: string;
+  [key: string]: unknown;
+};
 export type AccessApplication = {
   id: string;
   type: string;
-  destinations?: Array<{ type?: string; mcp_server_id?: string }>;
-  policies?: Array<{ id: string; decision?: string }>;
+  destinations?: Array<{ type?: string; mcp_server_id?: string; worker_id?: string }>;
+  policies?: Array<{
+    id: string;
+    decision?: string;
+    include?: Array<{ service_token?: { token_id?: string } }>;
+  }>;
 };
 
 export interface Cloudflare {
@@ -49,6 +58,7 @@ export interface Cloudflare {
     services?: Record<string, { worker: string }>;
     r2?: Record<string, { bucket: string }>;
     prebuilt?: boolean;
+    fingerprint: string;
   }): void;
   putWorkerSecret(name: string, key: string, value: string): void;
 }
@@ -157,7 +167,30 @@ export class CfCli implements Cloudflare {
           ? matches.items
           : [];
     const match = scripts.find((w: any) => w.name === name || w.id === name);
-    return match || this.optional(["workers", "get", name]);
+    const found = match || this.optional(["workers", "get", name]);
+    if (!found) return undefined;
+    // Only the actively serving version is authoritative. The newest uploaded
+    // version may never have been deployed.
+    const list = this.cf(["workers", "deployments", "list", "--worker", name, "--per-page", "1"]);
+    const deployment = Array.isArray(list) ? list[0] : list?.deployments?.[0];
+    const versions = deployment?.versions;
+    if (!versions?.length) return found;
+    if (versions.length !== 1 || versions[0].percentage !== 100)
+      throw new Error(
+        "Multiple active Worker versions for " + name + "; cannot reconcile fingerprint safely",
+      );
+    const version = this.cf([
+      "workers",
+      "versions",
+      "get",
+      versions[0].version_id,
+      "--worker-id",
+      name,
+    ]);
+    const binding = version?.bindings?.find((b: any) => b.name === "MCP_DEPLOY_FINGERPRINT");
+    if (binding && (binding.type !== "plain_text" || !/^[a-f0-9]{64}$/.test(binding.text || "")))
+      throw new Error("Invalid deployed fingerprint binding on " + name);
+    return { ...found, fingerprint: binding?.text };
   }
   createPortal(payload: Record<string, unknown>) {
     this.cf(["mcp", "portals", "create"], payload);
@@ -187,6 +220,7 @@ export class CfCli implements Cloudflare {
     services,
     r2,
     prebuilt,
+    fingerprint,
   }: {
     root: string;
     entrypoint: string;
@@ -197,6 +231,7 @@ export class CfCli implements Cloudflare {
     services?: Record<string, { worker: string }>;
     r2?: Record<string, { bucket: string }>;
     prebuilt?: boolean;
+    fingerprint: string;
   }) {
     if (prebuilt) {
       this.command(
@@ -212,6 +247,7 @@ export class CfCli implements Cloudflare {
       );
       return;
     }
+    vars = { ...vars, MCP_DEPLOY_FINGERPRINT: fingerprint };
     const config = {
       name,
       entrypoint: "./" + entrypoint,

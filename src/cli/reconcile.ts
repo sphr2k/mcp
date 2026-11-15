@@ -1,6 +1,6 @@
-import { randomBytes, createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync, renameSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join, dirname, relative } from "node:path";
 import { execFileSync } from "node:child_process";
 import type { Plan, Prepared } from "@sphr2k/clackcli";
 import type { GatewayConfig, WorkerServer, Server } from "./config";
@@ -18,12 +18,7 @@ type Operation =
   | { type: "create-server-access"; server: Server; policyId: string }
   | { type: "attach-servers" }
   | { type: "deploy-worker"; server: WorkerServer; reason: "new" | "changed" | "replace" }
-  | { type: "adopt-worker"; server: WorkerServer }
-  | { type: "provision-secret"; server: WorkerServer };
-export interface LocalState {
-  version: 1;
-  workers: Record<string, string>;
-}
+  | { type: "sync-server"; server: Server };
 export interface ReconcileState {
   config: GatewayConfig;
   baseDir: string;
@@ -31,25 +26,9 @@ export interface ReconcileState {
   sources: Map<string, PreparedSource>;
   existing: Map<string, ServerRemote>;
   portal?: PortalRemote;
-  localState: LocalState;
-  localStatePath: string;
   onlyServer?: string;
 }
 export interface PreparedGateway extends Prepared<ReconcileState> {}
-export const emptyState = (): LocalState => ({ version: 1, workers: {} });
-export function readState(file: string): LocalState {
-  if (!existsSync(file)) return emptyState();
-  const json = JSON.parse(readFileSync(file, "utf8"));
-  if (json.version !== 1 || !json.workers || typeof json.workers !== "object")
-    throw new Error("Invalid local state file");
-  return json;
-}
-function saveState(file: string, state: LocalState) {
-  mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-  const temporary = file + "." + process.pid + ".tmp";
-  writeFileSync(temporary, JSON.stringify(state, null, 2) + "\n", { mode: 0o600 });
-  renameSync(temporary, file);
-}
 function remoteEndpoint(c: GatewayConfig, s: Server): string {
   return s.type === "remote" ? s.url : workerEndpoint(c, s);
 }
@@ -75,19 +54,21 @@ export function prepareGateway(
   c: GatewayConfig,
   baseDir: string,
   cf: Cloudflare,
-  stateFile: string,
   forceWorkerIds: ReadonlySet<string> = new Set(),
   replaceServerIds: ReadonlySet<string> = new Set(),
   onlyServer?: string,
+  verifyAtApply = false,
 ): PreparedGateway {
   if (onlyServer && !c.servers.some((server) => server.id === onlyServer && server.enabled))
     throw new Error("Unknown or disabled --only-server id: " + onlyServer);
   const sources = new Map<string, PreparedSource>();
   try {
-    const localState = readState(stateFile);
     const portal = cf.portal(c.portal.id);
     const existing = new Map(cf.servers().map((s) => [s.id, s]));
-    const accessApps = c.portal.serverAccessPolicyId ? cf.accessApplications() : [];
+    const accessApps =
+      c.portal.serverAccessPolicyId || c.portal.workerAccessApplicationId
+        ? cf.accessApplications()
+        : [];
     const operations: Operation[] = [];
     if (onlyServer && !portal) throw new Error("--only-server requires an existing Portal");
     if (!portal) operations.push({ type: "create-portal" });
@@ -126,40 +107,62 @@ export function prepareGateway(
         const source = prepareSource(server, baseDir);
         sources.set(server.id, source);
         const found = cf.worker(server.worker.name);
-        const previous = localState.workers[server.worker.name];
-        // A change of Worker deployment parameters or selected adapter model
-        // changes the desired artifact even when the source is unchanged.
+        // A shared self-hosted Access app must guard every managed Worker. Verify
+        // both its Worker destination and the exact intended service-token policy.
+        const accessApp = accessApps.find((app) => app.id === c.portal.workerAccessApplicationId);
+        if (
+          !accessApp ||
+          accessApp.type !== "self_hosted" ||
+          !accessApp.policies?.some(
+            (policy) =>
+              policy.decision === "non_identity" &&
+              policy.include?.some(
+                (rule) => rule.service_token?.token_id === c.portal.workerAccessServiceTokenId,
+              ),
+          )
+        )
+          throw new Error("Worker Access Service Auth policy missing or invalid for " + server.id);
+        if (
+          found &&
+          (!found.id ||
+            !accessApp.destinations?.some(
+              (dest) => dest.type === "worker" && dest.worker_id === found.id,
+            ))
+        )
+          throw new Error(
+            "Worker " +
+              server.worker.name +
+              " is not protected by the configured Access application",
+          );
+        // Configuration and source fingerprint are embedded in the deployed
+        // Worker version; local machine state is never authoritative.
         source.fingerprint = createHash("sha256")
           .update(source.fingerprint)
           .update(JSON.stringify({ worker: server.worker, adapter: server.adapter }))
           .digest("hex");
         if (!found) {
           if (upstream && !replacing)
-            throw new Error(
-              "Worker " +
-                server.worker.name +
-                " is missing but Portal stores an opaque credential; use explicit repair",
-            );
+            throw new Error("Worker " + server.worker.name + " missing; explicit repair required");
           operations.push({ type: "deploy-worker", server, reason: "new" });
         } else if (replacing) {
           operations.push({ type: "deploy-worker", server, reason: "replace" });
-        } else if (forceWorkerIds.has(server.id)) {
-          operations.push({ type: "deploy-worker", server, reason: "changed" });
-        } else if (!previous) {
-          operations.push({ type: "adopt-worker", server });
-        } else if (previous !== source.fingerprint) {
+        } else if (forceWorkerIds.has(server.id) || found.fingerprint !== source.fingerprint) {
           operations.push({ type: "deploy-worker", server, reason: "changed" });
         }
       }
-      if (!upstream && server.type === "worker" && cf.worker(server.worker.name)) {
-        operations.push({ type: "provision-secret", server });
-      }
+
       if (!upstream) operations.push({ type: "create-server", server });
       else if (replacing) {
         operations.push({ type: "replace-server", server, before: upstream });
         if (!operations.some((op) => op.type === "attach-servers"))
           operations.push({ type: "attach-servers" });
       }
+      if (
+        upstream &&
+        ((upstream.status && upstream.status !== "ready") ||
+          (verifyAtApply && server.type === "worker"))
+      )
+        operations.push({ type: "sync-server", server });
       if (c.portal.serverAccessPolicyId) {
         const apps = accessApps.filter(
           (app) =>
@@ -216,13 +219,8 @@ export function prepareGateway(
           description: "Reconcile Portal member servers",
           ...(removed.length ? { before: "Remove: " + removed.join(", ") } : {}),
         };
-      if (o.type === "adopt-worker")
-        return {
-          description: "Adopt existing Worker without deploying",
-          after: o.server.worker.name,
-        };
-      if (o.type === "provision-secret")
-        return { description: "Generate fresh Worker / Portal Bearer pair", after: o.server.id };
+      if (o.type === "sync-server")
+        return { description: "Retry MCP capability sync", after: o.server.id };
       return { description: "Deploy Worker " + o.server.worker.name, after: o.reason };
     });
     const risks = operations
@@ -257,8 +255,6 @@ export function prepareGateway(
         sources,
         existing,
         portal,
-        localState,
-        localStatePath: stateFile,
         ...(onlyServer ? { onlyServer } : {}),
       },
       cleanup: () => {
@@ -275,7 +271,7 @@ export function prepareBuild(server: WorkerServer, source: PreparedSource) {
   let entrypoint = server.worker.entrypoint;
   if (server.adapter.mode === "codex") {
     const adapter = generateAdapter(server, root, source.fingerprint, undefined, (candidate) =>
-      verifyAdapter(server, root, candidate),
+      verifyAdapter(server, root, candidate, source.fingerprint),
     );
     entrypoint = adapter.entrypoint;
     return { root, entrypoint, prebuilt: true };
@@ -293,6 +289,27 @@ export function prepareBuild(server: WorkerServer, source: PreparedSource) {
     vite: "8.3.5",
   };
   writeFileSync(packagePath, JSON.stringify(pkg, null, 2));
+  // Every native entrypoint gets an independent, controller-owned Access gate.
+  // Source code from a foreign repository must never be trusted to enforce auth.
+  const protectedEntrypoint = "src/__mcp_gateway__/entrypoint.ts";
+  const wrapperPath = resolveWithin(root, protectedEntrypoint);
+  if (existsSync(wrapperPath)) throw new Error("Reserved Access wrapper path exists");
+  mkdirSync(dirname(wrapperPath), { recursive: true });
+  let importPath = relative(dirname(wrapperPath), resolveWithin(root, entrypoint)).replaceAll(
+    "\\",
+    "/",
+  );
+  if (!importPath.startsWith(".")) importPath = "./" + importPath;
+  writeFileSync(
+    wrapperPath,
+    `import upstream from ${JSON.stringify(importPath)};\n` +
+      `export default { fetch(request: Request, env: unknown, ctx: { access?: unknown }) {\n` +
+      `  if (!ctx?.access) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });\n` +
+      `  return upstream.fetch(request, env, ctx);\n` +
+      `} };\n`,
+    { flag: "wx" },
+  );
+  entrypoint = protectedEntrypoint;
   // Build from a sanitized source snapshot; dependency lifecycle scripts are forbidden.
   execFileSync("bun", ["install", "--ignore-scripts", "--no-save"], {
     cwd: root,
@@ -309,9 +326,8 @@ export function applyGateway(
   buildWorker: typeof prepareBuild = prepareBuild,
   secretValues: Readonly<Record<string, string | undefined>> = process.env,
 ) {
-  const { config: c, operations, sources, existing, localState, localStatePath } = state;
+  const { config: c, operations, sources, existing } = state;
   const workers = new Set<string>();
-  const pendingTokens = new Map<string, string>();
   // Validate all required environment secrets before ANY cloud mutation.
   for (const op of operations) {
     if (op.type !== "deploy-worker" || (op.reason !== "new" && op.reason !== "replace")) continue;
@@ -365,40 +381,13 @@ export function applyGateway(
       ...(s.worker.services ? { services: s.worker.services } : {}),
       ...(s.worker.r2 ? { r2: s.worker.r2 } : {}),
       ...(build.prebuilt ? { prebuilt: true } : {}),
+      fingerprint: sources.get(s.id)!.fingerprint,
     });
     workers.add(s.id);
     if (op.reason === "new" || op.reason === "replace") {
       for (const [name, binding] of Object.entries(s.worker.secrets)) {
-        if (name === "MCP_UPSTREAM_TOKEN")
-          throw new Error(
-            "MCP_UPSTREAM_TOKEN is controller-managed and must not be set as a worker.secrets binding",
-          );
         cf.putWorkerSecret(s.worker.name, name, secretValues[binding.env]!);
       }
-      if (s.auth.type === "generated-bearer") {
-        const token = randomBytes(32).toString("hex");
-        cf.putWorkerSecret(s.worker.name, "MCP_UPSTREAM_TOKEN", token);
-        pendingTokens.set(s.id, token);
-      }
-    }
-    localState.workers[s.worker.name] = sources.get(s.id)!.fingerprint;
-    saveState(localStatePath, localState);
-  }
-  for (const op of operations) {
-    if (op.type !== "adopt-worker") continue;
-    localState.workers[op.server.worker.name] = sources.get(op.server.id)!.fingerprint;
-    saveState(localStatePath, localState);
-    notify("Adopted " + op.server.worker.name);
-  }
-  for (const op of operations) {
-    if (op.type !== "provision-secret") continue;
-    // Existing worker but no Portal registration: create matching credentials.
-    if (pendingTokens.has(op.server.id)) continue;
-    if (op.server.auth.type === "generated-bearer") {
-      const token = randomBytes(32).toString("hex");
-      cf.putWorkerSecret(op.server.worker.name, "MCP_UPSTREAM_TOKEN", token);
-      pendingTokens.set(op.server.id, token);
-      notify("Generated shared upstream credential for " + op.server.id);
     }
   }
   if (operations.some((op) => op.type === "create-portal")) {
@@ -410,7 +399,6 @@ export function applyGateway(
     const s = op.server;
     let auth_credentials: string | undefined;
     if (s.auth.type === "bearer") auth_credentials = secretValues[s.auth.tokenEnv];
-    if (s.auth.type === "generated-bearer") auth_credentials = pendingTokens.get(s.id);
     if (s.type === "worker" && s.auth.type === "access-service-token") {
       auth_credentials = JSON.stringify({
         headers: {
@@ -517,10 +505,11 @@ export function applyGateway(
   const syncIds = new Set([
     ...workers,
     ...operations
-      .filter((op) => op.type === "create-server" || op.type === "replace-server")
-      .map(
-        (op) => (op as Extract<Operation, { type: "create-server" | "replace-server" }>).server.id,
-      ),
+      .filter(
+        (op) =>
+          op.type === "create-server" || op.type === "replace-server" || op.type === "sync-server",
+      )
+      .map((op) => op.server.id),
   ]);
   for (const id of syncIds) {
     const result = cf.syncServer(id);
@@ -529,19 +518,4 @@ export function applyGateway(
     notify("Ready: " + id + " (" + (result.tools?.length ?? 0) + " tools)");
   }
   return { operations: operations.length, synced: [...syncIds] };
-}
-export function rotateGeneratedBearer(c: GatewayConfig, s: Server, cf: Cloudflare) {
-  if (s.type !== "worker" || s.auth.type !== "generated-bearer")
-    throw new Error("Rotation requires a generated-bearer worker");
-  if (!cf.worker(s.worker.name)) throw new Error("Worker not found");
-  const remote = cf.servers().find((x) => x.id === s.id);
-  if (!remote) throw new Error("Portal upstream not found");
-  const token = randomBytes(32).toString("hex");
-  // Repeated rotation after a partial failure restores matching credentials.
-  cf.putWorkerSecret(s.worker.name, "MCP_UPSTREAM_TOKEN", token);
-  cf.updateServer(s.id, { auth_credentials: token });
-  const result = cf.syncServer(s.id);
-  if (result.status !== "ready")
-    throw new Error("Secret rotated but capability sync failed; re-run rotate: " + s.id);
-  return { server: s.id, status: "rotated", tools: result.tools?.length ?? 0 };
 }

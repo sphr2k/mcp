@@ -253,7 +253,11 @@ export async function addServer(
         secrets: Object.fromEntries(generated.secrets.map((s) => [s, { env: s }])),
       },
       adapter: { mode: "native" },
-      auth: { type: "generated-bearer" },
+      auth: {
+        type: "access-service-token",
+        clientIdEnv: "MCP_ACCESS_CLIENT_ID",
+        clientSecretEnv: "MCP_ACCESS_CLIENT_SECRET",
+      },
       enabled: true,
     };
   }
@@ -309,7 +313,7 @@ export async function addServer(
     const adapter = suggestion.adapter;
     if (adapter === "unsupported") throw new Error("Unsupported Worker adapter");
     const suggestedSecrets = [
-      ...new Set(suggestion.secrets.filter((s) => s !== "MCP_UPSTREAM_TOKEN")),
+      ...new Set(suggestion.secrets.filter((s) => s !== "MCP_DEPLOY_FINGERPRINT")),
     ];
     const secretNames = answer(
       await text({
@@ -320,9 +324,9 @@ export async function addServer(
             .split(",")
             .map((s) => s.trim())
             .filter(Boolean)
-            .every((s) => /^[A-Z_][A-Z0-9_]*$/.test(s) && s !== "MCP_UPSTREAM_TOKEN")
+            .every((s) => /^[A-Z_][A-Z0-9_]*$/.test(s) && s !== "MCP_DEPLOY_FINGERPRINT")
             ? undefined
-            : "Use uppercase names; MCP_UPSTREAM_TOKEN is managed automatically",
+            : "Use uppercase names; MCP_DEPLOY_FINGERPRINT is managed automatically",
         ...io,
       }),
     );
@@ -390,7 +394,11 @@ export async function addServer(
         ...(Object.keys(vars).length ? { vars } : {}),
       },
       adapter: { mode: adapter, ...(model ? { model } : {}) },
-      auth: { type: "generated-bearer" },
+      auth: {
+        type: "access-service-token",
+        clientIdEnv: "MCP_ACCESS_CLIENT_ID",
+        clientSecretEnv: "MCP_ACCESS_CLIENT_SECRET",
+      },
       enabled: true,
     };
   }
