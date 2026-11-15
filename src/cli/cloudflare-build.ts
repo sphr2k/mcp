@@ -1,0 +1,103 @@
+import { writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { execa, type Options as ExecaOptions } from "execa";
+import { readBuildOutput } from "@cloudflare/build-output-utils";
+import type { Cloudflare } from "./cloudflare";
+
+type WorkerDeploy = Parameters<Cloudflare["deployWorker"]>[0];
+type Runner = (binary: string, args: string[], options: ExecaOptions) => Promise<unknown>;
+
+/** Only Worker bundling and deployment invoke cf; resource CRUD uses the SDK. */
+export class CloudflareBuild {
+  constructor(
+    private readonly projectRoot: string,
+    private readonly profile = process.env.CF_MCP_PROFILE,
+    private readonly run: Runner = async (bin, args, options) => {
+      await execa(bin, args, options);
+    },
+    private readonly inspect: typeof readBuildOutput = readBuildOutput,
+  ) {}
+
+  private async cf(args: string[], cwd: string): Promise<void> {
+    try {
+      await this.run(
+        resolve(this.projectRoot, "node_modules/.bin/cf"),
+        [...args, ...(this.profile ? ["--profile", this.profile] : [])],
+        { cwd, timeout: 120_000, maxBuffer: 24 * 1024 * 1024 },
+      );
+    } catch (error: unknown) {
+      // Never return stderr/stdout; compiler diagnostics might include secrets.
+      const code =
+        typeof error === "object" && error !== null && "exitCode" in error
+          ? String(error.exitCode)
+          : "unknown";
+      throw new Error(`cf ${args[0]} failed (exit ${code}); inspect the CLI in a trusted terminal`);
+    }
+  }
+
+  async deployWorker({
+    root,
+    entrypoint,
+    name,
+    date,
+    flags,
+    vars,
+    services,
+    r2,
+    prebuilt,
+    fingerprint,
+  }: WorkerDeploy): Promise<void> {
+    if (!prebuilt) {
+      const config = {
+        name,
+        entrypoint: "./" + entrypoint,
+        compatibilityDate: date,
+        compatibilityFlags: flags,
+        workersDev: true,
+        observability: { enabled: true },
+        env: {
+          ...Object.fromEntries(
+            Object.entries({ ...vars, MCP_DEPLOY_FINGERPRINT: fingerprint }).map(([key, value]) => [
+              key,
+              { type: "text", value },
+            ]),
+          ),
+          ...Object.fromEntries(
+            Object.entries(services ?? {}).map(([key, target]) => [
+              key,
+              { type: "worker", worker: target.worker },
+            ]),
+          ),
+          ...Object.fromEntries(
+            Object.entries(r2 ?? {}).map(([key, target]) => [
+              key,
+              { type: "r2", name: target.bucket },
+            ]),
+          ),
+        },
+      };
+      writeFileSync(
+        join(root, "cloudflare.config.ts"),
+        `import { defineConfig } from "cf/config";\nexport default defineConfig({ worker: ${JSON.stringify(config)} });\n`,
+      );
+      writeFileSync(
+        join(root, "vite.config.ts"),
+        'import { cloudflare } from "@cloudflare/vite-plugin";\nimport { defineConfig } from "vite";\nexport default defineConfig({ plugins: [cloudflare()] });\n',
+      );
+      await this.cf(["build"], root);
+    }
+    // Inspect the actual prebuilt artifact, not cf's human-readable log output.
+    const output = await this.inspect(root);
+    const worker = output.workers.default;
+    if (!worker?.config?.manifest?.mainModule || !worker.bundleDir)
+      throw new Error(`Invalid Cloudflare Build Output for ${name}`);
+    if (worker.config.name !== name)
+      throw new Error(`Cloudflare Build Output names ${worker.config.name}, expected ${name}`);
+    const fingerprintBinding = worker.config.env?.MCP_DEPLOY_FINGERPRINT;
+    if (fingerprintBinding?.type !== "text" || fingerprintBinding.value !== fingerprint)
+      throw new Error(
+        `Cloudflare Build Output fingerprint differs from desired revision for ${name}`,
+      );
+    await this.cf(["deploy", "--prebuilt", "--mode", "production"], root);
+  }
+}

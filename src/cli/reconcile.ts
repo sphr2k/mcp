@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { execFileSync } from "node:child_process";
@@ -8,6 +7,7 @@ import { workerEndpoint, resolveWithin } from "./config";
 import type { Cloudflare, PortalRemote, ServerRemote } from "./cloudflare";
 import { prepareSource, type PreparedSource } from "./source";
 import { generateAdapter } from "./adapter";
+import { workerFingerprint } from "./worker-fingerprint";
 import { verifyAdapter } from "./adapter-check";
 
 type Operation =
@@ -50,7 +50,7 @@ function portalPayload(
     servers: members || old?.servers || [],
   };
 }
-export function prepareGateway(
+export async function prepareGateway(
   c: GatewayConfig,
   baseDir: string,
   cf: Cloudflare,
@@ -58,17 +58,19 @@ export function prepareGateway(
   replaceServerIds: ReadonlySet<string> = new Set(),
   onlyServer?: string,
   verifyAtApply = false,
-): PreparedGateway {
+): Promise<PreparedGateway> {
   if (onlyServer && !c.servers.some((server) => server.id === onlyServer && server.enabled))
     throw new Error("Unknown or disabled --only-server id: " + onlyServer);
   const sources = new Map<string, PreparedSource>();
   try {
-    const portal = cf.portal(c.portal.id);
-    const existing = new Map(cf.servers().map((s) => [s.id, s]));
-    const accessApps =
+    const [portal, servers, accessApps] = await Promise.all([
+      cf.portal(c.portal.id),
+      cf.servers(),
       c.portal.serverAccessPolicyId || c.portal.workerAccessApplicationId
         ? cf.accessApplications()
-        : [];
+        : [],
+    ]);
+    const existing = new Map(servers.map((s) => [s.id, s]));
     const operations: Operation[] = [];
     if (onlyServer && !portal) throw new Error("--only-server requires an existing Portal");
     if (!portal) operations.push({ type: "create-portal" });
@@ -106,7 +108,7 @@ export function prepareGateway(
       if (server.type === "worker") {
         const source = prepareSource(server, baseDir);
         sources.set(server.id, source);
-        const found = cf.worker(server.worker.name);
+        const found = await cf.worker(server.worker.name);
         // A shared self-hosted Access app must guard every managed Worker. Verify
         // both its Worker destination and the exact intended service-token policy.
         const accessApp = accessApps.find((app) => app.id === c.portal.workerAccessApplicationId);
@@ -136,10 +138,7 @@ export function prepareGateway(
           );
         // Configuration and source fingerprint are embedded in the deployed
         // Worker version; local machine state is never authoritative.
-        source.fingerprint = createHash("sha256")
-          .update(source.fingerprint)
-          .update(JSON.stringify({ worker: server.worker, adapter: server.adapter }))
-          .digest("hex");
+        source.fingerprint = workerFingerprint(source.fingerprint, server);
         if (!found) {
           if (upstream && !replacing)
             throw new Error("Worker " + server.worker.name + " missing; explicit repair required");
@@ -319,13 +318,13 @@ export function prepareBuild(server: WorkerServer, source: PreparedSource) {
   });
   return { root, entrypoint, prebuilt: false };
 }
-export function applyGateway(
+export async function applyGateway(
   state: ReconcileState,
   cf: Cloudflare,
   notify: (s: string) => void = () => {},
   buildWorker: typeof prepareBuild = prepareBuild,
   secretValues: Readonly<Record<string, string | undefined>> = process.env,
-) {
+): Promise<{ operations: number; synced: string[] }> {
   const { config: c, operations, sources, existing } = state;
   const workers = new Set<string>();
   // Validate all required environment secrets before ANY cloud mutation.
@@ -371,7 +370,7 @@ export function applyGateway(
     const s = op.server;
     const build = builds.get(s.id)!;
     notify("Deploying " + s.worker.name);
-    cf.deployWorker({
+    await cf.deployWorker({
       root: build.root,
       entrypoint: build.entrypoint,
       name: s.worker.name,
@@ -386,12 +385,12 @@ export function applyGateway(
     workers.add(s.id);
     if (op.reason === "new" || op.reason === "replace") {
       for (const [name, binding] of Object.entries(s.worker.secrets)) {
-        cf.putWorkerSecret(s.worker.name, name, secretValues[binding.env]!);
+        await cf.putWorkerSecret(s.worker.name, name, secretValues[binding.env]!);
       }
     }
   }
   if (operations.some((op) => op.type === "create-portal")) {
-    cf.createPortal(portalPayload(c));
+    await cf.createPortal(portalPayload(c));
     notify("Created Portal " + c.portal.id);
   }
   for (const op of operations) {
@@ -419,9 +418,9 @@ export function applyGateway(
       ...(auth_credentials ? { auth_credentials } : {}),
     };
     if (op.type === "replace-server") {
-      cf.deleteServer(s.id);
-      cf.createServer(body);
-      const recreated = cf.servers().find((item) => item.id === s.id);
+      await cf.deleteServer(s.id);
+      await cf.createServer(body);
+      const recreated = (await cf.servers()).find((item) => item.id === s.id);
       if (
         !recreated ||
         recreated.hostname !== remoteEndpoint(c, s) ||
@@ -430,7 +429,7 @@ export function applyGateway(
         throw new Error(
           "Upstream recreation did not converge for " + s.id + "; rerun apply to recover",
         );
-    } else cf.createServer(body);
+    } else await cf.createServer(body);
     existing.set(s.id, {
       id: s.id,
       name: s.name,
@@ -441,18 +440,16 @@ export function applyGateway(
   }
   for (const op of operations) {
     if (op.type !== "replace-server" || !c.portal.serverAccessPolicyId) continue;
-    const apps = cf
-      .accessApplications()
-      .filter(
-        (app) =>
-          app.type === "mcp" &&
-          app.destinations?.some(
-            (dest) => dest.type === "via_mcp_server_portal" && dest.mcp_server_id === op.server.id,
-          ),
-      );
+    const apps = (await cf.accessApplications()).filter(
+      (app) =>
+        app.type === "mcp" &&
+        app.destinations?.some(
+          (dest) => dest.type === "via_mcp_server_portal" && dest.mcp_server_id === op.server.id,
+        ),
+    );
     if (apps.length > 1) throw new Error("Multiple Access applications for " + op.server.id);
     if (!apps.length)
-      cf.createServerAccess(existing.get(op.server.id)!, c.portal.serverAccessPolicyId);
+      await cf.createServerAccess(existing.get(op.server.id)!, c.portal.serverAccessPolicyId);
     else if (
       !apps[0].policies?.some(
         (policy) => policy.id === c.portal.serverAccessPolicyId && policy.decision === "allow",
@@ -466,7 +463,7 @@ export function applyGateway(
       operations.some((item) => item.type === "replace-server" && item.server.id === op.server.id)
     )
       continue;
-    cf.createServerAccess(
+    await cf.createServerAccess(
       {
         id: op.server.id,
         name: op.server.name,
@@ -490,7 +487,7 @@ export function applyGateway(
       ids.add(s.id);
     }
   if (operations.some((op) => op.type === "update-portal" || op.type === "attach-servers")) {
-    cf.updatePortal(
+    await cf.updatePortal(
       c.portal.id,
       portalPayload(
         c,
@@ -512,7 +509,7 @@ export function applyGateway(
       .map((op) => op.server.id),
   ]);
   for (const id of syncIds) {
-    const result = cf.syncServer(id);
+    const result = await cf.syncServer(id);
     if (result.status !== "ready")
       throw new Error("MCP capability sync failed for " + id + ": " + result.status);
     notify("Ready: " + id + " (" + (result.tools?.length ?? 0) + " tools)");

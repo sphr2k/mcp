@@ -12,8 +12,8 @@ import { join, resolve, isAbsolute } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import type { WorkerServer } from "./config";
-import { resolveWithin } from "./config";
+import type { WorkerServer } from "./config.ts";
+import { resolveWithin } from "./config.ts";
 
 const omit = new Set([
   ".git",

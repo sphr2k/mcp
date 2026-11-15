@@ -3,12 +3,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, rmSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { schema, workerEndpoint, resolveWithin } from "../src/cli/config";
-import {
-  CfCli,
-  type Cloudflare,
-  type PortalRemote,
-  type ServerRemote,
-} from "../src/cli/cloudflare";
+import { type Cloudflare, type PortalRemote, type ServerRemote } from "../src/cli/cloudflare";
 import { prepareGateway, applyGateway } from "../src/cli/reconcile";
 import { validateAdapter, adapterPrompt, generateAdapter } from "../src/cli/adapter";
 import { hashSource, prepareSource, ensureGeneratedPath } from "../src/cli/source";
@@ -30,6 +25,16 @@ afterAll(() => {
   if (savedAccessSecret === undefined) delete process.env.MCP_ACCESS_CLIENT_SECRET;
   else process.env.MCP_ACCESS_CLIENT_SECRET = savedAccessSecret;
 });
+/** Reconciliation tests model Cloudflare writes, not Bun installs or real deployments. */
+const applyTestGateway: typeof applyGateway = (state, cf, notify, build, secrets) =>
+  applyGateway(
+    state,
+    cf,
+    notify,
+    build ?? (() => ({ root: "/tmp/test", entrypoint: "src/index.ts", prebuilt: false })),
+    secrets,
+  );
+
 const remote = {
   id: "imtakt",
   name: "imtakt",
@@ -67,13 +72,13 @@ const config = (servers: any[]) =>
     servers,
   });
 describe("semantic CLI views", () => {
-  test("no-op views omit empty sections and duplicate counts", () => {
+  test("no-op views omit empty sections and duplicate counts", async () => {
     const view = planView({ summary: "Reconcile (0 operations)", changes: [], risks: [] });
     expect(view.summary?.label).toBe("Already up to date");
     expect(view.sections).toEqual([]);
     expect(resultView("Gateway apply", { operations: 0, synced: [] }).sections).toEqual([]);
   });
-  test("preserves planned changes and their risk assessments", () => {
+  test("preserves planned changes and their risk assessments", async () => {
     const view = planView({
       summary: "Deploy",
       changes: [{ description: "Update Worker", before: "old", after: "new" }],
@@ -99,13 +104,13 @@ describe("server Access policies", () => {
     const c = config([remote]);
     c.portal.serverAccessPolicyId = "e2444ce3-dfc0-5afb-aa70-3414607b9af2";
     try {
-      const prepared = prepareGateway(c, f.base, cloud);
+      const prepared = await prepareGateway(c, f.base, cloud);
       expect(
         prepared.plan.changes.some((change) => change.description.includes("Access application")),
       ).toBe(true);
-      await applyGateway(prepared.state, cloud, () => {});
+      await applyTestGateway(prepared.state, cloud, () => {});
       expect(cloud.actions).toContain("create-access:imtakt");
-      const next = prepareGateway(c, f.base, cloud);
+      const next = await prepareGateway(c, f.base, cloud);
       expect(next.plan.changes).toEqual([]);
       next.cleanup();
       prepared.cleanup();
@@ -113,7 +118,7 @@ describe("server Access policies", () => {
       f.cleanup();
     }
   });
-  test("rejects policy drift on an existing application", () => {
+  test("rejects policy drift on an existing application", async () => {
     const f = fixture();
     const cloud = new Fake();
     const c = config([remote]);
@@ -125,7 +130,7 @@ describe("server Access policies", () => {
       policies: [],
     });
     try {
-      expect(() => prepareGateway(c, f.base, cloud)).toThrow("Access policy drift");
+      await expect(prepareGateway(c, f.base, cloud)).rejects.toThrow("Access policy drift");
     } finally {
       f.cleanup();
     }
@@ -294,7 +299,7 @@ describe("configuration and sources", () => {
       f.cleanup();
     }
   });
-  test("discovery rejects invalid contracts and retries with validation feedback", () => {
+  test("discovery rejects invalid contracts and retries with validation feedback", async () => {
     const f = fixture();
     try {
       const root = join(f.base, "src-test");
@@ -411,7 +416,7 @@ describe("configuration and sources", () => {
       f.cleanup();
     }
   });
-  test("adapter generation retries invalid output and stops on unsupported", () => {
+  test("adapter generation retries invalid output and stops on unsupported", async () => {
     const f = fixture();
     try {
       const root = join(f.base, "src-test");
@@ -547,7 +552,7 @@ describe("configuration and sources", () => {
       f.cleanup();
     }
   });
-  test("local Worker fingerprints are isolated to their own source directory", () => {
+  test("local Worker fingerprints are isolated to their own source directory", async () => {
     const f = fixture();
     try {
       const server = config([localWorker]).servers[0] as any;
@@ -571,7 +576,7 @@ describe("configuration and sources", () => {
       f.cleanup();
     }
   });
-  test("worker fingerprint detects package metadata and dependency changes", () => {
+  test("worker fingerprint detects package metadata and dependency changes", async () => {
     const f = fixture();
     try {
       const root = join(f.base, "src-test");
@@ -600,7 +605,7 @@ describe("configuration and sources", () => {
       f.cleanup();
     }
   });
-  test("typed remote and local Worker endpoints", () => {
+  test("typed remote and local Worker endpoints", async () => {
     const c = config([remote, localWorker]);
     expect(c.servers).toHaveLength(2);
     expect(workerEndpoint(c, c.servers[1] as any)).toBe("https://bring-test.acme.workers.dev/mcp");
@@ -632,12 +637,12 @@ describe("configuration and sources", () => {
       (config([{ ...localWorker, adapter: { mode: "codex" } }]).servers[0] as any).adapter.model,
     ).toBe("gpt-6.1-terra");
   });
-  test("generated paths cannot traverse or overwrite other source files", () => {
+  test("generated paths cannot traverse or overwrite other source files", async () => {
     expect(() => ensureGeneratedPath("/tmp/repo", "src/__mcp_adapter__/../../escape.ts")).toThrow();
     expect(() => ensureGeneratedPath("/tmp/repo", "src/index.ts")).toThrow();
     expect(() => resolveWithin("/tmp/repo", "../esc")).toThrow();
   });
-  test("model contract strictly validates files and package versions", () => {
+  test("model contract strictly validates files and package versions", async () => {
     const f = fixture();
     const root = join(f.base, "src-test");
     try {
@@ -705,118 +710,6 @@ describe("configuration and sources", () => {
     }
   });
 });
-describe("Cloudflare CLI compatibility", () => {
-  test("deploys a verified build without rebuilding it", () => {
-    let invoked: { args: string[]; cwd?: string } | undefined;
-    const cf = new CfCli("/tmp/mcp", "profile", (_binary, args, options) => {
-      invoked = { args, cwd: options?.cwd };
-      return "";
-    });
-    cf.deployWorker({
-      root: "/tmp/verified",
-      entrypoint: "src/worker.ts",
-      name: "test-worker",
-      date: "2026-10-27",
-      flags: ["nodejs_compat"],
-      prebuilt: true,
-      fingerprint: "a".repeat(64),
-    });
-    expect(invoked).toEqual({
-      args: ["deploy", "--prebuilt", "--mode", "production", "--profile", "profile"],
-      cwd: "/tmp/verified",
-    });
-  });
-  test("writes non-secret Worker variables into Cloudflare configuration", () => {
-    const root = mkdtempSync(join(tmpdir(), "mcp-vars-test-"));
-    try {
-      const cf = new CfCli(root, undefined, () => "");
-      cf.deployWorker({
-        root,
-        entrypoint: "src/worker.ts",
-        name: "test-worker",
-        date: "2026-10-27",
-        flags: ["nodejs_compat"],
-        vars: { READ_ONLY: "true" },
-        fingerprint: "a".repeat(64),
-      });
-      expect(readFileSync(join(root, "cloudflare.config.ts"), "utf8")).toContain(
-        '"READ_ONLY":{"type":"text","value":"true"}',
-      );
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-  test("reads fingerprint only from the version currently serving 100% traffic", () => {
-    const calls: string[] = [];
-    const cf = new CfCli("/tmp/mcp", undefined, (_bin, args) => {
-      const command = args.join(" ");
-      calls.push(command);
-      if (command.startsWith("workers scripts search"))
-        return JSON.stringify([{ name: "mcp-bring", id: "worker-123" }]);
-      if (command.startsWith("workers deployments list"))
-        return JSON.stringify({
-          deployments: [{ versions: [{ version_id: "active", percentage: 100 }] }],
-        });
-      if (command.startsWith("workers versions get"))
-        return JSON.stringify({
-          bindings: [{ name: "MCP_DEPLOY_FINGERPRINT", type: "plain_text", text: "c".repeat(64) }],
-        });
-      throw new Error("Unexpected CLI: " + command);
-    });
-    expect(cf.worker("mcp-bring")?.fingerprint).toBe("c".repeat(64));
-    expect(calls).toContain("workers versions get active --worker-id mcp-bring");
-  });
-  test("rejects a deployment split between active Worker versions", () => {
-    const cf = new CfCli("/tmp/mcp", undefined, (_bin, args) =>
-      args.includes("search")
-        ? JSON.stringify([{ name: "mcp-bring", id: "worker-123" }])
-        : JSON.stringify({
-            deployments: [
-              {
-                versions: [
-                  { version_id: "one", percentage: 70 },
-                  { version_id: "two", percentage: 30 },
-                ],
-              },
-            ],
-          }),
-    );
-    expect(() => cf.worker("mcp-bring")).toThrow("Multiple active Worker versions");
-  });
-  test("recognizes existing scripts via scripts-search", () => {
-    const commands: string[] = [];
-    const cf = new CfCli("/tmp/mcp", undefined, (_bin, args) => {
-      commands.push(args.join(" "));
-      return JSON.stringify([{ name: "homelab-bring-mcp" }]);
-    });
-    expect(cf.worker("homelab-bring-mcp")?.name).toBe("homelab-bring-mcp");
-    expect(commands[0]).toContain("workers scripts search --name homelab-bring-mcp");
-  });
-  test("deletes a server noninteractively after the gateway confirmation", () => {
-    let args: string[] = [];
-    const cf = new CfCli("/tmp/mcp", undefined, (_bin, argv) => {
-      args = argv;
-      return "{}";
-    });
-    cf.deleteServer("server");
-    expect(args).toEqual(["mcp", "servers", "delete", "server", "--force"]);
-  });
-  test("patches a single secret using a private request body", () => {
-    let args: string[] = [];
-    let body: any;
-    const cf = new CfCli("/tmp/mcp", undefined, (_bin, argv) => {
-      args = argv;
-      body = JSON.parse(
-        require("node:fs").readFileSync(argv[argv.indexOf("--body") + 1].slice(1), "utf8"),
-      );
-      return "{}";
-    });
-    cf.putWorkerSecret("worker", "TOKEN", "example-secret");
-    expect(args.slice(0, 5)).toEqual(["workers", "secrets", "bulk", "--worker", "worker"]);
-    expect(args.join(" ")).not.toContain("example-secret");
-    expect(body).toEqual({ secrets: { TOKEN: { type: "secret_text", text: "example-secret" } } });
-  });
-});
 describe("safe reconciliation", () => {
   test("collects missing secrets only for new Workers and reuses environment values", async () => {
     const f = fixture();
@@ -833,7 +726,7 @@ describe("safe reconciliation", () => {
       },
     };
     try {
-      const p = prepareGateway(config([server]), f.base, cloud);
+      const p = await prepareGateway(config([server]), f.base, cloud);
       await expect(collectWorkerSecrets(p.state, {})).rejects.toThrow(
         "Missing required environment secret TEST_FIRST",
       );
@@ -854,7 +747,7 @@ describe("safe reconciliation", () => {
         written[key] = value;
         originalPut(name, key, value);
       };
-      applyGateway(p.state, cloud, () => {}, undefined, {
+      await applyTestGateway(p.state, cloud, () => {}, undefined, {
         ...values,
         MCP_ACCESS_CLIENT_ID: "test-client-id",
         MCP_ACCESS_CLIENT_SECRET: "test-client-secret",
@@ -863,18 +756,18 @@ describe("safe reconciliation", () => {
       expect(written.SECOND).toBe("from-prompt");
       expect(written.THIRD).toBe("from-prompt");
       p.cleanup();
-      const adopted = prepareGateway(config([server]), f.base, cloud);
+      const adopted = await prepareGateway(config([server]), f.base, cloud);
       expect(await collectWorkerSecrets(adopted.state, {})).toEqual({});
       adopted.cleanup();
     } finally {
       f.cleanup();
     }
   });
-  test("retries failed capability sync without redeploying an unchanged Worker", () => {
+  test("retries failed capability sync without redeploying an unchanged Worker", async () => {
     const f = fixture();
     const cloud = new Fake();
     try {
-      const p = prepareGateway(
+      const p = await prepareGateway(
         config([localWorker]),
         f.base,
         cloud,
@@ -888,18 +781,18 @@ describe("safe reconciliation", () => {
         cloud.actions.push("sync-failed:" + id);
         return { status: "error", tools: [] };
       };
-      expect(() =>
-        applyGateway(
+      await expect(
+        applyTestGateway(
           p.state,
           cloud,
           () => {},
           () => ({ root: f.base, entrypoint: "src/index.ts", prebuilt: false }),
         ),
-      ).toThrow("MCP capability sync failed");
+      ).rejects.toThrow("MCP capability sync failed");
       p.cleanup();
       expect(cloud.actions).toContain("deploy:bring-test");
       cloud.syncServer = synced;
-      const retry = prepareGateway(
+      const retry = await prepareGateway(
         config([localWorker]),
         f.base,
         cloud,
@@ -910,21 +803,21 @@ describe("safe reconciliation", () => {
       );
       expect(retry.state.operations.some((op) => op.type === "deploy-worker")).toBe(false);
       expect(retry.state.operations.some((op) => op.type === "sync-server")).toBe(true);
-      expect(applyGateway(retry.state, cloud).synced).toEqual(["bring"]);
+      expect((await applyTestGateway(retry.state, cloud)).synced).toEqual(["bring"]);
       retry.cleanup();
-      const plan = prepareGateway(config([localWorker]), f.base, cloud);
+      const plan = await prepareGateway(config([localWorker]), f.base, cloud);
       expect(plan.plan.changes).toHaveLength(0);
       plan.cleanup();
     } finally {
       f.cleanup();
     }
   });
-  test("refuses an invalid Worker Access policy without mutation", () => {
+  test("refuses an invalid Worker Access policy without mutation", async () => {
     const f = fixture();
     const cloud = new Fake();
     cloud.apps[0]!.policies = [];
     try {
-      expect(() => prepareGateway(config([localWorker]), f.base, cloud)).toThrow(
+      await expect(prepareGateway(config([localWorker]), f.base, cloud)).rejects.toThrow(
         "Access Service Auth policy missing",
       );
       expect(cloud.actions).toEqual([]);
@@ -932,13 +825,13 @@ describe("safe reconciliation", () => {
       f.cleanup();
     }
   });
-  test("a failed Worker build cannot make Cloudflare changes", () => {
+  test("a failed Worker build cannot make Cloudflare changes", async () => {
     const f = fixture();
     try {
       const cloud = new Fake();
-      const p = prepareGateway(config([localWorker, remote]), f.base, cloud);
-      expect(() =>
-        applyGateway(
+      const p = await prepareGateway(config([localWorker, remote]), f.base, cloud);
+      await expect(
+        applyTestGateway(
           p.state,
           cloud,
           () => {},
@@ -946,14 +839,14 @@ describe("safe reconciliation", () => {
             throw new Error("verification failed");
           },
         ),
-      ).toThrow("verification failed");
+      ).rejects.toThrow("verification failed");
       expect(cloud.actions).toEqual([]);
       p.cleanup();
     } finally {
       f.cleanup();
     }
   });
-  test("untracked existing Bring is redeployed without rotating its opaque secret", () => {
+  test("untracked existing Bring is redeployed without rotating its opaque secret", async () => {
     const f = fixture();
     try {
       const cloud = new Fake();
@@ -967,9 +860,9 @@ describe("safe reconciliation", () => {
         },
       ];
       cloud.portalValue!.servers = [{ server_id: "bring", on_behalf: false }];
-      const p = prepareGateway(config([localWorker]), f.base, cloud);
+      const p = await prepareGateway(config([localWorker]), f.base, cloud);
       expect(p.plan.changes.map((x) => x.description)).toContain("Deploy Worker bring-test");
-      applyGateway(
+      await applyTestGateway(
         p.state,
         cloud,
         () => {},
@@ -978,14 +871,14 @@ describe("safe reconciliation", () => {
       p.cleanup();
       expect(cloud.actions).toContain("deploy:bring-test");
       expect([...cloud.credentials.keys()]).toEqual([]);
-      const p2 = prepareGateway(config([localWorker]), f.base, cloud);
+      const p2 = await prepareGateway(config([localWorker]), f.base, cloud);
       expect(p2.plan.changes).toHaveLength(0);
       p2.cleanup();
     } finally {
       f.cleanup();
     }
   });
-  test("explicit force redeploys an existing worker without rotating its secret", () => {
+  test("explicit force redeploys an existing worker without rotating its secret", async () => {
     const f = fixture();
     try {
       const cloud = new Fake();
@@ -999,7 +892,7 @@ describe("safe reconciliation", () => {
         },
       ];
       cloud.portalValue!.servers = [{ server_id: "bring", on_behalf: false }];
-      const p = prepareGateway(config([localWorker]), f.base, cloud, new Set(["bring"]));
+      const p = await prepareGateway(config([localWorker]), f.base, cloud, new Set(["bring"]));
       expect(p.plan.changes.map((x) => x.description)).toContain("Deploy Worker bring-test");
       // A forced deployment never replaces existing Portal Bearer secrets.
       expect(p.state.operations.map((x) => x.type)).not.toContain("provision-secret");
@@ -1020,16 +913,24 @@ describe("safe reconciliation", () => {
     ];
     cloud.portalValue!.servers = [{ server_id: "bring", on_behalf: false }];
     try {
-      expect(() => prepareGateway(config([server]), f.base, cloud)).toThrow(
+      await expect(prepareGateway(config([server]), f.base, cloud)).rejects.toThrow(
         "--replace-server bring",
       );
-      const p = prepareGateway(config([server]), f.base, cloud, new Set(), new Set(["bring"]));
+      const p = await prepareGateway(
+        config([server]),
+        f.base,
+        cloud,
+        new Set(),
+        new Set(["bring"]),
+      );
       expect(p.plan.changes.map((x) => x.description)).toContain("Replace MCP upstream bring");
       expect(p.plan.risks?.some((x) => x.level === "high")).toBe(true);
       await expect(collectWorkerSecrets(p.state, {})).rejects.toThrow("TEST_API_KEY");
-      expect(() => applyGateway(p.state, cloud, () => {}, undefined, {})).toThrow("TEST_API_KEY");
+      await expect(applyTestGateway(p.state, cloud, () => {}, undefined, {})).rejects.toThrow(
+        "TEST_API_KEY",
+      );
       expect(cloud.actions).toEqual([]);
-      applyGateway(
+      await applyTestGateway(
         p.state,
         cloud,
         () => {},
@@ -1054,7 +955,7 @@ describe("safe reconciliation", () => {
       f.cleanup();
     }
   });
-  test("a replacement interrupted after deletion can be retried", () => {
+  test("a replacement interrupted after deletion can be retried", async () => {
     const f = fixture();
     const cloud = new Fake();
     cloud.upstreams = [
@@ -1063,29 +964,35 @@ describe("safe reconciliation", () => {
     cloud.portalValue!.servers = [{ server_id: "bring", on_behalf: false }];
     const create = cloud.createServer.bind(cloud);
     try {
-      const p = prepareGateway(config([localWorker]), f.base, cloud, new Set(), new Set(["bring"]));
-      cloud.createServer = () => {
-        throw new Error("temporary create failure");
-      };
-      expect(() =>
-        applyGateway(
-          p.state,
-          cloud,
-          () => {},
-          () => ({ root: f.base, entrypoint: "src/index.ts", prebuilt: false }),
-        ),
-      ).toThrow("temporary create failure");
-      p.cleanup();
-      expect(cloud.upstreams).toHaveLength(0);
-      cloud.createServer = create;
-      const retry = prepareGateway(
+      const p = await prepareGateway(
         config([localWorker]),
         f.base,
         cloud,
         new Set(),
         new Set(["bring"]),
       );
-      applyGateway(retry.state, cloud);
+      cloud.createServer = () => {
+        throw new Error("temporary create failure");
+      };
+      await expect(
+        applyTestGateway(
+          p.state,
+          cloud,
+          () => {},
+          () => ({ root: f.base, entrypoint: "src/index.ts", prebuilt: false }),
+        ),
+      ).rejects.toThrow("temporary create failure");
+      p.cleanup();
+      expect(cloud.upstreams).toHaveLength(0);
+      cloud.createServer = create;
+      const retry = await prepareGateway(
+        config([localWorker]),
+        f.base,
+        cloud,
+        new Set(),
+        new Set(["bring"]),
+      );
+      await applyTestGateway(retry.state, cloud);
       expect(cloud.upstreams[0].hostname).toBe("https://bring-test.acme.workers.dev/mcp");
       expect(cloud.credentials.get("portal:bring")).toContain("CF-Access-Client-Id");
       retry.cleanup();
@@ -1093,7 +1000,7 @@ describe("safe reconciliation", () => {
       f.cleanup();
     }
   });
-  test("replacement of an existing worker always deploys the new revision", () => {
+  test("replacement of an existing worker always deploys the new revision", async () => {
     const f = fixture();
     const cloud = new Fake();
     cloud.workers.add("bring-test");
@@ -1101,7 +1008,13 @@ describe("safe reconciliation", () => {
       { id: "bring", name: "old", hostname: "https://old.example.com/mcp", auth_type: "bearer" },
     ];
     try {
-      const p = prepareGateway(config([localWorker]), f.base, cloud, new Set(), new Set(["bring"]));
+      const p = await prepareGateway(
+        config([localWorker]),
+        f.base,
+        cloud,
+        new Set(),
+        new Set(["bring"]),
+      );
       expect(
         p.state.operations.some((op) => op.type === "deploy-worker" && op.reason === "replace"),
       ).toBe(true);
@@ -1111,13 +1024,13 @@ describe("safe reconciliation", () => {
       f.cleanup();
     }
   });
-  test("remote server attaches without creating a Worker", () => {
+  test("remote server attaches without creating a Worker", async () => {
     const f = fixture();
     try {
       const cloud = new Fake();
-      const p = prepareGateway(config([remote]), f.base, cloud);
+      const p = await prepareGateway(config([remote]), f.base, cloud);
       expect(p.plan.changes).toHaveLength(2);
-      applyGateway(p.state, cloud);
+      await applyTestGateway(p.state, cloud);
       p.cleanup();
       expect(cloud.actions).toEqual(["create-server:imtakt", "update-portal", "sync:imtakt"]);
       expect(cloud.portalValue?.servers?.[0].server_id).toBe("imtakt");
@@ -1125,7 +1038,7 @@ describe("safe reconciliation", () => {
       f.cleanup();
     }
   });
-  test("new Worker provisions upstream secrets and Access service credentials", () => {
+  test("new Worker provisions upstream secrets and Access service credentials", async () => {
     const f = fixture();
     const server = {
       ...localWorker,
@@ -1133,14 +1046,14 @@ describe("safe reconciliation", () => {
     };
     const cloud = new Fake();
     try {
-      const p = prepareGateway(config([server]), f.base, cloud);
+      const p = await prepareGateway(config([server]), f.base, cloud);
       const before = [...cloud.actions];
-      expect(() => applyGateway(p.state, cloud)).toThrow(
+      await expect(applyTestGateway(p.state, cloud)).rejects.toThrow(
         "Missing required environment secret TEST_MCP_LOGIN",
       );
       expect(cloud.actions).toEqual(before);
       process.env.TEST_MCP_LOGIN = "mock-secret-value";
-      const result = applyGateway(p.state, cloud);
+      const result = await applyTestGateway(p.state, cloud);
       p.cleanup();
       expect(result.synced).toEqual(["bring"]);
       expect(cloud.credentials.get("portal:bring")).toContain("CF-Access-Client-Id");
@@ -1151,13 +1064,13 @@ describe("safe reconciliation", () => {
       f.cleanup();
     }
   });
-  test("untracked Worker is redeployed and registered using Access Service Auth", () => {
+  test("untracked Worker is redeployed and registered using Access Service Auth", async () => {
     const f = fixture();
     try {
       const cloud = new Fake();
       cloud.workers.add("bring-test");
-      const p = prepareGateway(config([localWorker]), f.base, cloud);
-      applyGateway(p.state, cloud);
+      const p = await prepareGateway(config([localWorker]), f.base, cloud);
+      await applyTestGateway(p.state, cloud);
       p.cleanup();
       const token = cloud.credentials.get("worker:bring-test")!;
       expect(token).toBeUndefined();
@@ -1168,7 +1081,7 @@ describe("safe reconciliation", () => {
       f.cleanup();
     }
   });
-  test("portal membership follows configuration while retained preferences survive", () => {
+  test("portal membership follows configuration while retained preferences survive", async () => {
     const f = fixture();
     try {
       const cloud = new Fake();
@@ -1180,16 +1093,16 @@ describe("safe reconciliation", () => {
         { server_id: "imtakt", on_behalf: false, updated_tools: [{ name: "x", enabled: false }] },
         { server_id: "unmanaged" },
       ];
-      const p = prepareGateway(config([remote]), f.base, cloud);
+      const p = await prepareGateway(config([remote]), f.base, cloud);
       expect(p.plan.changes.some((x) => x.before?.includes("unmanaged"))).toBe(true);
-      applyGateway(p.state, cloud);
+      await applyTestGateway(p.state, cloud);
       p.cleanup();
       expect(cloud.portalValue?.code_mode).toBe("opt_in");
       expect(cloud.portalValue?.servers?.[0].updated_tools).toEqual([
         { name: "x", enabled: false },
       ]);
       expect(cloud.portalValue?.servers?.map((s) => s.server_id)).toEqual(["imtakt"]);
-      const next = prepareGateway(config([remote]), f.base, cloud);
+      const next = await prepareGateway(config([remote]), f.base, cloud);
       expect(next.plan.changes).toHaveLength(0);
       next.cleanup();
     } finally {
@@ -1198,7 +1111,7 @@ describe("safe reconciliation", () => {
   });
 });
 
-test("Access Service Auth keeps only environment references in gateway config", () => {
+test("Access Service Auth keeps only environment references in gateway config", async () => {
   const current = config([
     {
       ...localWorker,

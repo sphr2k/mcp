@@ -9,7 +9,7 @@
     "auth": "bash scripts/auth.sh",
     "gateway": "bun src/cli/index.ts",
     "typecheck": "cd /tmp && bun check -p \"$OLDPWD/workers/bring/vendor/bring-mcp-catalog/tsconfig.json\" && bun check -p \"$OLDPWD/tsconfig.cli.json\"",
-    "test": "bun test tests/reconcile.test.ts tests/static-json.test.mjs tests/adapter-smoke.test.mjs tests/openapi.test.ts tests/offers.test.ts tests/offers-aggregate.test.ts tests/offers-cache.test.ts tests/geo.test.ts tests/access-auth.test.ts && python3 -m unittest discover -s tests/offer_transport -p 'test_*.py'",
+    "test": "bun test tests/reconcile.test.ts tests/cloudflare-api.test.ts tests/cloudflare-build.test.ts tests/cloudflare-auth.test.ts tests/worker-fingerprint.test.ts tests/static-json.test.mjs tests/adapter-smoke.test.mjs tests/openapi.test.ts tests/offers.test.ts tests/offers-aggregate.test.ts tests/offers-cache.test.ts tests/geo.test.ts tests/access-auth.test.ts && python3 -m unittest discover -s tests/offer_transport -p 'test_*.py'",
     "lint": "vp lint --deny-warnings",
     "format": "vp fmt",
     "deploy:offers-python": "bun scripts/deploy-offers-python.ts",
@@ -23,7 +23,9 @@
     "@sphr2k/clackcli": "github:sphr2k/clackcli#66b5d920d891b7234d9021d46e95abbae63f1de5",
     "agents": "0.32.0",
     "bring-shopping": "2.0.1",
+    "cloudflare": "^7.3.0",
     "dotenv": "17.4.2",
+    "execa": "^10.2.1",
     "yaml": "^2.8.0",
     "zod": "^4.6.5"
   },

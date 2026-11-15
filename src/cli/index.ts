@@ -9,7 +9,10 @@ import {
 } from "@sphr2k/clackcli";
 import { resolve } from "node:path";
 import { loadConfig } from "./config";
-import { CfCli } from "./cloudflare";
+import CloudflareSDK from "cloudflare";
+import { CloudflareApi } from "./cloudflare-api";
+import { CloudflareBuild } from "./cloudflare-build";
+import { cloudflareCredentials } from "./cloudflare-auth";
 import { prepareGateway, applyGateway } from "./reconcile";
 import { diagnosticView, planView, resultView, validationView, writeView } from "./views";
 import { addServer } from "./add";
@@ -74,13 +77,18 @@ try {
       if (json) writeJsonResult(result, runtime);
       else writeView(runtime, validationView(result));
     } else {
-      const cf = new CfCli(repoRoot);
+      const { apiToken, accountId } = await cloudflareCredentials(repoRoot);
+      const cf = new CloudflareApi(
+        accountId,
+        new CloudflareSDK({ apiToken }),
+        new CloudflareBuild(repoRoot),
+      );
       if (forceWorker && !config.servers.some((s) => s.id === forceWorker && s.type === "worker")) {
         throw new Error("Unknown --force-worker id: " + forceWorker);
       }
       if (replaceServer && !config.servers.some((s) => s.id === replaceServer && s.enabled))
         throw new Error("Unknown or disabled --replace-server id: " + replaceServer);
-      const prepared = prepareGateway(
+      const prepared = await prepareGateway(
         config,
         baseDir,
         cf,
@@ -116,7 +124,7 @@ try {
             );
             const activity = reporter.start("Applying gateway changes");
             try {
-              const result = applyGateway(
+              const result = await applyGateway(
                 s,
                 cf,
                 (message) => activity.message(message),
