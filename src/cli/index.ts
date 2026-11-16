@@ -72,7 +72,11 @@ try {
       const result = {
         valid: true,
         portal: config.portal.hostname,
-        servers: config.servers.map((s) => ({ id: s.id, type: s.type, enabled: s.enabled })),
+        servers: config.servers.map((s) => ({
+          id: s.id,
+          deployment: s.deployment,
+          enabled: s.enabled,
+        })),
       };
       if (json) writeJsonResult(result, runtime);
       else writeView(runtime, validationView(result));
@@ -83,7 +87,10 @@ try {
         new CloudflareSDK({ apiToken }),
         new CloudflareBuild(repoRoot),
       );
-      if (forceWorker && !config.servers.some((s) => s.id === forceWorker && s.type === "worker")) {
+      if (
+        forceWorker &&
+        !config.servers.some((s) => s.id === forceWorker && s.deployment === "managed")
+      ) {
         throw new Error("Unknown --force-worker id: " + forceWorker);
       }
       if (replaceServer && !config.servers.some((s) => s.id === replaceServer && s.enabled))

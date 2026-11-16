@@ -23,7 +23,13 @@ export type WorkerRemote = {
 export type AccessApplication = {
   id: string;
   type: string;
-  destinations?: Array<{ type?: string; mcp_server_id?: string; worker_id?: string }>;
+  destinations?: Array<{
+    type?: string;
+    mcp_server_id?: string;
+    worker_id?: string;
+    uri?: string;
+    overrides?: unknown[];
+  }>;
   policies?: Array<{
     id: string;
     decision?: string;
@@ -39,6 +45,7 @@ export interface Cloudflare {
   accessApplications(): Awaitable<AccessApplication[]>;
   createServerAccess(server: ServerRemote, policyId: string): Awaitable<void>;
   worker(name: string): Awaitable<WorkerRemote | undefined>;
+  existingWorker(name: string): Awaitable<WorkerRemote | undefined>;
   createPortal(payload: Record<string, unknown>): Awaitable<void>;
   updatePortal(id: string, payload: Record<string, unknown>): Awaitable<void>;
   createServer(payload: Record<string, unknown>): Awaitable<void>;

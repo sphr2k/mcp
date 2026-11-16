@@ -95,6 +95,28 @@ test("SDK client loads Portal, Access policy, Worker active revision, and MCP ca
   expect(requests.some((x) => x.includes("/versions/version-1"))).toBe(true);
 });
 
+test("externally managed Worker lookup does not inspect or alter deployment versions", async () => {
+  const requests: string[] = [];
+  const cf = new CloudflareSDK({
+    apiToken: "fake",
+    maxRetries: 0,
+    fetch: async (url) => {
+      const pathname = new URL(String(url)).pathname;
+      requests.push(pathname);
+      if (pathname.endsWith("/scripts-search"))
+        return envelope([{ script_name: "flareding-staging", id: "existing-worker-123" }]);
+      throw new Error("Unexpected Worker deployment request: " + pathname);
+    },
+  });
+  const api = new CloudflareApi(accountId, cf, new CloudflareBuild("/tmp"));
+  expect(await api.existingWorker("flareding-staging")).toEqual({
+    name: "flareding-staging",
+    id: "existing-worker-123",
+  });
+  expect(await api.existingWorker("unknown-worker")).toBeUndefined();
+  expect(requests.every((path) => path.endsWith("/scripts-search"))).toBe(true);
+});
+
 test("SDK worker read fails closed when active deployment has two versions", async () => {
   const cf = new CloudflareSDK({
     apiToken: "fake",

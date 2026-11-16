@@ -9,7 +9,7 @@ import offersConfig from "../workers/offers/cloudflare.config";
 test("Cloudflare Builds Offers fingerprint matches declarative gateway reconciliation", () => {
   const { config, baseDir } = loadConfig("config/portal.yaml");
   const server = config.servers.find((s) => s.id === "offers");
-  if (!server || server.type !== "worker") throw new Error("Offers worker missing");
+  if (!server || server.deployment !== "managed") throw new Error("Offers worker missing");
   const source = prepareSource(server, baseDir);
   try {
     expect(offersConfig.worker.env?.MCP_DEPLOY_FINGERPRINT).toEqual({

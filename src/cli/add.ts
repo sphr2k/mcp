@@ -40,6 +40,46 @@ function answer<T>(value: T): Exclude<T, symbol> {
   return value as Exclude<T, symbol>;
 }
 
+async function askAuth(io: { input: Runtime["input"]; output: Runtime["stderr"] }) {
+  const authType = answer(
+    await select({
+      message: "Upstream authentication",
+      options: [
+        { value: "none" as const, label: "None" },
+        { value: "bearer" as const, label: "Bearer token from environment" },
+        { value: "access-service-token" as const, label: "Cloudflare Access Service Auth" },
+      ],
+      ...io,
+    }),
+  );
+  const env = (message: string) =>
+    text({
+      message,
+      validate: (value = "") =>
+        /^[A-Z_][A-Z0-9_]*$/.test(value) ? undefined : "Use an uppercase environment variable name",
+      ...io,
+    });
+  if (authType === "none") return { type: "none" as const };
+  if (authType === "bearer")
+    return {
+      type: "bearer" as const,
+      tokenEnv: answer(await env("Environment variable containing bearer token")),
+    };
+  const uuid = (value = "") =>
+    /^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(value)
+      ? undefined
+      : "Enter a valid UUID";
+  return {
+    type: "access-service-token" as const,
+    clientIdEnv: answer(await env("Environment variable for Access Client ID")),
+    clientSecretEnv: answer(await env("Environment variable for Access Client Secret")),
+    applicationId: answer(await text({ message: "Access application ID", validate: uuid, ...io })),
+    serviceTokenId: answer(
+      await text({ message: "Access Service Token ID", validate: uuid, ...io }),
+    ),
+  };
+}
+
 export async function addServer(
   runtime: Runtime,
   file: string,
@@ -58,6 +98,7 @@ export async function addServer(
       message: "Where does the server run?",
       options: [
         { value: "remote" as const, label: "Existing HTTP endpoint" },
+        { value: "existing-worker" as const, label: "Already deployed Cloudflare Worker" },
         { value: "git" as const, label: "Build a Worker from a Git repository" },
         { value: "openapi" as const, label: "Generate a Worker from an OpenAPI specification" },
       ],
@@ -241,7 +282,7 @@ export async function addServer(
     server = {
       id,
       name,
-      type: "worker",
+      deployment: "managed",
       source: { type: "local", path: relative(baseDir, generatedTarget) },
       worker: {
         name: `${id.slice(0, 28).replace(/-+$/, "")}-mcp`,
@@ -275,36 +316,60 @@ export async function addServer(
         ...io,
       }),
     );
-    const authType = answer(
-      await select({
-        message: "Upstream authentication",
-        options: [
-          { value: "none" as const, label: "None" },
-          { value: "bearer" as const, label: "Bearer token from environment" },
-        ],
-        ...io,
-      }),
-    );
-    const tokenEnv =
-      authType === "bearer"
-        ? answer(
-            await text({
-              message: "Environment variable containing the token",
-              validate: (value = "") =>
-                /^[A-Z_][A-Z0-9_]*$/.test(value)
-                  ? undefined
-                  : "Use an uppercase environment variable name",
-              ...io,
-            }),
-          )
-        : undefined;
+    const auth = await askAuth(io);
     server = {
       id,
       name,
-      type: "remote",
+      deployment: "external",
       transport: "streamable-http",
       url: endpoint,
-      auth: tokenEnv ? { type: "bearer", tokenEnv } : { type: "none" },
+      auth,
+      enabled: true,
+    };
+  } else if (kind === "existing-worker") {
+    note(
+      "The Gateway registers this endpoint but does not build, deploy or modify its Worker. For Access Service Auth, configure a dedicated hostname/path-based Access application first.",
+      "External deployment",
+      { output },
+    );
+    const workerName = answer(
+      await text({
+        message: "Deployed Cloudflare Worker script name",
+        validate: (value = "") =>
+          /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value) && value.length <= 32
+            ? undefined
+            : "Use lowercase letters, numbers and hyphens (up to 32 characters)",
+        ...io,
+      }),
+    );
+    const endpoint = answer(
+      await text({
+        message: "MCP HTTPS URL (explicit path)",
+        validate: (value = "") => {
+          try {
+            const u = new URL(value);
+            if (
+              u.protocol === "https:" &&
+              !u.username &&
+              !u.password &&
+              !u.search &&
+              !u.hash &&
+              u.pathname !== "/"
+            )
+              return;
+          } catch {}
+          return "Enter a path-scoped HTTPS URL without credentials, query or fragment";
+        },
+        ...io,
+      }),
+    );
+    server = {
+      id,
+      name,
+      deployment: "external",
+      worker: { name: workerName },
+      url: endpoint,
+      auth: await askAuth(io),
       enabled: true,
     };
   } else if (kind === "git") {
@@ -382,7 +447,7 @@ export async function addServer(
     server = {
       id,
       name,
-      type: "worker",
+      deployment: "managed",
       source: { type: "git", url, ref: scan!.ref, path: "." },
       worker: {
         name: `${id.slice(0, 28).replace(/-+$/, "")}-mcp`,
@@ -405,7 +470,7 @@ export async function addServer(
   try {
     const next = schema.parse({ ...config, servers: [...config.servers, server] });
     const candidate = next.servers[next.servers.length - 1];
-    if (candidate.type === "worker" && candidate.adapter.mode === "codex") {
+    if (candidate.deployment === "managed" && candidate.adapter.mode === "codex") {
       const activity = createInteractiveReporter(runtime).start(
         "Building and checking the generated adapter",
       );

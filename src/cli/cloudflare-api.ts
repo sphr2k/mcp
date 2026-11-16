@@ -20,6 +20,8 @@ const accessAppSchema = z.object({
       z.object({
         type: z.string(),
         worker_id: z.string().optional(),
+        uri: z.string().optional(),
+        overrides: z.array(z.unknown()).optional(),
         mcp_server_id: z.string().optional(),
       }),
     )
@@ -116,6 +118,12 @@ export class CloudflareApi implements Cloudflare {
       destinations: [{ type: "via_mcp_server_portal", mcp_server_id: server.id }],
       policies: [{ id: policyId, precedence: 1 }],
     });
+  }
+
+  async existingWorker(name: string): Promise<WorkerRemote | undefined> {
+    const scripts = await this.scripts.search({ account_id: this.accountId, name, per_page: 100 });
+    const script = scripts.find((s) => s.script_name === name);
+    return script ? { id: script.id, name: script.script_name } : undefined;
   }
 
   async worker(name: string): Promise<WorkerRemote | undefined> {

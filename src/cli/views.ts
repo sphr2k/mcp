@@ -50,7 +50,7 @@ export function planView(plan: Plan): StatusView {
 
 export function validationView(result: {
   portal: string;
-  servers: { id: string; type: string; enabled: boolean }[];
+  servers: { id: string; deployment: string; enabled: boolean }[];
 }): StatusView {
   return {
     title: "Gateway configuration",
@@ -64,7 +64,7 @@ export function validationView(result: {
           label: server.id,
           assessment: server.enabled ? "ok" : "unknown",
           state: server.enabled ? "enabled" : "disabled",
-          facts: [{ label: "type", value: server.type }],
+          facts: [{ label: "deployment", value: server.deployment }],
         })),
       },
     ],

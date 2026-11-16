@@ -38,7 +38,7 @@ const applyTestGateway: typeof applyGateway = (state, cf, notify, build, secrets
 const remote = {
   id: "imtakt",
   name: "imtakt",
-  type: "remote",
+  deployment: "external",
   transport: "streamable-http",
   url: "https://endpoint-33.example.invalid/mcp",
   auth: { type: "none" },
@@ -47,7 +47,7 @@ const remote = {
 const localWorker = {
   id: "bring",
   name: "Bring!",
-  type: "worker",
+  deployment: "managed",
   source: { type: "local", path: "./src-test" },
   worker: { name: "bring-test", entrypoint: "src/index.ts", compatibilityDate: "2026-10-27" },
   auth: {
@@ -59,7 +59,7 @@ const localWorker = {
 };
 const config = (servers: any[]) =>
   schema.parse({
-    version: 1,
+    version: 2,
     portal: {
       id: "mcp",
       name: "MCP",
@@ -92,7 +92,7 @@ describe("semantic CLI views", () => {
     expect(
       validationView({
         portal: "example.com",
-        servers: [{ id: "x", type: "remote", enabled: false }],
+        servers: [{ id: "x", deployment: "external", enabled: false }],
       }).sections[1].rows[0].state,
     ).toBe("disabled");
   });
@@ -181,6 +181,9 @@ class Fake implements Cloudflare {
   }
   servers() {
     return this.upstreams;
+  }
+  existingWorker(name: string) {
+    return this.workers.has(name) ? { id: name + "-id", name } : undefined;
   }
   worker(name: string) {
     return this.workers.has(name)
@@ -710,6 +713,188 @@ describe("configuration and sources", () => {
     }
   });
 });
+describe("external Worker deployment and independent upstream auth", () => {
+  const clientId = "MCP_ACCESS_CLIENT_ID";
+  const clientSecret = "MCP_ACCESS_CLIENT_SECRET";
+  const external = {
+    id: "flareding",
+    name: "Flareding",
+    deployment: "external",
+    worker: { name: "flareding-staging" },
+    url: "https://bookmarks.example.com/mcp",
+    auth: {
+      type: "access-service-token",
+      clientIdEnv: clientId,
+      clientSecretEnv: clientSecret,
+      applicationId: "a657831b-0cbe-47e4-b17a-967d725defa1",
+      serviceTokenId: "056a8ce3-f521-40ce-9e12-604dcf52edb2",
+    },
+    enabled: true,
+  };
+  const provisioned = () => {
+    const cloud = new Fake();
+    cloud.workers.add("flareding-staging");
+    cloud.apps.push({
+      id: external.auth.applicationId,
+      type: "self_hosted",
+      destinations: [{ type: "public", uri: "bookmarks.example.com/mcp" }],
+      policies: [
+        {
+          id: "a61c6b9a-9adf-4bd4-81e8-86e75ec89c6a",
+          decision: "non_identity",
+          include: [{ service_token: { token_id: external.auth.serviceTokenId } }],
+        },
+      ],
+    });
+    return cloud;
+  };
+
+  test("schema requires explicit deployment lifecycle and independent auth", () => {
+    const c = config([external, localWorker, remote]);
+    expect(c.servers.map((server) => server.deployment)).toEqual([
+      "external",
+      "managed",
+      "external",
+    ]);
+    expect(c.servers[0]?.deployment).toBe("external");
+    expect(c.servers[1]?.deployment).toBe("managed");
+    expect(() => schema.parse({ version: 1, portal: c.portal, servers: c.servers })).toThrow();
+    expect(() => config([{ ...localWorker, deployment: undefined }])).toThrow();
+    expect(() => config([{ ...localWorker, auth: external.auth }])).toThrow();
+    expect(() =>
+      config([{ ...external, auth: { ...external.auth, applicationId: undefined } }]),
+    ).toThrow();
+    expect(() => config([{ ...external, url: "http://bookmarks.example.com/mcp" }])).toThrow();
+    expect(() => config([{ ...external, url: "https://bookmarks.example.com" }])).toThrow();
+    expect(() =>
+      config([{ ...external, url: "https://bookmarks.example.com/mcp?token=x" }]),
+    ).toThrow();
+    expect(() => config([{ ...external, source: { type: "local", path: "." } }])).toThrow();
+    expect(
+      config([{ ...external, auth: { type: "bearer", tokenEnv: "BOOKMARK_TOKEN" } }]).servers[0]
+        ?.auth.type,
+    ).toBe("bearer");
+    expect(config([{ ...external, auth: { type: "none" } }]).servers[0]?.auth.type).toBe("none");
+    expect(config([{ ...remote, auth: external.auth }]).servers[0]?.auth.type).toBe(
+      "access-service-token",
+    );
+  });
+
+  test("registers and synchronizes but never modifies an externally owned Worker", async () => {
+    const f = fixture();
+    const cloud = provisioned();
+    try {
+      const c = config([external]);
+      const p = await prepareGateway(c, f.base, cloud);
+      expect(p.plan.changes.map((x) => x.description)).toContain("Register MCP upstream flareding");
+      expect(p.plan.changes.some((x) => x.description.includes("Deploy"))).toBe(false);
+      expect(p.state.sources.size).toBe(0);
+      const result = await applyTestGateway(p.state, cloud, () => {}, undefined, {
+        [clientId]: "test-client-id",
+        [clientSecret]: "test-client-secret",
+      });
+      expect(result.synced).toEqual(["flareding"]);
+      expect(cloud.actions).toContain("create-server:flareding");
+      expect(cloud.actions).toContain("sync:flareding");
+      expect(
+        cloud.actions.some(
+          (action) => action.startsWith("deploy:") || action.startsWith("secret:"),
+        ),
+      ).toBe(false);
+      expect(JSON.parse(cloud.credentials.get("portal:flareding")!)).toEqual({
+        headers: {
+          "CF-Access-Client-Id": "test-client-id",
+          "CF-Access-Client-Secret": "test-client-secret",
+        },
+      });
+      p.cleanup();
+      const next = await prepareGateway(c, f.base, cloud);
+      expect(next.plan.changes).toEqual([]);
+      next.cleanup();
+      const verify = await prepareGateway(c, f.base, cloud, new Set(), new Set(), undefined, true);
+      expect(verify.plan.changes.map((x) => x.description)).toContain("Retry MCP capability sync");
+      verify.cleanup();
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  test("fails closed before cloud mutation on missing credentials", async () => {
+    const f = fixture();
+    const cloud = provisioned();
+    try {
+      const p = await prepareGateway(config([external]), f.base, cloud);
+      await expect(applyTestGateway(p.state, cloud, () => {}, undefined, {})).rejects.toThrow(
+        "Missing Access Service Token",
+      );
+      expect(cloud.actions).toEqual([]);
+      p.cleanup();
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  test("rejects absent Worker, wrong path, token, app, or bypass policy", async () => {
+    const f = fixture();
+    try {
+      const missing = provisioned();
+      missing.workers.clear();
+      await expect(prepareGateway(config([external]), f.base, missing)).rejects.toThrow(
+        "not found",
+      );
+      for (const mutate of [
+        (cloud: Fake) => {
+          cloud.apps = cloud.apps.filter((app) => app.id !== external.auth.applicationId);
+        },
+        (cloud: Fake) => {
+          cloud.apps[1]!.destinations![0]!.uri = "bookmarks.example.com/api";
+        },
+        (cloud: Fake) => {
+          cloud.apps[1]!.policies![0]!.include![0]!.service_token!.token_id = "different";
+        },
+        (cloud: Fake) => {
+          cloud.apps[1]!.policies!.push({ id: "bypass", decision: "bypass" });
+        },
+        (cloud: Fake) => {
+          cloud.apps[1]!.type = "mcp";
+        },
+        (cloud: Fake) => {
+          cloud.apps[1]!.destinations![0]!.overrides = [{}];
+        },
+      ]) {
+        const cloud = provisioned();
+        mutate(cloud);
+        await expect(prepareGateway(config([external]), f.base, cloud)).rejects.toThrow(
+          "Access Service Auth",
+        );
+      }
+    } finally {
+      f.cleanup();
+    }
+  });
+
+  test("external Worker bearer and public remotes keep independent authentication", async () => {
+    const f = fixture();
+    const cloud = new Fake();
+    cloud.workers.add("flareding-staging");
+    try {
+      const c = config([
+        { ...external, auth: { type: "bearer", tokenEnv: "BOOKMARK_TOKEN" } },
+        remote,
+      ]);
+      const p = await prepareGateway(c, f.base, cloud);
+      await applyTestGateway(p.state, cloud, () => {}, undefined, {
+        BOOKMARK_TOKEN: "a".repeat(40),
+      });
+      expect(cloud.credentials.get("portal:flareding")).toBe("a".repeat(40));
+      expect(cloud.actions.some((action) => action.startsWith("deploy:"))).toBe(false);
+      p.cleanup();
+    } finally {
+      f.cleanup();
+    }
+  });
+});
+
 describe("safe reconciliation", () => {
   test("collects missing secrets only for new Workers and reuses environment values", async () => {
     const f = fixture();

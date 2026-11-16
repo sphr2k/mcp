@@ -30,7 +30,7 @@ export interface ReconcileState {
 }
 export interface PreparedGateway extends Prepared<ReconcileState> {}
 function remoteEndpoint(c: GatewayConfig, s: Server): string {
-  return s.type === "remote" ? s.url : workerEndpoint(c, s);
+  return s.deployment === "managed" ? workerEndpoint(c, s) : s.url;
 }
 function expectedAuth(s: Server): string {
   return s.auth.type === "none" ? "unauthenticated" : "bearer";
@@ -66,7 +66,9 @@ export async function prepareGateway(
     const [portal, servers, accessApps] = await Promise.all([
       cf.portal(c.portal.id),
       cf.servers(),
-      c.portal.serverAccessPolicyId || c.portal.workerAccessApplicationId
+      c.portal.serverAccessPolicyId ||
+      c.portal.workerAccessApplicationId ||
+      c.servers.some((s) => s.enabled && s.auth.type === "access-service-token")
         ? cf.accessApplications()
         : [],
     ]);
@@ -105,7 +107,38 @@ export async function prepareGateway(
             server.id,
         );
       }
-      if (server.type === "worker") {
+      if (server.deployment === "external" && server.worker) {
+        const found = await cf.existingWorker(server.worker.name);
+        if (!found?.id)
+          throw new Error("Existing Worker " + server.worker.name + " not found for " + server.id);
+      }
+      // Managed Workers retain the established shared Worker-level Access guard.
+      // Externally owned endpoints use a dedicated, hostname/path Access application.
+      const upstreamAuth = server.auth;
+      if (upstreamAuth.type === "access-service-token" && server.deployment !== "managed") {
+        const app = accessApps.find((item) => item.id === upstreamAuth.applicationId);
+        const target = new URL(remoteEndpoint(c, server));
+        const uri = target.host + target.pathname;
+        if (
+          !app ||
+          app.type !== "self_hosted" ||
+          !app.destinations?.some(
+            (dest) => dest.type === "public" && dest.uri === uri && !dest.overrides?.length,
+          ) ||
+          app.policies?.some((policy) => policy.decision === "bypass") ||
+          !app.policies?.some(
+            (policy) =>
+              policy.decision === "non_identity" &&
+              policy.include?.some(
+                (rule) => rule.service_token?.token_id === upstreamAuth.serviceTokenId,
+              ),
+          )
+        )
+          throw new Error(
+            "Path-scoped Access Service Auth application missing or invalid for " + server.id,
+          );
+      }
+      if (server.deployment === "managed") {
         const source = prepareSource(server, baseDir);
         sources.set(server.id, source);
         const found = await cf.worker(server.worker.name);
@@ -159,7 +192,7 @@ export async function prepareGateway(
       if (
         upstream &&
         ((upstream.status && upstream.status !== "ready") ||
-          (verifyAtApply && server.type === "worker"))
+          (verifyAtApply && (server.deployment === "managed" || !!server.worker)))
       )
         operations.push({ type: "sync-server", server });
       if (c.portal.serverAccessPolicyId) {
@@ -354,7 +387,7 @@ export async function applyGateway(
   }
   for (const op of operations) {
     if (op.type !== "create-server" && op.type !== "replace-server") continue;
-    if (op.server.type !== "worker" || op.server.auth.type !== "access-service-token") continue;
+    if (op.server.auth.type !== "access-service-token") continue;
     const auth = op.server.auth;
     if (!secretValues[auth.clientIdEnv] || !secretValues[auth.clientSecretEnv])
       throw new Error("Missing Access Service Token environment variables for " + op.server.id);
@@ -398,7 +431,7 @@ export async function applyGateway(
     const s = op.server;
     let auth_credentials: string | undefined;
     if (s.auth.type === "bearer") auth_credentials = secretValues[s.auth.tokenEnv];
-    if (s.type === "worker" && s.auth.type === "access-service-token") {
+    if (s.auth.type === "access-service-token") {
       auth_credentials = JSON.stringify({
         headers: {
           "CF-Access-Client-Id": secretValues[s.auth.clientIdEnv],

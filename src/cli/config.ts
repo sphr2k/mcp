@@ -34,8 +34,12 @@ const accessServiceAuth = z
     type: z.literal("access-service-token"),
     clientIdEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
     clientSecretEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
+    // External endpoints must reference an existing Access Service Auth application.
+    applicationId: z.uuid().optional(),
+    serviceTokenId: z.uuid().optional(),
   })
   .strict();
+const auth = z.discriminatedUnion("type", [noneAuth, bearerAuth, accessServiceAuth]);
 const common = z.object({
   id,
   name: nonEmpty,
@@ -43,17 +47,33 @@ const common = z.object({
   enabled: z.boolean().default(true),
   onBehalf: z.literal(false).default(false),
 });
-const remote = common
+// Deployment lifecycle and upstream authentication are independent concerns.
+const external = common
   .extend({
-    type: z.literal("remote"),
-    transport: z.enum(["streamable-http", "sse"]).default("streamable-http"),
+    deployment: z.literal("external"),
     url: httpsUrl,
-    auth: z.discriminatedUnion("type", [noneAuth, bearerAuth]),
+    transport: z.enum(["streamable-http", "sse"]).default("streamable-http"),
+    // Optional identity of a Cloudflare Worker deployed outside this controller.
+    worker: z.object({ name: id }).strict().optional(),
+    auth,
   })
-  .strict();
+  .strict()
+  .superRefine((server, ctx) => {
+    // A mixed HTTP app must use an explicit MCP-only Access path.
+    if (
+      (server.worker || server.auth.type === "access-service-token") &&
+      (new URL(server.url).pathname === "/" || new URL(server.url).search)
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: ["url"],
+        message:
+          "An externally owned Access-protected Worker requires a path-scoped HTTPS MCP URL without query",
+      });
+  });
 const worker = common
   .extend({
-    type: z.literal("worker"),
+    deployment: z.literal("managed"),
     source,
     worker: z
       .object({
@@ -96,7 +116,7 @@ const worker = common
   .strict();
 export const schema = z
   .object({
-    version: z.literal(1),
+    version: z.literal(2),
     portal: z
       .object({
         id,
@@ -113,12 +133,12 @@ export const schema = z
           .default({ provider: "cloudflare-access" }),
       })
       .strict(),
-    servers: z.array(z.discriminatedUnion("type", [remote, worker])),
+    servers: z.array(z.discriminatedUnion("deployment", [external, worker])),
   })
   .strict()
   .superRefine((v, ctx) => {
     if (
-      v.servers.some((s) => s.enabled && s.type === "worker") &&
+      v.servers.some((s) => s.enabled && s.deployment === "managed") &&
       (!v.portal.workerAccessApplicationId || !v.portal.workerAccessServiceTokenId)
     )
       ctx.addIssue({
@@ -126,6 +146,25 @@ export const schema = z
         path: ["portal"],
         message: "Worker Access application and service-token IDs required",
       });
+    // The Gateway will not register an unverified Access Service Auth configuration.
+    for (const [i, s] of v.servers.entries()) {
+      if (
+        s.auth.type === "access-service-token" &&
+        s.deployment === "external" &&
+        (!s.auth.applicationId || !s.auth.serviceTokenId)
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: ["servers", i, "auth"],
+          message: "External Access Service Auth requires applicationId and serviceTokenId",
+        });
+      if (s.deployment === "managed" && (s.auth.applicationId || s.auth.serviceTokenId))
+        ctx.addIssue({
+          code: "custom",
+          path: ["servers", i, "auth"],
+          message: "Managed Worker Access policy is configured at portal level",
+        });
+    }
     const ids = new Set<string>();
     const workerNames = new Set<string>();
     for (const [i, s] of v.servers.entries()) {
@@ -136,7 +175,7 @@ export const schema = z
           message: "Duplicate server id",
         });
       ids.add(s.id);
-      if (s.type === "worker") {
+      if (s.deployment === "managed") {
         if ("MCP_DEPLOY_FINGERPRINT" in s.worker.secrets)
           ctx.addIssue({
             code: "custom",
@@ -207,7 +246,8 @@ export const schema = z
   });
 export type GatewayConfig = z.infer<typeof schema>;
 export type Server = GatewayConfig["servers"][number];
-export type WorkerServer = Extract<Server, { type: "worker" }>;
+export type WorkerServer = Extract<Server, { deployment: "managed" }>;
+export type ExternalServer = Extract<Server, { deployment: "external" }>;
 
 export function loadConfig(file: string): { config: GatewayConfig; baseDir: string } {
   const full = realpathSync(resolve(file));
