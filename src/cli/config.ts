@@ -29,6 +29,19 @@ const noneAuth = z.object({ type: z.literal("none") }).strict();
 const bearerAuth = z
   .object({ type: z.literal("bearer"), tokenEnv: z.string().regex(/^[A-Z_][A-Z0-9_]*$/) })
   .strict();
+const headerAuth = z
+  .object({
+    type: z.literal("header"),
+    name: z.string().regex(/^[A-Za-z0-9-]+$/),
+    doppler: z
+      .object({
+        project: id,
+        config: id,
+        key: z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
+      })
+      .strict(),
+  })
+  .strict();
 const accessServiceAuth = z
   .object({
     type: z.literal("access-service-token"),
@@ -39,7 +52,7 @@ const accessServiceAuth = z
     serviceTokenId: z.uuid().optional(),
   })
   .strict();
-const auth = z.discriminatedUnion("type", [noneAuth, bearerAuth, accessServiceAuth]);
+const auth = z.discriminatedUnion("type", [noneAuth, bearerAuth, headerAuth, accessServiceAuth]);
 const common = z.object({
   id,
   name: nonEmpty,

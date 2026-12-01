@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, dirname, relative } from "node:path";
 import { execFileSync } from "node:child_process";
+import { readDopplerSecret } from "./secrets";
 import type { Plan, Prepared } from "@sphr2k/clackcli";
 import type { GatewayConfig, WorkerServer, Server } from "./config";
 import { workerEndpoint, resolveWithin } from "./config";
@@ -357,10 +358,12 @@ export async function applyGateway(
   notify: (s: string) => void = () => {},
   buildWorker: typeof prepareBuild = prepareBuild,
   secretValues: Readonly<Record<string, string | undefined>> = process.env,
+  resolveDopplerSecret = readDopplerSecret,
 ): Promise<{ operations: number; synced: string[] }> {
   const { config: c, operations, sources, existing } = state;
   const workers = new Set<string>();
-  // Validate all required environment secrets before ANY cloud mutation.
+  const headerValues = new Map<string, string>();
+  // Resolve all required secrets before ANY cloud mutation.
   for (const op of operations) {
     if (op.type !== "deploy-worker" || (op.reason !== "new" && op.reason !== "replace")) continue;
     for (const [name, binding] of Object.entries(op.server.worker.secrets)) {
@@ -387,6 +390,9 @@ export async function applyGateway(
   }
   for (const op of operations) {
     if (op.type !== "create-server" && op.type !== "replace-server") continue;
+    if (op.server.auth.type === "header") {
+      headerValues.set(op.server.id, resolveDopplerSecret(op.server.auth.doppler));
+    }
     if (op.server.auth.type !== "access-service-token") continue;
     const auth = op.server.auth;
     if (!secretValues[auth.clientIdEnv] || !secretValues[auth.clientSecretEnv])
@@ -439,7 +445,13 @@ export async function applyGateway(
         },
       });
     }
-    if (s.auth.type !== "none" && (!auth_credentials || auth_credentials.length < 32)) {
+    if (s.auth.type === "header") {
+      auth_credentials = JSON.stringify({ headers: { [s.auth.name]: headerValues.get(s.id) } });
+    }
+    if (
+      s.auth.type === "access-service-token" &&
+      (!auth_credentials || auth_credentials.length < 32)
+    ) {
       throw new Error("Missing upstream authentication credentials for " + s.id);
     }
     const body: Record<string, unknown> = {

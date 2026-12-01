@@ -2,6 +2,40 @@ import { isCancel, password } from "@clack/prompts";
 import { UserCancelledError, type Runtime } from "@sphr2k/clackcli";
 import type { ReconcileState } from "./reconcile";
 
+export function readDopplerSecret({
+  project,
+  config,
+  key,
+}: {
+  project: string;
+  config: string;
+  key: string;
+}): string {
+  const error = `Cannot read Doppler secret ${key} from ${project}/${config}. Check Doppler CLI authentication and config access.`;
+  try {
+    const result = Bun.spawnSync(
+      [
+        "doppler",
+        "secrets",
+        "get",
+        key,
+        "--project",
+        project,
+        "--config",
+        config,
+        "--plain",
+        "--silent",
+      ],
+      { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+    );
+    const value = result.stdout.toString().replace(/\r?\n$/, "");
+    if (result.success && value.trim() && !/[\r\n\0]/.test(value)) return value;
+  } catch {
+    // Surface only the secret reference, even if the CLI fails to start.
+  }
+  throw new Error(error);
+}
+
 export async function collectWorkerSecrets(
   state: ReconcileState,
   environment: Readonly<Record<string, string | undefined>>,

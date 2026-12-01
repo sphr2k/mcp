@@ -1010,6 +1010,57 @@ describe("safe reconciliation", () => {
       f.cleanup();
     }
   });
+  test("reads the Google Maps key from Doppler before registering the external server", async () => {
+    const f = fixture();
+    const cloud = new Fake();
+    const doppler = { project: "mcp-gateway", config: "prd", key: "GOOGLE_MAPS_API_KEY" };
+    const maps = {
+      ...remote,
+      id: "google-maps",
+      name: "Google Maps",
+      url: "https://endpoint-42.example.invalid/mcp",
+      auth: { type: "header", name: "X-Goog-Api-Key", doppler },
+    };
+    try {
+      const p = await prepareGateway(config([maps]), f.base, cloud);
+      try {
+        await expect(
+          applyGateway(p.state, cloud, undefined, undefined, {}, () => {
+            throw new Error("Doppler unavailable");
+          }),
+        ).rejects.toThrow("Doppler unavailable");
+        expect(cloud.actions).toEqual([]);
+
+        await applyGateway(p.state, cloud, undefined, undefined, {}, (ref) => {
+          expect(ref).toEqual(doppler);
+          return "test-key";
+        });
+        expect(cloud.upstreams).toContainEqual({
+          id: maps.id,
+          name: maps.name,
+          hostname: maps.url,
+          auth_type: "bearer",
+        });
+        expect(cloud.credentials.get("portal:google-maps")).toBe(
+          JSON.stringify({ headers: { "X-Goog-Api-Key": "test-key" } }),
+        );
+        expect(cloud.portalValue?.servers).toContainEqual({ server_id: maps.id, on_behalf: false });
+      } finally {
+        await p.cleanup();
+      }
+      const converged = await prepareGateway(config([maps]), f.base, cloud);
+      try {
+        expect(converged.plan.changes).toEqual([]);
+        await applyGateway(converged.state, cloud, undefined, undefined, {}, () => {
+          throw new Error("No-op apply should not read Doppler");
+        });
+      } finally {
+        await converged.cleanup();
+      }
+    } finally {
+      f.cleanup();
+    }
+  });
   test("a failed Worker build cannot make Cloudflare changes", async () => {
     const f = fixture();
     try {
