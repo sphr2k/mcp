@@ -13,7 +13,9 @@
     "src/cli/**/*.ts",
     "tests/**/*.ts",
     "scripts/geo.ts",
+    "scripts/tofu.ts",
     "workers/offers/src/geo*.ts",
+    "workers/skills/src/index.ts",
     "tests/access-auth.test.ts"
   ]
 }

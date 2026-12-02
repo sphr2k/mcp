@@ -35,7 +35,12 @@ export class CloudflareBuild {
     }
   }
 
-  async deployWorker({
+  async deployWorker(args: WorkerDeploy): Promise<void> {
+    await this.buildWorker(args);
+    await this.cf(["deploy", "--prebuilt", "--mode", "production"], args.root);
+  }
+
+  async buildWorker({
     root,
     entrypoint,
     name,
@@ -46,7 +51,7 @@ export class CloudflareBuild {
     r2,
     prebuilt,
     fingerprint,
-  }: WorkerDeploy): Promise<void> {
+  }: WorkerDeploy) {
     if (!prebuilt) {
       const config = {
         name,
@@ -98,6 +103,10 @@ export class CloudflareBuild {
       throw new Error(
         `Cloudflare Build Output fingerprint differs from desired revision for ${name}`,
       );
-    await this.cf(["deploy", "--prebuilt", "--mode", "production"], root);
+    return {
+      bundleDir: worker.bundleDir,
+      manifest: worker.config.manifest,
+      hasAssets: !!worker.assetsDir,
+    };
   }
 }

@@ -8,6 +8,7 @@ import {
   writeJsonResult,
 } from "@sphr2k/clackcli";
 import { resolve } from "node:path";
+import production from "../../tofu/cloudflare.json";
 import { loadConfig } from "./config";
 import CloudflareSDK from "cloudflare";
 import { CloudflareApi } from "./cloudflare-api";
@@ -82,6 +83,21 @@ try {
       else writeView(runtime, validationView(result));
     } else {
       const { apiToken, accountId } = await cloudflareCredentials(repoRoot);
+      if (
+        command === "apply" &&
+        accountId === production.account_id &&
+        (config.portal.id === production.portal.id ||
+          config.portal.hostname === production.portal.hostname ||
+          config.servers.some(
+            (server) =>
+              Object.hasOwn(production.servers, server.id) ||
+              (server.deployment === "managed" &&
+                Object.hasOwn(production.workers, server.worker.name)),
+          ))
+      )
+        throw new Error(
+          "OpenTofu owns the production Gateway. Use bun scripts/tofu.ts plan and apply the reviewed plan.",
+        );
       const cf = new CloudflareApi(
         accountId,
         new CloudflareSDK({ apiToken }),

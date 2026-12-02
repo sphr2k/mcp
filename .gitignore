@@ -14,3 +14,10 @@ node_modules/
 # Python transport test artifacts
 __pycache__/
 *.pyc
+
+# OpenTofu local data and state artifacts
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+crash.log

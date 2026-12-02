@@ -19,7 +19,7 @@ const cityId = z
   .positive()
   .default(defaultCityId)
   .describe(
-    "Nextbike city ID. Defaults to Welo (1170, Bonn/Rhein-Sieg). Use 14 for KVB-Rad (Cologne) or list_networks for other systems.",
+    "Nextbike city ID. Examples: 1170 for Welo (Bonn/Rhein-Sieg) and 14 for KVB-Rad (Cologne). Use list_networks to find other IDs.",
   );
 const bikeFilters = {
   include_ebikes: z
@@ -59,7 +59,7 @@ function createServer() {
     "list_networks",
     {
       description:
-        "Find Nextbike city IDs by city or network name, for example KVB-Rad in Cologne. Welo in Bonn and Rhein-Sieg is the default for bike searches.",
+        "Find Nextbike city IDs by city or network name. Examples: Welo in Bonn/Rhein-Sieg and KVB-Rad in Cologne.",
       inputSchema: z.object({
         query: z.string().trim().min(1).max(100).default(""),
         limit: z.number().int().min(1).max(50).default(20),
@@ -72,7 +72,7 @@ function createServer() {
     "find_nearby_bikes",
     {
       description:
-        "Find available Nextbike bikes and stations near coordinates, sorted by straight-line distance. Welo (Bonn/Rhein-Sieg) is the default. Use city ID 14 for KVB-Rad (Cologne). Standard bicycles only by default. Resolve street addresses to coordinates first.",
+        "Find available Nextbike bikes and stations near coordinates, sorted by straight-line distance. Use city_id to select a network, for example Welo in Bonn/Rhein-Sieg or KVB-Rad in Cologne. Standard bicycles only by default. Resolve street addresses to coordinates first.",
       inputSchema: z.object({
         ...bikeFilters,
         city_id: cityId,
@@ -92,7 +92,7 @@ function createServer() {
     "find_bike",
     {
       description:
-        "Find an exact printed Nextbike bike number in the selected network. Defaults to Welo (Bonn/Rhein-Sieg); use city ID 14 for KVB-Rad in Cologne. Standard bicycles only by default. An empty result means the bike is unavailable or excluded by the filters.",
+        "Find an exact printed Nextbike bike number in the selected network. Example networks include Welo (Bonn/Rhein-Sieg) and KVB-Rad (Cologne). Standard bicycles only by default. An empty result means the bike is unavailable or excluded by the filters.",
       inputSchema: z.object({
         ...bikeFilters,
         city_id: cityId,

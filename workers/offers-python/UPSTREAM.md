@@ -8,8 +8,8 @@ Run bun run sync:offers-upstreams to initialize the Git submodules, check their
 recorded revisions and stage original Python modules into the ignored src/vendor
 directory for Pyodide packaging and local development.
 
-bun run deploy:offers-python performs the upstream sync automatically before
-pywrangler sync, TypeScript-generated Cloudflare Build Output and cf deploy.
+The local OpenTofu plan syncs the pinned upstreams and prepares Cloudflare
+Build Output before the saved plan can publish the Worker.
 This staging does not alter the original upstream files and never enters Git.
 
 To update an upstream, checkout a reviewed FaserF commit in its submodule,

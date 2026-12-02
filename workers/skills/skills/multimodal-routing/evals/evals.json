@@ -1,0 +1,44 @@
+{
+  "skill_name": "multimodal-routing",
+  "evals": [
+    {
+      "id": 1,
+      "prompt": "Praxis am Ring um 16 Uhr. Start wie immer zu Hause in Bonn, Deutschlandticket, Welo und KVB-Rad.",
+      "expected_output": "Door-to-door itinerary with competing stations and trains, actual access/egress routing, live bike snapshot, deadline risk and walking fallback.",
+      "files": [],
+      "assertions": [
+        "Uses known context or asks only for genuinely missing origin/date details.",
+        "Queries specialist rail, routing and bike tools when available.",
+        "Compares plausible alternate stations and trains.",
+        "Distinguishes train percentiles from end-to-end reliability.",
+        "States a concrete departure time and a check-in margin.",
+        "Verifies return rules or marks bike routing conditional."
+      ]
+    },
+    {
+      "id": 2,
+      "prompt": "Der RE5 um 15:04 ist zu knapp? Am Südbahnhof sind doch genügend Räder.",
+      "expected_output": "Focused comparison with earlier train for the existing appointment; deadline-specific evaluation with bike and walking scenarios.",
+      "files": [],
+      "assertions": [
+        "Retains earlier destination and deadline.",
+        "Refreshes or dates bike availability.",
+        "Compares arrival quantiles and conditional destination arrival times.",
+        "Does not infer an exact on-time probability from P50/P90 or bike counts."
+      ]
+    },
+    {
+      "id": 3,
+      "prompt": "map der räder bei mir vor dem haus",
+      "expected_output": "Fresh bike map around known origin, counts, timestamp and direct bike links.",
+      "files": [],
+      "assertions": [
+        "Uses known origin or asks if absent.",
+        "Uses actual returned coordinates.",
+        "Counts inventory not result rows and notes truncation if applicable.",
+        "Uses supported map output or actionable verified map links.",
+        "Does not unnecessarily plan a train journey."
+      ]
+    }
+  ]
+}

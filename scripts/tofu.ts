@@ -1,0 +1,124 @@
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { execa } from "execa";
+import { z } from "zod";
+import { cloudflareCredentials } from "../src/cli/cloudflare-auth";
+import { buildWorkers } from "./build-workers";
+
+const gatewaySchema = z.object({
+  account_id: z.string().regex(/^[a-f0-9]{32}$/),
+  servers: z.record(
+    z.string(),
+    z.object({
+      credential_bearer: z.string().optional(),
+      credential_headers: z.record(z.string(), z.string()).optional(),
+    }),
+  ),
+});
+
+async function run(): Promise<number> {
+  const args = Bun.argv.slice(2);
+  if (!args.length) throw new Error("Usage: bun scripts/tofu.ts <OpenTofu arguments>");
+
+  const root = resolve(import.meta.dir, "..");
+  const tofuDir = join(root, "tofu");
+  const stateDir = join(
+    process.env.XDG_STATE_HOME || join(homedir(), ".local/state"),
+    "mcp-gateway",
+  );
+  const overlay = join(stateDir, "cloudflare-overlay/tofu.tfrc");
+  if (!existsSync(overlay))
+    throw new Error("Install the Gateway Cloudflare provider overlay first");
+
+  const gateway = gatewaySchema.parse(
+    JSON.parse(readFileSync(join(tofuDir, "cloudflare.json"), "utf8")),
+  );
+  const cloudflare = await cloudflareCredentials(root);
+  if (cloudflare.accountId !== gateway.account_id)
+    throw new Error("Cloudflare login does not match the Gateway account");
+
+  const dopplerConfig = process.env.DOPPLER_CONFIG_DIR || join(stateDir, "doppler");
+  const dopplerScope = join(stateDir, "tofu-prd");
+  const login = await execa(
+    "doppler",
+    [
+      "--config-dir",
+      dopplerConfig,
+      "configure",
+      "get",
+      "token",
+      "--plain",
+      "--scope",
+      dopplerScope,
+    ],
+    { reject: false, stderr: "ignore" },
+  );
+  if (login.exitCode !== 0 || !login.stdout.startsWith("dp."))
+    throw new Error("Doppler login for the local Gateway OpenTofu directory is unavailable");
+
+  const upstreams = Object.entries(gateway.servers)
+    .filter(([, server]) => server.credential_bearer || server.credential_headers)
+    .map(([id]) => id);
+
+  if (args[0] !== "plan") return runTofu(args);
+  const artifactsDir = mkdtempSync(join(tmpdir(), "mcp-tofu-artifacts-"));
+  try {
+    const artifactFile = join(artifactsDir, "workers.tfvars.json");
+    const worker_artifacts = await buildWorkers(root);
+    writeFileSync(artifactFile, JSON.stringify({ worker_artifacts }), { mode: 0o600 });
+    return await runTofu(["plan", "-var-file=" + artifactFile, ...args.slice(1)]);
+  } finally {
+    rmSync(artifactsDir, { recursive: true, force: true });
+  }
+
+  async function runTofu(tofuArgs: string[]): Promise<number> {
+    const result = await execa(
+      "doppler",
+      [
+        "--config-dir",
+        dopplerConfig,
+        "run",
+        "--project",
+        "mcp-gateway",
+        "--config",
+        "ops",
+        "--scope",
+        dopplerScope,
+        "--only-secrets",
+        "AWS_ACCESS_KEY_ID,AWS_SECRET_ACCESS_KEY",
+        "--no-fallback",
+        "--",
+        "tofu",
+        ...tofuArgs,
+      ],
+      {
+        cwd: tofuDir,
+        stdio: "inherit",
+        reject: false,
+        env: {
+          AWS_DEFAULT_REGION: "auto",
+          AWS_EC2_METADATA_DISABLED: "true",
+          AWS_PROFILE: undefined,
+          AWS_DEFAULT_PROFILE: undefined,
+          AWS_SESSION_TOKEN: undefined,
+          AWS_SECURITY_TOKEN: undefined,
+          CLOUDFLARE_API_TOKEN: cloudflare.apiToken,
+          DOPPLER_TOKEN: login.stdout,
+          TF_CLI_CONFIG_FILE: overlay,
+          TF_WORKSPACE: "default",
+          TF_VAR_adopt_portal_and_tokens: "true",
+          TF_VAR_credential_upstreams: JSON.stringify(upstreams),
+        },
+      },
+    );
+    return result.exitCode ?? 1;
+  }
+}
+
+try {
+  process.exitCode = await run();
+} catch (error) {
+  console.error(error instanceof Error ? error.message : "Cannot start Gateway OpenTofu");
+  process.exitCode = 1;
+}
