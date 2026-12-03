@@ -24,8 +24,31 @@ paths:
               required: [name]
               properties:
                 name: { type: string, minLength: 1, maxLength: 100 }
+                color: { $ref: "#/components/schemas/FolderColor" }
       responses:
         "200": { description: The created or existing folder. }
+  /folders/{folderUuid}:
+    patch:
+      operationId: edit_folder
+      summary: Change the name, color, or both for an existing Pocket Casts folder.
+      parameters:
+        - name: folderUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+                color: { $ref: "#/components/schemas/FolderColor" }
+      responses:
+        "200": { description: The folder with its confirmed name and color. }
   /podcasts/{podcastUuid}/folder:
     put:
       operationId: move_podcast
@@ -78,3 +101,9 @@ paths:
           schema: { type: integer, minimum: 0 }
       responses:
         "200": { description: Transcript page and next offset when more text is available. }
+components:
+  schemas:
+    FolderColor:
+      type: string
+      description: Native Pocket Casts palette color. New folders default to red.
+      enum: [red, orange, yellow, lime, light-blue, purple, pink, gray, lavender, teal, blue, brown]

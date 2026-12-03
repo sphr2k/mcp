@@ -2,6 +2,8 @@ import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/p
 import {
   RecordSchema,
   SyncUpdateRequestSchema,
+  SyncUserFolderSchema,
+  type PodcastFolder,
   SyncUpdateResponseSchema,
   UserPodcastListRequestSchema,
   UserPodcastListResponseSchema,
@@ -115,6 +117,61 @@ async function sync(token: string, cursor: bigint, record: MessageInitShape<type
   fromBinary(SyncUpdateResponseSchema, new Uint8Array(await response.arrayBuffer()));
 }
 
+// The official Android client maps these palette slots to filter01 through filter12.
+const folderColors = [
+  "red",
+  "orange",
+  "yellow",
+  "lime",
+  "light-blue",
+  "purple",
+  "pink",
+  "gray",
+  "lavender",
+  "teal",
+  "blue",
+  "brown",
+] as const;
+
+function folderResult({
+  folderUuid,
+  name,
+  color,
+}: Pick<PodcastFolder, "folderUuid" | "name" | "color">) {
+  return { folderUuid, name, color: folderColors[color] ?? null, colorId: color };
+}
+
+function folderName(input: unknown) {
+  const name = typeof input === "string" ? input.trim() : "";
+  if (!name || name.length > 100) throw new ApiError(400, "Invalid folder name.");
+  return name;
+}
+
+function folderColorId(color: unknown): number {
+  const id = folderColors.findIndex((entry) => entry === color);
+  if (id < 0) throw new ApiError(400, "Invalid Pocket Casts folder color.");
+  return id;
+}
+
+async function writeFolder(
+  token: string,
+  cursor: bigint,
+  folder: MessageInitShape<typeof SyncUserFolderSchema> & {
+    folderUuid: string;
+    name: string;
+    color: number;
+  },
+) {
+  await sync(token, cursor, { record: { case: "folder", value: folder } });
+  const confirmed = (await library(token)).folders.find(
+    ({ folderUuid }) => folderUuid === folder.folderUuid,
+  );
+  if (!confirmed || confirmed.name !== folder.name || confirmed.color !== folder.color) {
+    throw new ApiError(502, "Pocket Casts did not confirm the folder update.");
+  }
+  return folderResult(confirmed);
+}
+
 async function update(env: Env, path: string, init: RequestInit) {
   const token = await login(env);
   if (path === "/library" && init.method === "GET") {
@@ -125,33 +182,52 @@ async function update(env: Env, path: string, init: RequestInit) {
         title: titles.get(uuid),
         folderUuid: folderUuid && folderUuid !== home ? folderUuid : null,
       })),
-      folders: folders.map(({ folderUuid, name }) => ({ folderUuid, name })),
+      folders: folders.map(folderResult),
     };
   }
   const cursor = await syncCursor(token);
   const { folders, podcasts } = await library(token);
   const input = JSON.parse(String(init.body ?? "{}"));
   if (path === "/folders" && init.method === "POST") {
-    const name = typeof input.name === "string" ? input.name.trim() : "";
-    if (!name || name.length > 100) throw new ApiError(400, "Invalid folder name.");
+    const name = folderName(input.name);
+    const color = input.color === undefined ? 0 : folderColorId(input.color);
     const existing = folders.find((folder) => folder.name === name);
-    if (existing) return { folderUuid: existing.folderUuid, name };
-    const folderUuid = crypto.randomUUID();
-    await sync(token, cursor, {
-      record: {
-        case: "folder",
-        value: {
-          folderUuid,
-          name,
-          sortPosition: Math.max(0, ...folders.map((folder) => folder.sortPosition)) + 1,
-          dateAdded: { seconds: BigInt(Math.floor(Date.now() / 1000)) },
-        },
-      },
-    });
-    if (!(await library(token)).folders.some((folder) => folder.folderUuid === folderUuid)) {
-      throw new ApiError(502, "Pocket Casts did not confirm the new folder.");
+    if (existing) {
+      if (input.color !== undefined && existing.color !== color) {
+        throw new ApiError(
+          409,
+          "A folder with this name already has a different color. Use edit_folder to change it.",
+        );
+      }
+      return folderResult(existing);
     }
-    return { folderUuid, name };
+    return writeFolder(token, cursor, {
+      folderUuid: crypto.randomUUID(),
+      name,
+      color,
+      sortPosition: Math.max(0, ...folders.map((folder) => folder.sortPosition)) + 1,
+      dateAdded: { seconds: BigInt(Math.floor(Date.now() / 1000)) },
+    });
+  }
+  const folderMatch = /^\/folders\/([\da-f-]{36})$/i.exec(path);
+  if (folderMatch && init.method === "PATCH") {
+    const folder = folders.find(({ folderUuid }) => folderUuid === folderMatch[1]);
+    if (!folder) throw new ApiError(404, "Pocket Casts folder not found.");
+    if (input.name === undefined && input.color === undefined) {
+      throw new ApiError(400, "Provide a folder name or color.");
+    }
+    const name = input.name === undefined ? folder.name : folderName(input.name);
+    const color = input.color === undefined ? folder.color : folderColorId(input.color);
+    return folder.name === name && folder.color === color
+      ? folderResult(folder)
+      : writeFolder(token, cursor, {
+          folderUuid: folder.folderUuid,
+          name,
+          color,
+          sortPosition: folder.sortPosition,
+          podcastsSortType: folder.podcastsSortType,
+          dateAdded: folder.dateAdded,
+        });
   }
   const match = /^\/podcasts\/([\da-f-]{36})\/folder$/i.exec(path);
   if (!match || init.method !== "PUT") throw new ApiError(404, "Unknown operation.");

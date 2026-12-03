@@ -140,3 +140,116 @@ test("the generated transcript tool falls back when a publisher fetch rejects", 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("folder colors round-trip through generated create and update tools", async () => {
+  const env = { POCKETS_CAST_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}' };
+  const originalFetch = globalThis.fetch;
+  let folder:
+    | {
+        folderUuid: string;
+        name: string;
+        color: number;
+        sortPosition: number;
+        podcastsSortType: number;
+        dateAdded?: { seconds: bigint };
+      }
+    | undefined;
+  let writes = 0;
+  globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+    switch (new URL(String(input)).pathname) {
+      case "/user/login_pocket_casts":
+        return Response.json({ accessToken: "fixture" });
+      case "/user/last_sync_at":
+        return Response.json({ lastSyncAt: "2026-12-03T10:00:00Z" });
+      case "/user/podcast/list":
+        return new Response(
+          toBinary(
+            UserPodcastListResponseSchema,
+            create(UserPodcastListResponseSchema, {
+              folders: folder ? [folder] : [],
+            }),
+          ),
+        );
+      case "/user/sync/update": {
+        const { record } = fromBinary(SyncUpdateRequestSchema, init?.body as Uint8Array).records[0];
+        if (record.case !== "folder") throw new Error("Missing folder record");
+        if (folder) {
+          expect(record.value.sortPosition).toBe(folder.sortPosition);
+          expect(record.value.podcastsSortType).toBe(folder.podcastsSortType);
+          expect(record.value.dateAdded).toEqual(folder.dateAdded);
+        }
+        folder = { ...record.value };
+        writes++;
+        return new Response(toBinary(SyncUpdateResponseSchema, create(SyncUpdateResponseSchema)));
+      }
+      default:
+        throw new Error("Unexpected route");
+    }
+  }, originalFetch);
+  const call = async (name: string, args: object) => {
+    const response = await worker.fetch(
+      new Request("https://worker.example/mcp", {
+        method: "POST",
+        headers: {
+          accept: "application/json, text/event-stream",
+          "content-type": "application/json",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 1,
+          method: "tools/call",
+          params: { name, arguments: args },
+        }),
+      }),
+      env,
+      { access: {} },
+    );
+    const text = await response.text();
+    return JSON.parse(
+      text.startsWith("{")
+        ? text
+        : text
+            .split("\n")
+            .find((line) => line.startsWith("data: "))!
+            .slice(6),
+    );
+  };
+  try {
+    const created = await call("create_folder", {
+      requestBody: { name: "Example", color: "teal" },
+    });
+    expect(created.result.structuredContent).toMatchObject({
+      name: "Example",
+      color: "teal",
+      colorId: 9,
+    });
+    const { folderUuid: createdUuid } = created.result.structuredContent;
+    const updated = await call("edit_folder", {
+      folderUuid: createdUuid,
+      requestBody: { color: "blue" },
+    });
+    expect(updated.result.structuredContent).toMatchObject({
+      folderUuid: createdUuid,
+      name: "Example",
+      color: "blue",
+      colorId: 10,
+    });
+    await call("edit_folder", { folderUuid: createdUuid, requestBody: { color: "blue" } });
+    expect(writes).toBe(2);
+    const renamed = await call("edit_folder", {
+      folderUuid: createdUuid,
+      requestBody: { name: "Renamed" },
+    });
+    expect(renamed.result.structuredContent).toMatchObject({ name: "Renamed", color: "blue" });
+    const combined = await call("edit_folder", {
+      folderUuid: createdUuid,
+      requestBody: { name: "Both", color: "pink" },
+    });
+    expect(combined.result.structuredContent).toMatchObject({ name: "Both", color: "pink" });
+    const empty = await call("edit_folder", { folderUuid: createdUuid, requestBody: {} });
+    expect(empty.result.isError).toBe(true);
+    expect(writes).toBe(4);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
