@@ -348,8 +348,8 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     "export_listening_history",
     {
       name: "export_listening_history",
-      title: "Create a short-lived Cloudflare Access-protected NDJSON history download.",
-      description: `Create a short-lived Cloudflare Access-protected NDJSON history download.`,
+      title: "Create a short-lived signed R2 download for NDJSON listening history.",
+      description: `Create a short-lived signed R2 download for NDJSON listening history.`,
       inputSchema: {
         type: "object",
         properties: {

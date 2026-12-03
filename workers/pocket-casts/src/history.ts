@@ -1,3 +1,4 @@
+import { AwsClient } from "aws4fetch";
 import { parquetReadObjects } from "hyparquet/src/index.js";
 import { parquetWriteBuffer } from "hyparquet-writer/src/index.js";
 
@@ -145,85 +146,79 @@ export async function archiveRows(bucket: R2Bucket, snapshot: YearSnapshot, podc
   }) as Promise<HistoryRow[]>;
 }
 
-const downloadPath = "/mcp/history-export/";
-const ticketPrefix = "history/exports/";
-type ExportTicket = {
-  snapshots: YearSnapshot[];
-  podcastUuid?: string;
-  gzip: boolean;
+const exportBucketName = "fixture-history-exports";
+const maxExportBytes = 32 * 1024 * 1024;
+const downloadSeconds = 15 * 60;
+
+export const historyExportBinding = Symbol("Pocket Casts export bucket");
+
+export type ExportCredentials = {
+  accountId: string;
+  accessKeyId: string;
+  secretAccessKey: string;
 };
 
-export const historyDownloadOrigin = Symbol("Pocket Casts download origin");
-
 export async function createHistoryExport(
-  bucket: R2Bucket,
-  origin: string,
+  archive: R2Bucket,
+  exports: R2Bucket,
+  credentials: ExportCredentials,
   snapshots: YearSnapshot[],
   podcastUuid: string | undefined,
   gzip: boolean,
 ) {
   let count = 0;
-  for (const snapshot of snapshots) {
-    count += podcastUuid
-      ? (await archiveRows(bucket, snapshot, podcastUuid)).length
-      : snapshot.count;
-  }
-  const expiry = Date.now() + 15 * 60_000;
-  const id = `${expiry}-${crypto.randomUUID()}`;
-  const ticket: ExportTicket = { snapshots, podcastUuid, gzip };
-  await bucket.put(ticketPrefix + id, JSON.stringify(ticket));
-  return {
-    url: new URL(downloadPath + id, origin).href,
-    expiresAt: new Date(expiry).toISOString(),
-    format: gzip ? "ndjson.gz" : "ndjson",
-    count,
-    snapshots: snapshots.map(({ year, syncedAt }) => ({ year, syncedAt })),
-  };
-}
-
-export async function pruneHistoryExports(bucket: R2Bucket, now: number) {
-  const page = await bucket.list({ prefix: ticketPrefix, limit: 1000 });
-  const expired = page.objects
-    .filter(({ key }) => Number(key.slice(ticketPrefix.length, ticketPrefix.length + 13)) <= now)
-    .map(({ key }) => key);
-  if (expired.length) await bucket.delete(expired);
-}
-
-export async function downloadHistory(request: Request, bucket: R2Bucket | undefined) {
-  const path = new URL(request.url).pathname;
-  if (!path.startsWith(downloadPath)) return undefined;
-  const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
-  if (request.method !== "GET")
-    return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
-  if (!bucket) return new Response(null, { status: 503, headers });
-  const id = path.slice(downloadPath.length);
-  const match = /^(\d{13})-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.exec(id);
-  if (!match || Number(match[1]) <= Date.now()) return new Response(null, { status: 404, headers });
-  const object = await bucket.get(ticketPrefix + id);
-  if (!object) return new Response(null, { status: 404, headers });
-  const { snapshots, podcastUuid, gzip } = await object.json<ExportTicket>();
-  // Check that every pinned object exists before sending headers.
-  for (const snapshot of snapshots) {
-    if (!(await bucket.head(snapshot.key))) return new Response(null, { status: 503, headers });
-  }
+  let rawBytes = 0;
   const encoder = new TextEncoder();
   const years = snapshots[Symbol.iterator]();
-  const body = new ReadableStream<Uint8Array>({
+  const stream = new ReadableStream<Uint8Array>({
     async pull(controller) {
       for (let next = years.next(); !next.done; next = years.next()) {
-        const rows = await archiveRows(bucket, next.value, podcastUuid);
+        const rows = await archiveRows(archive, next.value, podcastUuid);
         if (!rows.length) continue;
-        controller.enqueue(encoder.encode(rows.map((row) => JSON.stringify(row) + "\n").join("")));
+        const bytes = encoder.encode(rows.map((row) => JSON.stringify(row) + "\n").join(""));
+        rawBytes += bytes.byteLength;
+        if (rawBytes > maxExportBytes) throw new RangeError("Export exceeds the size limit.");
+        count += rows.length;
+        controller.enqueue(bytes);
         return;
       }
       controller.close();
     },
   });
-  return new Response(gzip ? body.pipeThrough(new CompressionStream("gzip")) : body, {
-    headers: {
-      ...headers,
-      "Content-Type": gzip ? "application/gzip" : "application/x-ndjson; charset=utf-8",
-      "Content-Disposition": `attachment; filename="pocket-casts-history.ndjson${gzip ? ".gz" : ""}"`,
+  const body = await new Response(
+    gzip ? stream.pipeThrough(new CompressionStream("gzip")) : stream,
+  ).arrayBuffer();
+  const format = gzip ? "ndjson.gz" : "ndjson";
+  const filename = `pocket-casts-history.${format}`;
+  const key = `downloads/${crypto.randomUUID()}/${filename}`;
+  const object = await exports.put(key, body, {
+    httpMetadata: {
+      contentType: gzip ? "application/gzip" : "application/x-ndjson; charset=utf-8",
+      contentDisposition: `attachment; filename="${filename}"`,
+      cacheControl: "private, no-store",
     },
   });
+  if (!object) throw new Error("Pocket Casts export could not be stored.");
+  const signer = new AwsClient({ ...credentials, service: "s3", region: "auto" });
+  const target = new URL(
+    `https://${credentials.accountId}.r2.cloudflarestorage.com/${exportBucketName}/${key}`,
+  );
+  target.searchParams.set("X-Amz-Expires", String(downloadSeconds));
+  const now = new Date();
+  const datetime = now.toISOString().replace(/[-:]|\.\d{3}/g, "");
+  const signed = await signer.sign(target.href, {
+    method: "GET",
+    aws: { signQuery: true, datetime },
+  });
+  // SigV4 timestamps have second precision.
+  const expiresAt = new Date(
+    Math.floor(now.getTime() / 1000) * 1000 + downloadSeconds * 1000,
+  ).toISOString();
+  return {
+    url: signed.url,
+    expiresAt,
+    format,
+    count,
+    snapshots: snapshots.map(({ year, syncedAt }) => ({ year, syncedAt })),
+  };
 }

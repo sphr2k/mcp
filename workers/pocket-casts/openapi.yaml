@@ -174,7 +174,7 @@ paths:
   /history/export:
     post:
       operationId: export_listening_history
-      summary: Create a short-lived Cloudflare Access-protected NDJSON history download.
+      summary: Create a short-lived signed R2 download for NDJSON listening history.
       requestBody:
         content:
           application/json:

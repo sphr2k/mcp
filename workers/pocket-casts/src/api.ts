@@ -1,6 +1,7 @@
 import {
   historyBinding,
-  historyDownloadOrigin,
+  historyExportBinding,
+  type ExportCredentials,
   firstHistoryYear,
   archiveSnapshots,
   archiveRows,
@@ -37,7 +38,7 @@ const catalog = "https://podcast-api.pocketcasts.com";
 const home = "973df93c-e4dc-41fb-879e-0c7b532ebb70";
 const binary = "application/octet-stream";
 const json = "application/json";
-export type HistoryEnv = { [historyBinding]?: R2Bucket; [historyDownloadOrigin]?: string };
+export type HistoryEnv = { [historyBinding]?: R2Bucket; [historyExportBinding]?: R2Bucket };
 type Env = Record<string, string | undefined> & HistoryEnv;
 
 class ApiError extends Error {
@@ -711,12 +712,41 @@ async function historyRequest(env: Env, url: URL, init: RequestInit) {
       throw new ApiError(400, "Invalid archive date range or format.");
     const podcastUuid =
       input.podcastUuid === undefined ? undefined : uuidList([input.podcastUuid], 1)[0];
-    const origin = env[historyDownloadOrigin];
-    if (!origin) throw new ApiError(503, "Pocket Casts archive download is unavailable.");
+    const exports = env[historyExportBinding];
+    let credentials: Partial<ExportCredentials> = {};
+    try {
+      credentials = JSON.parse(env.POCKET_CASTS_EXPORT_SIGNER ?? "{}") ?? {};
+    } catch {
+      throw new ApiError(503, "Pocket Casts export signing is unavailable.");
+    }
+    const { accountId, accessKeyId, secretAccessKey } = credentials;
+    if (
+      !exports ||
+      typeof accountId !== "string" ||
+      !/^[a-f0-9]{32}$/.test(accountId) ||
+      typeof accessKeyId !== "string" ||
+      !accessKeyId ||
+      typeof secretAccessKey !== "string" ||
+      !secretAccessKey
+    )
+      throw new ApiError(503, "Pocket Casts export signing is unavailable.");
     const { snapshots, missingYears } = await archiveSnapshots(bucket, fromYear, toYear);
     if (missingYears.length)
       throw new ApiError(409, `Missing archive snapshots for ${missingYears.join(", ")}.`);
-    return createHistoryExport(bucket, origin, snapshots, podcastUuid, format === "ndjson.gz");
+    try {
+      return await createHistoryExport(
+        bucket,
+        exports,
+        { accountId, accessKeyId, secretAccessKey },
+        snapshots,
+        podcastUuid,
+        format === "ndjson.gz",
+      );
+    } catch (error) {
+      if (error instanceof RangeError && error.message === "Export exceeds the size limit.")
+        throw new ApiError(413, "Export is too large. Select fewer years or a single podcast.");
+      throw error;
+    }
   }
   if (url.pathname === "/history/refresh" && init.method === "POST") {
     const input = JSON.parse(String(init.body ?? "{}"));

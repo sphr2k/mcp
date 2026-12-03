@@ -147,12 +147,19 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
     convertV4MiniflareOptions({
       modules: true,
       script: "export default { fetch: () => new Response('fixture') };",
-      r2Buckets: ["HISTORY"],
+      r2Buckets: ["HISTORY", "EXPORTS"],
     }),
   );
   const bucket = (await runtime.getR2Bucket("HISTORY")) as unknown as R2Bucket;
+  const exports = (await runtime.getR2Bucket("EXPORTS")) as unknown as R2Bucket;
   const env = {
     HISTORY: bucket,
+    HISTORY_EXPORTS: exports,
+    POCKET_CASTS_EXPORT_SIGNER: JSON.stringify({
+      accountId: "a".repeat(32),
+      accessKeyId: "fixture-access",
+      secretAccessKey: "fixture-secret",
+    }),
     POCKETS_CAST_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}',
   };
   const makeRequest = (name: string, args: object = {}) =>
@@ -277,11 +284,16 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
     });
     const { url, count, format } = raw.structuredContent;
     expect({ count, format }).toEqual({ count: 2, format: "ndjson.gz" });
-    expect((await worker.fetch(new Request(url), env, {})).status).toBe(401);
-    const downloaded = await worker.fetch(new Request(url), env, { access: {} });
-    expect(downloaded.headers.get("content-type")).toBe("application/gzip");
+    const signed = new URL(url);
+    expect(signed.hostname).toBe(`${"a".repeat(32)}.r2.cloudflarestorage.com`);
+    expect(signed.searchParams.get("X-Amz-Expires")).toBe("900");
+    expect(signed.searchParams.get("X-Amz-Signature")).toMatch(/^[a-f0-9]{64}$/);
+    const downloaded = await exports.get(
+      signed.pathname.replace(/^\/fixture-history-exports\//, ""),
+    );
+    expect(downloaded?.httpMetadata?.contentType).toBe("application/gzip");
     const rows = new TextDecoder()
-      .decode(Bun.gunzipSync(new Uint8Array(await downloaded.arrayBuffer())))
+      .decode(Bun.gunzipSync(new Uint8Array(await downloaded!.arrayBuffer())))
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
@@ -298,15 +310,8 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
       })
     ).structuredContent;
     expect(empty.count).toBe(0);
-    expect(await (await worker.fetch(new Request(empty.url), env, { access: {} })).text()).toBe("");
-    const elapsed = new URL(url);
-    elapsed.pathname = elapsed.pathname.replace(/\d{13}/, String(Date.now() - 1000));
-    const key = "history/exports/" + new URL(url).pathname.split("/").at(-1);
-    const expiredKey = "history/exports/" + elapsed.pathname.split("/").at(-1);
-    const ticket = await bucket.get(key);
-    expect(ticket).not.toBeNull();
-    await bucket.put(expiredKey, await ticket!.text());
-    expect((await worker.fetch(new Request(elapsed), env, { access: {} })).status).toBe(404);
+    const emptyKey = new URL(empty.url).pathname.replace(/^\/fixture-history-exports\//, "");
+    expect(await (await exports.get(emptyKey))?.text()).toBe("");
   } finally {
     globalThis.fetch = originalFetch;
     await runtime.dispose();
