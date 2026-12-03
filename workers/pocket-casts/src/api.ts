@@ -12,9 +12,11 @@ import {
   SyncUpdateRequestSchema,
   SyncUserFolderSchema,
   type PodcastFolder,
+  type UserPodcastResponse,
   SyncUpdateResponseSchema,
   UserPodcastListRequestSchema,
   UserPodcastListResponseSchema,
+  UserPodcastResponseSchema,
 } from "./generated/sync_api_pb.js";
 
 const account = "https://api.pocketcasts.com";
@@ -90,9 +92,14 @@ async function library(token: string, withTitles = false) {
     new Uint8Array(await response.arrayBuffer()),
   );
   const web = await metadata
-    ?.json<{ podcasts?: { uuid: string; title?: string }[] }>()
+    ?.json<{ podcasts?: { uuid: string; title?: string; author?: string; slug?: string }[] }>()
     .catch(() => undefined);
-  return { ...body, titles: new Map(web?.podcasts?.map(({ uuid, title }) => [uuid, title])) };
+  return {
+    ...body,
+    metadata: new Map(
+      web?.podcasts?.map(({ uuid, title, author, slug }) => [uuid, { title, author, slug }]),
+    ),
+  };
 }
 
 async function syncCursor(token: string) {
@@ -110,12 +117,14 @@ async function syncCursor(token: string) {
   return BigInt(time);
 }
 
-async function sync(token: string, cursor: bigint, record: MessageInitShape<typeof RecordSchema>) {
+type SyncRecord = MessageInitShape<typeof RecordSchema>;
+
+async function sync(token: string, cursor: bigint, ...records: SyncRecord[]) {
   const request = create(SyncUpdateRequestSchema, {
     deviceUtcTimeMs: BigInt(Date.now()),
     lastModified: cursor,
     deviceId: "mcp-gateway-pocket-casts",
-    records: [record],
+    records,
   });
   const response = await post(
     token,
@@ -181,22 +190,207 @@ async function writeFolder(
   return folderResult(confirmed);
 }
 
+function podcastFolderRecord(
+  podcast: Pick<UserPodcastResponse, "uuid"> & Partial<UserPodcastResponse>,
+  folderUuid: string,
+  subscribed = true,
+): SyncRecord {
+  return {
+    record: {
+      case: "podcast",
+      value: {
+        uuid: podcast.uuid,
+        folderUuid,
+        subscribed,
+        isDeleted: !subscribed,
+        autoStartFrom: podcast.autoStartFrom,
+        autoSkipLast: podcast.autoSkipLast,
+        episodesSortOrder: podcast.episodesSortOrder,
+        sortPosition: podcast.sortPosition,
+        dateAdded: podcast.dateAdded,
+      },
+    },
+  };
+}
+
+function folderSyncRecord(
+  folder: PodcastFolder,
+  sortPosition = folder.sortPosition,
+  isDeleted = false,
+): SyncRecord {
+  return {
+    record: {
+      case: "folder",
+      value: {
+        folderUuid: folder.folderUuid,
+        name: folder.name,
+        color: folder.color,
+        sortPosition,
+        podcastsSortType: folder.podcastsSortType,
+        dateAdded: folder.dateAdded,
+        isDeleted,
+      },
+    },
+  };
+}
+
+type Library = Awaited<ReturnType<typeof library>>;
+
+function homeGrid({ folders, podcasts }: Library) {
+  return [
+    ...folders.map((folder) => ({
+      kind: "folder" as const,
+      uuid: folder.folderUuid,
+      value: folder,
+      position: folder.sortPosition,
+    })),
+    ...podcasts
+      .filter(({ folderUuid }) => !folderUuid || folderUuid === home)
+      .map((podcast) => ({
+        kind: "podcast" as const,
+        uuid: podcast.uuid,
+        value: podcast,
+        position: podcast.sortPosition ?? 0,
+      })),
+  ].sort((a, b) => a.position - b.position || a.uuid.localeCompare(b.uuid));
+}
+
+async function reorderHomeGrid(token: string, cursor: bigint, current: Library, ids: string[]) {
+  const grid = homeGrid(current);
+  const items = new Map(grid.map((item) => [item.uuid, item]));
+  const order = ids.map((uuid) => items.get(uuid));
+  if (new Set(ids).size !== ids.length || order.some((item) => !item)) {
+    throw new ApiError(
+      400,
+      "Provide unique UUIDs for folders and podcasts currently on the home grid.",
+    );
+  }
+  const selected = new Set(ids);
+  const next = [
+    ...order.filter((item) => item !== undefined),
+    ...grid.filter(({ uuid }) => !selected.has(uuid)),
+  ];
+  const records = next.flatMap((item, index) => {
+    if (item.position === index) return [];
+    return [
+      item.kind === "folder"
+        ? folderSyncRecord(item.value, index)
+        : podcastFolderRecord({ ...item.value, sortPosition: index }, home),
+    ];
+  });
+  if (records.length) {
+    await sync(token, cursor, ...records);
+    const confirmed = homeGrid(await library(token));
+    if (
+      confirmed.length !== next.length ||
+      next.some((item, index) => item.uuid !== confirmed[index]?.uuid)
+    ) {
+      throw new ApiError(502, "Pocket Casts did not confirm the requested home grid order.");
+    }
+  }
+  return {
+    order: next.map(({ kind, uuid }, sortPosition) => ({ kind, uuid, sortPosition })),
+    displaySort: "drag-and-drop",
+  };
+}
+
+async function deleteFolder(
+  token: string,
+  cursor: bigint,
+  folderUuid: string,
+  folder: PodcastFolder | undefined,
+  podcasts: UserPodcastResponse[],
+) {
+  if (folderUuid === home) throw new ApiError(400, "The Pocket Casts home grid cannot be deleted.");
+  const members = podcasts.filter((podcast) => podcast.folderUuid === folderUuid);
+  if (!folder && !members.length) return { folderUuid, deleted: true, movedPodcasts: 0 };
+
+  const records = members.map((podcast) => podcastFolderRecord(podcast, home));
+  if (folder) records.push(folderSyncRecord(folder, folder.sortPosition, true));
+  await sync(token, cursor, ...records);
+
+  const updated = await library(token);
+  const updatedPodcasts = new Map(updated.podcasts.map((podcast) => [podcast.uuid, podcast]));
+  if (
+    updated.folders.some((folder) => folder.folderUuid === folderUuid) ||
+    updated.podcasts.some((podcast) => podcast.folderUuid === folderUuid) ||
+    members.some(({ uuid }) => {
+      const updatedPodcast = updatedPodcasts.get(uuid);
+      return !updatedPodcast || (updatedPodcast.folderUuid || home) !== home;
+    })
+  ) {
+    throw new ApiError(502, "Pocket Casts did not confirm the folder deletion and podcast moves.");
+  }
+  return { folderUuid, deleted: true, movedPodcasts: members.length };
+}
+
+async function updateSubscription(
+  token: string,
+  cursor: bigint,
+  podcastUuid: string,
+  subscribe: boolean,
+  current: Library,
+) {
+  const podcast = current.podcasts.find(({ uuid }) => uuid === podcastUuid);
+  if (Boolean(podcast) === subscribe) return { podcastUuid, subscribed: subscribe };
+  if (subscribe) {
+    const matches = await upstream(catalog + "/mobile/show_notes/full/" + podcastUuid, {
+      redirect: "follow",
+    });
+    const data = await matches.json<{ podcast?: { uuid?: string } }>();
+    if (data.podcast?.uuid !== podcastUuid)
+      throw new ApiError(404, "Pocket Casts podcast not found.");
+  }
+  const entry =
+    podcast ??
+    create(UserPodcastResponseSchema, {
+      uuid: podcastUuid,
+      dateAdded: { seconds: BigInt(Math.floor(Date.now() / 1000)) },
+      sortPosition: Math.max(-1, ...homeGrid(current).map(({ position }) => position)) + 1,
+    });
+  await sync(token, cursor, podcastFolderRecord(entry, home, subscribe));
+  if ((await library(token)).podcasts.some(({ uuid }) => uuid === podcastUuid) !== subscribe) {
+    throw new ApiError(502, "Pocket Casts did not confirm the subscription change.");
+  }
+  return { podcastUuid, subscribed: subscribe };
+}
+
 async function update(env: Env, path: string, init: RequestInit) {
   const token = await login(env);
   if (path === "/library" && init.method === "GET") {
-    const { podcasts, folders, titles } = await library(token, true);
+    const current = await library(token, true);
+    const { podcasts, folders, metadata } = current;
     return {
       podcasts: podcasts.map(({ uuid, folderUuid }) => ({
         uuid,
-        title: titles.get(uuid),
+        ...metadata.get(uuid),
         folderUuid: folderUuid && folderUuid !== home ? folderUuid : null,
       })),
       folders: folders.map(folderResult),
+      homeGrid: homeGrid(current).map(({ kind, uuid, position }) => ({
+        kind,
+        uuid,
+        sortPosition: position,
+      })),
     };
   }
   const cursor = await syncCursor(token);
-  const { folders, podcasts } = await library(token);
+  const current = await library(token);
+  const { folders, podcasts } = current;
   const input = JSON.parse(String(init.body ?? "{}"));
+  if (path === "/home-grid/order" && init.method === "PUT") {
+    return reorderHomeGrid(token, cursor, current, input.order);
+  }
+  const subscription = /^\/subscriptions\/([\da-f-]{36})$/i.exec(path);
+  if (subscription && (init.method === "PUT" || init.method === "DELETE")) {
+    return updateSubscription(
+      token,
+      cursor,
+      subscription[1].toLowerCase(),
+      init.method === "PUT",
+      current,
+    );
+  }
   if (path === "/folders" && init.method === "POST") {
     const name = folderName(input.name);
     const color = input.color === undefined ? 0 : folderColorId(input.color);
@@ -219,6 +413,16 @@ async function update(env: Env, path: string, init: RequestInit) {
     });
   }
   const folderMatch = /^\/folders\/([\da-f-]{36})$/i.exec(path);
+  if (folderMatch && init.method === "DELETE") {
+    const folderUuid = folderMatch[1].toLowerCase();
+    return deleteFolder(
+      token,
+      cursor,
+      folderUuid,
+      folders.find((folder) => folder.folderUuid === folderUuid),
+      podcasts,
+    );
+  }
   if (folderMatch && init.method === "PATCH") {
     const folder = folders.find(({ folderUuid }) => folderUuid === folderMatch[1]);
     if (!folder) throw new ApiError(404, "Pocket Casts folder not found.");
@@ -248,22 +452,7 @@ async function update(env: Env, path: string, init: RequestInit) {
   const podcast = podcasts.find((podcast) => podcast.uuid === uuid);
   if (!podcast) throw new ApiError(404, "Subscribed podcast not found.");
   if ((podcast.folderUuid || home) !== folderUuid) {
-    await sync(token, cursor, {
-      record: {
-        case: "podcast",
-        value: {
-          uuid,
-          folderUuid,
-          subscribed: true,
-          isDeleted: false,
-          autoStartFrom: podcast.autoStartFrom,
-          autoSkipLast: podcast.autoSkipLast,
-          episodesSortOrder: podcast.episodesSortOrder,
-          sortPosition: podcast.sortPosition,
-          dateAdded: podcast.dateAdded,
-        },
-      },
-    });
+    await sync(token, cursor, podcastFolderRecord(podcast, folderUuid));
     const updated = (await library(token)).podcasts.find((podcast) => podcast.uuid === uuid);
     if (!updated || (updated.folderUuid || home) !== folderUuid) {
       throw new ApiError(502, "Pocket Casts did not confirm the podcast move.");
@@ -451,10 +640,187 @@ async function historyRequest(env: Env, url: URL, init: RequestInit) {
   return result;
 }
 
+type AccountEpisode = {
+  uuid?: string;
+  podcastUuid?: string;
+  title?: string;
+  url?: string;
+  published?: string;
+  playingStatus?: number;
+  isArchived?: boolean;
+  isDeleted?: boolean;
+};
+
+async function accountEpisode(token: string, uuid: string) {
+  const response = await post(token, "/user/episode", JSON.stringify({ uuid }), json);
+  const episode = await response.json<AccountEpisode>();
+  if (episode.uuid !== uuid || !episode.podcastUuid)
+    throw new ApiError(404, "Pocket Casts episode not found.");
+  return { ...episode, uuid, podcastUuid: episode.podcastUuid };
+}
+
+async function patchEpisode(
+  token: string,
+  uuid: string,
+  input: { played?: boolean; archived?: boolean },
+) {
+  const original = await accountEpisode(token, uuid);
+  const modified = BigInt(Date.now());
+  const status = input.played === undefined ? undefined : input.played ? 3 : 1;
+  const archived = input.archived;
+  const originalArchived = original.isArchived ?? original.isDeleted ?? false;
+  if (
+    (status === undefined || original.playingStatus === status) &&
+    (archived === undefined || originalArchived === archived)
+  ) {
+    return {
+      episodeUuid: uuid,
+      podcastUuid: original.podcastUuid,
+      played: original.playingStatus === 3,
+      archived: originalArchived,
+    };
+  }
+  const cursor = await syncCursor(token);
+  await sync(token, cursor, {
+    record: {
+      case: "episode",
+      value: {
+        uuid,
+        podcastUuid: original.podcastUuid,
+        playingStatus: status,
+        playingStatusModified: status === undefined ? undefined : modified,
+        isDeleted: archived,
+        isDeletedModified: archived === undefined ? undefined : modified,
+      },
+    },
+  });
+  const result = await accountEpisode(token, uuid);
+  const isArchived = result.isArchived ?? result.isDeleted ?? false;
+  if (
+    (status !== undefined && result.playingStatus !== status) ||
+    (archived !== undefined && isArchived !== archived)
+  ) {
+    throw new ApiError(502, "Pocket Casts did not confirm the episode status change.");
+  }
+  return {
+    episodeUuid: uuid,
+    podcastUuid: result.podcastUuid,
+    played: result.playingStatus === 3,
+    archived: isArchived,
+  };
+}
+
+type QueueEpisode = { uuid: string; podcast?: string; title?: string; published?: string };
+
+async function upNext(token: string): Promise<QueueEpisode[]> {
+  const response = await post(
+    token,
+    "/up_next/list",
+    JSON.stringify({ model: "webplayer", version: 2 }),
+    json,
+  );
+  const data = await response.json<{
+    episodes?: QueueEpisode[] | Record<string, QueueEpisode>;
+    order?: string[];
+  }>();
+  const { episodes, order } = data;
+  if (Array.isArray(episodes)) {
+    return episodes.map(({ uuid, podcast, title, published }) => ({
+      uuid,
+      podcast,
+      title,
+      published,
+    }));
+  }
+  if (Array.isArray(order)) {
+    return order.map((uuid) => {
+      const match = episodes?.[uuid];
+      return { uuid, podcast: match?.podcast, title: match?.title, published: match?.published };
+    });
+  }
+  throw new ApiError(502, "Pocket Casts returned an invalid Up Next queue.");
+}
+
+async function queueRequest(token: string, url: URL, init: RequestInit) {
+  if (url.pathname === "/up-next" && init.method === "GET")
+    return { episodes: await upNext(token) };
+  const id = /^\/up-next\/([\da-f-]{36})$/i.exec(url.pathname)?.[1]?.toLowerCase();
+  if (!id) throw new ApiError(404, "Unknown Up Next operation.");
+  if (init.method === "DELETE") {
+    const queue = await upNext(token);
+    if (!queue.some(({ uuid }) => uuid === id)) return { episodes: queue };
+    await post(token, "/up_next/remove", JSON.stringify({ version: 2, uuids: [id] }), json);
+  } else if (init.method === "PUT") {
+    const input = JSON.parse(String(init.body ?? "{}"));
+    const episode = await accountEpisode(token, id);
+    if (!episode.title || !episode.url || !episode.published)
+      throw new ApiError(
+        502,
+        "Pocket Casts did not provide the fields needed to queue this episode.",
+      );
+    const path = input.position === "last" ? "/up_next/play_last" : "/up_next/play_next";
+    await post(
+      token,
+      path,
+      JSON.stringify({
+        version: 2,
+        episode: {
+          uuid: id,
+          title: episode.title,
+          url: episode.url,
+          published: episode.published,
+          podcast: episode.podcastUuid,
+        },
+      }),
+      json,
+    );
+  } else {
+    throw new ApiError(404, "Unknown Up Next operation.");
+  }
+  const episodes = await upNext(token);
+  if (episodes.some(({ uuid }) => uuid === id) !== (init.method === "PUT")) {
+    throw new ApiError(502, "Pocket Casts did not confirm the Up Next change.");
+  }
+  return { episodes };
+}
+
+async function searchPodcasts(term: string) {
+  const response = await upstream(catalog + "/discover/search", {
+    method: "POST",
+    headers: { "content-type": json },
+    body: JSON.stringify({ term }),
+  });
+  const matches =
+    await response.json<{ uuid: string; title: string; author?: string; slug?: string }[]>();
+  return {
+    podcasts: matches
+      .slice(0, 40)
+      .map(({ uuid, title, author, slug }) => ({ uuid, title, author, slug })),
+  };
+}
+
 export async function dispatch(env: Env, url: URL, init: RequestInit): Promise<Response> {
   try {
     if (url.origin !== "https://pocket-casts.invalid")
       throw new ApiError(400, "Invalid API origin.");
+    if (url.pathname === "/search" && init.method === "GET") {
+      const term = url.searchParams.get("term")?.trim();
+      if (!term) throw new ApiError(400, "Provide a podcast search term.");
+      return Response.json(await searchPodcasts(term));
+    }
+    if (url.pathname === "/up-next" || url.pathname.startsWith("/up-next/")) {
+      return Response.json(await queueRequest(await login(env), url, init));
+    }
+    const episodeStatus = /^\/episodes\/([\da-f-]{36})\/status$/i.exec(url.pathname);
+    if (episodeStatus && init.method === "PATCH") {
+      return Response.json(
+        await patchEpisode(
+          await login(env),
+          episodeStatus[1].toLowerCase(),
+          JSON.parse(String(init.body ?? "{}")),
+        ),
+      );
+    }
     if (url.pathname.startsWith("/history"))
       return Response.json(await historyRequest(env, url, init));
     return Response.json(

@@ -49,6 +49,26 @@ paths:
                 color: { $ref: "#/components/schemas/FolderColor" }
       responses:
         "200": { description: The folder with its confirmed name and color. }
+    delete:
+      operationId: delete_folder
+      summary: Delete a Pocket Casts folder and return its followed podcasts to the main Podcasts view.
+      parameters:
+        - name: folderUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: The folder is gone and its podcasts remain followed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [folderUuid, deleted, movedPodcasts]
+                properties:
+                  folderUuid: { type: string, format: uuid }
+                  deleted: { const: true }
+                  movedPodcasts: { type: integer, minimum: 0 }
   /podcasts/{podcastUuid}/folder:
     put:
       operationId: move_podcast
@@ -138,6 +158,107 @@ paths:
                   description: Archive year. Defaults to the current UTC year.
       responses:
         "200": { description: Updated snapshot status and entry count. }
+  /search:
+    get:
+      operationId: search_podcasts
+      summary: Find podcasts, including similarly named feeds, in the Pocket Casts catalog.
+      parameters:
+        - name: term
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200": { description: Matching titles, authors, slugs and distinct feed UUIDs. }
+  /subscriptions/{podcastUuid}:
+    parameters:
+      - name: podcastUuid
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: subscribe_podcast
+      summary: Follow one specific podcast feed by UUID.
+      responses:
+        "200": { description: Confirmed subscription. }
+    delete:
+      operationId: unsubscribe_podcast
+      summary: Unfollow one specific podcast feed by UUID.
+      responses:
+        "200": { description: Confirmed removal from the followed library. }
+  /home-grid/order:
+    put:
+      operationId: reorder_home_grid
+      summary: Set the manual order of folders and unfiled podcasts on the Podcasts home grid.
+      description: Put the supplied UUIDs first in the specified order. Other items keep their relative manual order. Select Drag and Drop sorting in the Pocket Casts app to display this order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [order]
+              properties:
+                order:
+                  type: array
+                  minItems: 1
+                  maxItems: 2000
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+      responses:
+        "200": { description: The confirmed manual home grid order. }
+  /up-next:
+    get:
+      operationId: get_up_next
+      summary: Read the Up Next queue in play order.
+      responses:
+        "200": { description: The current ordered queue. }
+  /up-next/{episodeUuid}:
+    parameters:
+      - name: episodeUuid
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    put:
+      operationId: add_to_up_next
+      summary: Queue an episode to play next or last.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                position: { type: string, enum: [next, last], default: next }
+      responses:
+        "200": { description: Queue after readback. }
+    delete:
+      operationId: remove_from_up_next
+      summary: Remove the specified episode from the Up Next queue.
+      responses:
+        "200": { description: Queue after readback. }
+  /episodes/{episodeUuid}/status:
+    patch:
+      operationId: update_episode_status
+      summary: Mark an episode played or unplayed, archive or unarchive it, or change both.
+      parameters:
+        - name: episodeUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                played: { type: boolean }
+                archived: { type: boolean }
+      responses:
+        "200": { description: Confirmed episode playback and archive state. }
 components:
   schemas:
     FolderColor:
