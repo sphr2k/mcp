@@ -626,17 +626,24 @@ async function yearHistory(token: string, year: number): Promise<HistoryRow[]> {
 }
 
 async function enrichPlayback(token: string, rows: HistoryRow[]) {
-  const ids = [...new Set(rows.map(({ episodeUuid }) => episodeUuid.toLowerCase()))];
+  const key = (podcastUuid: string, episodeUuid: string) =>
+    `${podcastUuid.toLowerCase()}/${episodeUuid.toLowerCase()}`;
+  const pairs = [
+    ...new Map(rows.map((row) => [key(row.podcastUuid, row.episodeUuid), row])).values(),
+  ];
   const playback = new Map<string, EpisodeResponse>();
   // Limit both response size and the fan-out across upstream requests.
   const batchSize = 100;
-  const batches = Array.from({ length: Math.ceil(ids.length / batchSize) }, (_, index) =>
-    ids.slice(index * batchSize, (index + 1) * batchSize),
+  const batches = Array.from({ length: Math.ceil(pairs.length / batchSize) }, (_, index) =>
+    pairs.slice(index * batchSize, (index + 1) * batchSize),
   );
   for (let index = 0; index < batches.length; index += 4) {
     await Promise.all(
-      batches.slice(index, index + 4).map(async (episodeUuids) => {
-        const request = create(PodcastsEpisodesRequestSchema, { episodeUuids });
+      batches.slice(index, index + 4).map(async (batch) => {
+        const request = create(PodcastsEpisodesRequestSchema, {
+          episodeUuids: batch.map(({ episodeUuid }) => episodeUuid),
+          podcastUuids: batch.map(({ podcastUuid }) => podcastUuid),
+        });
         const response = await post(
           token,
           "/user/episodes",
@@ -649,14 +656,13 @@ async function enrichPlayback(token: string, rows: HistoryRow[]) {
         );
         if (result.total > result.episodes.length)
           throw new ApiError(502, "Pocket Casts truncated the episode status response.");
-        for (const episode of result.episodes) playback.set(episode.uuid.toLowerCase(), episode);
+        for (const episode of result.episodes)
+          playback.set(key(episode.podcastUuid, episode.uuid), episode);
       }),
     );
   }
   return rows.map((row) => {
-    const episode = playback.get(row.episodeUuid.toLowerCase());
-    const matching =
-      episode?.podcastUuid.toLowerCase() === row.podcastUuid.toLowerCase() ? episode : undefined;
+    const matching = playback.get(key(row.podcastUuid, row.episodeUuid));
     return {
       ...row,
       durationSeconds:

@@ -196,7 +196,7 @@ paths:
   /user/episodes:
     post:
       operationId: getBulkEpisodeState
-      description: Serialize PodcastsEpisodesRequest with episode_uuids and decode EpisodesResponse. Duration and saved position are in seconds. Statuses 1, 2 and 3 mean unplayed, in progress and marked played.
+      description: Serialize PodcastsEpisodesRequest with parallel podcast_uuids and episode_uuids arrays and decode EpisodesResponse. Duration and saved position are in seconds. Statuses 1, 2 and 3 mean unplayed, in progress and marked played.
       security:
         - accessBearer: []
       requestBody:

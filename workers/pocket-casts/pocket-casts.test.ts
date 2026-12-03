@@ -214,6 +214,7 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
     if (path === "/user/episodes") {
       const request = fromBinary(PodcastsEpisodesRequestSchema, init?.body as Uint8Array);
       expect(request.episodeUuids).toEqual(["episode-b", "episode-a"]);
+      expect(request.podcastUuids).toEqual([folderUuid, podcastUuid]);
       return new Response(
         toBinary(
           EpisodesResponseSchema,
