@@ -3,7 +3,7 @@ import { createBringServer } from "../vendor/bring-mcp-catalog/src/server.js";
 import { BringClient } from "../vendor/bring-mcp-catalog/src/bringClient.js";
 
 type Env = {
-  MCP_CREDENTIALS: string;
+  BRING_CREDENTIALS: string;
 };
 
 const responseHeaders = {
@@ -27,17 +27,21 @@ export default {
     }
     let creds: unknown;
     try {
-      creds = JSON.parse(env.MCP_CREDENTIALS);
+      creds = JSON.parse(env.BRING_CREDENTIALS);
     } catch {
       return new Response("Credential configuration unavailable", {
         status: 503,
         headers: responseHeaders,
       });
     }
-    const bring = (creds as { bring?: { username?: string; email?: string; password?: string } })
-      .bring;
+    const bring = creds as { username?: string; email?: string; password?: string } | null;
     const email = bring?.username || bring?.email;
-    if (!email || !bring?.password) {
+    if (
+      typeof email !== "string" ||
+      !email ||
+      typeof bring?.password !== "string" ||
+      !bring.password
+    ) {
       return new Response("Credential configuration unavailable", {
         status: 503,
         headers: responseHeaders,

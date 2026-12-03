@@ -1,0 +1,145 @@
+openapi: 3.1.0
+info:
+  title: Pocket Casts account API
+  version: 0.1.0
+  description: Reverse-engineered upstream wire contract. Credential operations are for the API integration layer.
+servers:
+  - url: https://api.pocketcasts.com
+paths:
+  /user/login_pocket_casts:
+    post:
+      operationId: loginPocketCasts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, scope]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password, writeOnly: true }
+                scope: { type: string, examples: [webplayer, mobile] }
+      responses:
+        "200": { $ref: "#/components/responses/Tokens" }
+        default: { description: Upstream rejected the request. }
+  /user/token:
+    post:
+      operationId: refreshPocketCastsToken
+      description: Community web client sends the refresh token in both the body and the bearer header.
+      security:
+        - refreshBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [grantType, refreshToken]
+              properties:
+                grantType: { const: refresh_token }
+                refreshToken: { type: string, writeOnly: true }
+      responses:
+        "200": { $ref: "#/components/responses/Tokens" }
+        default: { description: Upstream rejected the request. }
+  /user/podcast/list:
+    post:
+      operationId: listPodcastLibrary
+      description: The web client sends no body and reads JSON. The official mobile client sends a serialized UserPodcastListRequest and reads UserPodcastListResponse.
+      security:
+        - accessBearer: []
+      requestBody:
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Subscriptions and folder metadata.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [podcasts]
+                properties:
+                  podcasts:
+                    type: array
+                    items:
+                      type: object
+                      required: [uuid]
+                      properties:
+                        uuid: { type: string, format: uuid }
+                        folderUuid: { type: [string, "null"] }
+                  folders:
+                    type: array
+                    description: Folder object shape for the JSON representation remains unverified.
+                    items: { type: object }
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { description: Upstream rejected the request. }
+  /user/last_sync_at:
+    post:
+      operationId: readLibrarySyncCursor
+      description: Read the account cursor before preparing a write. Convert the returned timestamp to epoch milliseconds for SyncUpdateRequest.last_modified.
+      security:
+        - accessBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [m, v]
+              properties:
+                m: { type: string, examples: [mobile] }
+                v: { type: integer, examples: [2] }
+      responses:
+        "200":
+          description: The account's latest sync timestamp, when available.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [lastSyncAt]
+                properties:
+                  lastSyncAt: { type: [string, "null"] }
+        default: { description: Upstream rejected the request. }
+  /user/sync/update:
+    post:
+      operationId: updateLibrarySync
+      description: |
+        Serialize SyncUpdateRequest and decode SyncUpdateResponse using the Android client protobuf schema.
+        Folder creation uses a Record.folder entry. Moving a subscribed podcast uses a Record.podcast
+        entry with the destination folder_uuid. The home grid UUID is 973df93c-e4dc-41fb-879e-0c7b532ebb70.
+        Preserve existing subscription settings and sort metadata when constructing podcast records.
+      externalDocs:
+        url: https://github.com/Automattic/pocket-casts-android/blob/96e4f160df6b35129888e15aa0803c3384cfe318/modules/services/protobuf/src/main/proto/sync_api.proto
+      security:
+        - accessBearer: []
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Serialized SyncUpdateResponse containing the sync cursor and returned records.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+        default: { description: Upstream rejected the request. }
+components:
+  securitySchemes:
+    accessBearer: { type: http, scheme: bearer }
+    refreshBearer: { type: http, scheme: bearer }
+  responses:
+    Tokens:
+      description: Pocket Casts token response as consumed by the community web client.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [accessToken, refreshToken, expiresIn]
+            properties:
+              accessToken: { type: string }
+              refreshToken: { type: string }
+              expiresIn: { type: integer, description: Lifetime in seconds. }

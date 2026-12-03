@@ -21,11 +21,11 @@ function req(headers: Record<string, string> = {}): Request {
 describe("Cloudflare Access is the sole upstream MCP ingress authority", () => {
   test("Bring refuses forged service token headers without runtime Access context", async () => {
     const input = req({ "CF-Access-Client-Id": "fake", Authorization: "Bearer old-token" });
-    const result = await bring.fetch(input, { MCP_CREDENTIALS: "{}" }, {} as never);
+    const result = await bring.fetch(input, { BRING_CREDENTIALS: "{}" }, {} as never);
     expect(result.status).toBe(401);
   });
   test("Bring accesses credential checks only after trusted Access context", async () => {
-    const result = await bring.fetch(req(), { MCP_CREDENTIALS: "{}" }, context);
+    const result = await bring.fetch(req(), { BRING_CREDENTIALS: "{}" }, context);
     expect(result.status).toBe(503);
   });
   test("Offers refuses forged Access JWT header without runtime Access context", async () => {

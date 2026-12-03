@@ -1,0 +1,80 @@
+openapi: 3.1.0
+info:
+  title: Pocket Casts
+  version: 1.0.0
+servers:
+  - url: https://pocket-casts.invalid
+paths:
+  /library:
+    get:
+      operationId: list_library
+      summary: List subscribed podcasts and their Pocket Casts folders.
+      responses:
+        "200": { description: Podcasts and folders. }
+  /folders:
+    post:
+      operationId: create_folder
+      summary: Create a Pocket Casts folder.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 1, maxLength: 100 }
+      responses:
+        "200": { description: The created or existing folder. }
+  /podcasts/{podcastUuid}/folder:
+    put:
+      operationId: move_podcast
+      summary: Assign a subscribed podcast to a folder or return it to the home grid.
+      parameters:
+        - name: podcastUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [folderUuid]
+              properties:
+                folderUuid:
+                  type: [string, "null"]
+                  format: uuid
+                  description: Destination folder UUID. Null means the home grid.
+      responses:
+        "200": { description: Confirmed podcast folder assignment. }
+  /podcasts/{podcastUuid}/episodes:
+    get:
+      operationId: list_episodes
+      summary: List episodes and transcript availability for a podcast UUID.
+      parameters:
+        - name: podcastUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Episodes and transcript availability. }
+  /podcasts/{podcastUuid}/episodes/{episodeUuid}/transcript:
+    get:
+      operationId: get_transcript
+      summary: Fetch a page of a publisher or Pocket Casts transcript with original timestamps.
+      parameters:
+        - name: podcastUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: episodeUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0 }
+      responses:
+        "200": { description: Transcript page and next offset when more text is available. }

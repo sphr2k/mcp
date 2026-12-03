@@ -1,0 +1,88 @@
+openapi: 3.1.0
+info:
+  title: Pocket Casts public catalog API
+  version: 0.1.0
+  description: Reverse-engineered catalog operations for locating episodes and transcript links.
+servers:
+  - url: https://podcast-api.pocketcasts.com
+paths:
+  /discover/search:
+    post:
+      operationId: searchPodcasts
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [term]
+              properties:
+                term: { type: string }
+      responses:
+        "200":
+          description: Matching podcasts.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [uuid, title]
+                  properties:
+                    uuid: { type: string, format: uuid }
+                    title: { type: string }
+                    author: { type: string }
+                    slug: { type: string }
+        default: { description: Catalog request failed. }
+  /mobile/show_notes/full/{podcastUuid}:
+    get:
+      operationId: listPodcastEpisodes
+      description: Follow upstream redirects to the catalog JSON. Select episodes by UUID.
+      parameters:
+        - name: podcastUuid
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+      responses:
+        "200":
+          description: Podcast episode metadata with available transcript links.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [podcast]
+                properties:
+                  podcast:
+                    type: object
+                    required: [episodes]
+                    properties:
+                      episodes:
+                        type: array
+                        items:
+                          $ref: "#/components/schemas/Episode"
+        default: { description: Catalog request failed. }
+components:
+  schemas:
+    Episode:
+      type: object
+      required: [uuid, title]
+      properties:
+        uuid: { type: string, format: uuid }
+        title: { type: string }
+        published: { type: string, format: date-time }
+        transcripts:
+          description: Publisher-provided transcript links.
+          type: [array, "null"]
+          items: { $ref: "#/components/schemas/TranscriptLink" }
+        pocket_casts_transcripts:
+          description: Pocket Casts-generated transcript links.
+          type: [array, "null"]
+          items: { $ref: "#/components/schemas/TranscriptLink" }
+    TranscriptLink:
+      type: object
+      required: [url, type]
+      properties:
+        url: { type: string, format: uri }
+        type: { type: string, examples: [text/vtt] }
+        language: { type: string }
+        rel: { type: string }
