@@ -10,6 +10,10 @@ test("Cloudflare Builds Offers fingerprint matches declarative gateway reconcili
   const { config, baseDir } = loadConfig("config/portal.yaml");
   const server = config.servers.find((s) => s.id === "offers");
   if (!server || server.deployment !== "managed") throw new Error("Offers worker missing");
+  expect(offersConfig.worker.env?.CACHE).toEqual({
+    type: "r2",
+    name: server.worker.r2?.CACHE?.bucket,
+  });
   const source = prepareSource(server, baseDir);
   try {
     expect(offersConfig.worker.env?.MCP_DEPLOY_FINGERPRINT).toEqual({
