@@ -16,6 +16,9 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   RecordSchema,
+  EpisodesResponseSchema,
+  PodcastsEpisodesRequestSchema,
+  type EpisodeResponse,
   BookmarkRequestSchema,
   BookmarksResponseSchema,
   StarredEpisodesResponseSchema,
@@ -622,6 +625,57 @@ async function yearHistory(token: string, year: number): Promise<HistoryRow[]> {
   );
 }
 
+async function enrichPlayback(token: string, rows: HistoryRow[]) {
+  const ids = [...new Set(rows.map(({ episodeUuid }) => episodeUuid.toLowerCase()))];
+  const playback = new Map<string, EpisodeResponse>();
+  // Limit both response size and the fan-out across upstream requests.
+  const batchSize = 100;
+  const batches = Array.from({ length: Math.ceil(ids.length / batchSize) }, (_, index) =>
+    ids.slice(index * batchSize, (index + 1) * batchSize),
+  );
+  for (let index = 0; index < batches.length; index += 4) {
+    await Promise.all(
+      batches.slice(index, index + 4).map(async (episodeUuids) => {
+        const request = create(PodcastsEpisodesRequestSchema, { episodeUuids });
+        const response = await post(
+          token,
+          "/user/episodes",
+          toBinary(PodcastsEpisodesRequestSchema, request),
+          binary,
+        );
+        const result = fromBinary(
+          EpisodesResponseSchema,
+          new Uint8Array(await response.arrayBuffer()),
+        );
+        if (result.total > result.episodes.length)
+          throw new ApiError(502, "Pocket Casts truncated the episode status response.");
+        for (const episode of result.episodes) playback.set(episode.uuid.toLowerCase(), episode);
+      }),
+    );
+  }
+  return rows.map((row) => {
+    const episode = playback.get(row.episodeUuid.toLowerCase());
+    const matching =
+      episode?.podcastUuid.toLowerCase() === row.podcastUuid.toLowerCase() ? episode : undefined;
+    return {
+      ...row,
+      durationSeconds:
+        matching && matching.duration > 0 ? matching.duration : (row.durationSeconds ?? null),
+      // These scalar fields default to zero on the wire. A known playing status establishes a saved state.
+      playedUpToSeconds:
+        matching &&
+        (matching.playedUpTo > 0 || matching.playingStatus > 0) &&
+        matching.playedUpTo >= 0
+          ? matching.playedUpTo
+          : (row.playedUpToSeconds ?? null),
+      playingStatus:
+        matching && [1, 2, 3].includes(matching.playingStatus)
+          ? matching.playingStatus
+          : (row.playingStatus ?? null),
+    };
+  });
+}
+
 function historyBucket(env: HistoryEnv): R2Bucket {
   const bucket = env[historyBinding];
   if (!bucket) throw new ApiError(503, "Pocket Casts history storage is unavailable.");
@@ -631,9 +685,31 @@ function historyBucket(env: HistoryEnv): R2Bucket {
 export async function weeklyHistory(env: Env, scheduledTime: number) {
   const bucket = historyBucket(env);
   const token = await login(env);
-  await refreshHistory(bucket, new Date(scheduledTime).getUTCFullYear(), (year) =>
-    yearHistory(token, year),
+  await refreshHistory(bucket, new Date(scheduledTime).getUTCFullYear(), async (year) =>
+    enrichPlayback(token, await yearHistory(token, year)),
   );
+}
+
+function playbackTotals(rows: HistoryRow[]) {
+  let episodesWithStatus = 0;
+  let episodesWithPosition = 0;
+  let episodesMarkedPlayed = 0;
+  let savedPositionSeconds = 0;
+  for (const row of rows) {
+    if (row.playingStatus != null) episodesWithStatus++;
+    if (row.playingStatus === 3) episodesMarkedPlayed++;
+    if (row.playedUpToSeconds != null) {
+      episodesWithPosition++;
+      savedPositionSeconds += row.playedUpToSeconds;
+    }
+  }
+  return {
+    episodesWithStatus,
+    episodesWithPosition,
+    episodesMarkedPlayed,
+    savedPositionSeconds,
+    markedPlayedRate: episodesWithStatus ? episodesMarkedPlayed / episodesWithStatus : null,
+  };
 }
 
 async function listeningStats(env: Env, bucket: R2Bucket, url: URL, current: number) {
@@ -654,6 +730,7 @@ async function listeningStats(env: Env, bucket: R2Bucket, url: URL, current: num
         folderUuid: folderUuid && folderUuid !== home ? folderUuid : null,
         subscribedAt: dateAdded ? new Date(Number(dateAdded.seconds) * 1000).toISOString() : null,
         episodes: new Set<string>(),
+        playback: new Map<string, { row: HistoryRow; syncedAt: string }>(),
         recent: new Set<string>(),
         lastListenedAt: null as string | null,
       },
@@ -665,16 +742,29 @@ async function listeningStats(env: Env, bucket: R2Bucket, url: URL, current: num
       if (!podcast) continue;
       const episode = row.episodeUuid.toLowerCase();
       podcast.episodes.add(episode);
+      const previous = podcast.playback.get(episode);
+      if (
+        (row.playingStatus != null || row.playedUpToSeconds != null) &&
+        (!previous || previous.syncedAt < snapshot.syncedAt)
+      )
+        podcast.playback.set(episode, { row, syncedAt: snapshot.syncedAt });
       if (row.modifiedAt >= cutoff) podcast.recent.add(episode);
       if (!podcast.lastListenedAt || row.modifiedAt > podcast.lastListenedAt)
         podcast.lastListenedAt = row.modifiedAt;
     }
   }
   const ranked = [...followed.values()]
-    .map(({ episodes, recent, ...info }) => ({
+    .map(({ episodes, recent, playback, ...info }) => ({
       ...info,
       episodesInArchive: episodes.size,
       episodesInWindow: recent.size,
+      playbackInArchive: playbackTotals([...playback.values()].map(({ row }) => row)),
+      playbackInWindow: playbackTotals(
+        [...recent].flatMap((episode) => {
+          const sample = playback.get(episode);
+          return sample ? [sample.row] : [];
+        }),
+      ),
     }))
     .sort(
       (a, b) =>
@@ -693,6 +783,9 @@ async function listeningStats(env: Env, bucket: R2Bucket, url: URL, current: num
       (podcast) => podcast.episodesInArchive > 0 && podcast.episodesInWindow === 0,
     ).length,
     archivedYears: archive.snapshots.map(({ year }) => year),
+    playbackEnrichedYears: archive.snapshots
+      .filter(({ playbackEnriched }) => playbackEnriched)
+      .map(({ year }) => year),
     missingYears: archive.missingYears,
     snapshotTimes: archive.snapshots.map(({ year, syncedAt }) => ({ year, syncedAt })),
   };
@@ -753,7 +846,14 @@ async function historyRequest(env: Env, url: URL, init: RequestInit) {
     const year = historyYear(input.year ?? current, current);
     if (!year) throw new ApiError(400, "Invalid history year.");
     const token = await login(env);
-    return publishYear(bucket, year, (year) => yearHistory(token, year));
+    return publishYear(bucket, year, async (year) => {
+      if (!input.playbackOnly) return enrichPlayback(token, await yearHistory(token, year));
+      const {
+        snapshots: [snapshot],
+      } = await archiveSnapshots(bucket, year, year);
+      if (!snapshot) throw new ApiError(404, "No history snapshot available for this year.");
+      return enrichPlayback(token, await archiveRows(bucket, snapshot));
+    });
   }
   if (url.pathname !== "/history" || init.method !== "GET")
     throw new ApiError(404, "Unknown operation.");

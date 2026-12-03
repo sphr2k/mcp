@@ -151,7 +151,7 @@ paths:
   /history/stats:
     get:
       operationId: get_listening_stats
-      summary: Rank current subscriptions by recorded listening activity, least active first.
+      summary: Rank current subscriptions by activity, with saved progress and marked-played counts.
       parameters:
         - name: days
           in: query
@@ -203,6 +203,9 @@ paths:
                   type: integer
                   minimum: 2018
                   description: Archive year. Defaults to the current UTC year.
+                playbackOnly:
+                  type: boolean
+                  description: Enrich the existing archive without replacing its recorded history rows.
       responses:
         "200": { description: Updated snapshot status and entry count. }
   /search:

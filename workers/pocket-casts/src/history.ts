@@ -11,10 +11,15 @@ export type HistoryRow = {
   podcastUuid: string;
   title: string;
   modifiedAt: string;
+  durationSeconds?: number | null;
+  playedUpToSeconds?: number | null;
+  playingStatus?: number | null;
 };
 
-type Snapshot = { key: string; syncedAt: string; count: number };
+type Snapshot = { key: string; syncedAt: string; count: number; playbackEnriched?: boolean };
 type YearSnapshot = Snapshot & { year: number };
+const historyColumns = ["episodeUuid", "podcastUuid", "title", "modifiedAt"];
+const playbackColumns = ["durationSeconds", "playedUpToSeconds", "playingStatus"] as const;
 const pointer = (year: number) => `${root}/${year}/latest.json`;
 
 export function historyYear(value: number, current = new Date().getUTCFullYear()) {
@@ -35,12 +40,18 @@ export async function publishYear(
       { name: "podcastUuid", type: "STRING", data: rows.map((row) => row.podcastUuid) },
       { name: "title", type: "STRING", data: rows.map((row) => row.title) },
       { name: "modifiedAt", type: "STRING", data: rows.map((row) => row.modifiedAt) },
+      ...playbackColumns.map((name) => ({
+        name,
+        type: "INT32" as const,
+        nullable: true,
+        data: rows.map((row) => row[name] ?? null),
+      })),
     ],
   });
   const syncedAt = new Date().toISOString();
   const key = `${root}/${year}/${syncedAt}-${crypto.randomUUID()}.parquet`;
   await bucket.put(key, bytes);
-  const snapshot = { key, syncedAt, count: rows.length };
+  const snapshot = { key, syncedAt, count: rows.length, playbackEnriched: true };
   // Publish only after the immutable data object exists. A concurrent sync can win.
   const published = await bucket.put(pointer(year), JSON.stringify(snapshot), {
     onlyIf: prior ? { etagMatches: prior.etag } : { etagDoesNotMatch: "*" },
@@ -99,7 +110,7 @@ export async function readHistory(
   };
   const rows = await parquetReadObjects({
     file,
-    columns: ["episodeUuid", "podcastUuid", "title", "modifiedAt"],
+    columns: snapshot.playbackEnriched ? [...historyColumns, ...playbackColumns] : historyColumns,
     ...(podcastUuid
       ? { filter: { podcastUuid: { $eq: podcastUuid } } }
       : {
@@ -141,7 +152,7 @@ export async function archiveRows(bucket: R2Bucket, snapshot: YearSnapshot, podc
   if (snapshot.count === 0) return [];
   return parquetReadObjects({
     file,
-    columns: ["episodeUuid", "podcastUuid", "title", "modifiedAt"],
+    columns: snapshot.playbackEnriched ? [...historyColumns, ...playbackColumns] : historyColumns,
     ...(podcastUuid ? { filter: { podcastUuid: { $eq: podcastUuid } } } : {}),
   }) as Promise<HistoryRow[]>;
 }

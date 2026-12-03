@@ -315,8 +315,9 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     "get_listening_stats",
     {
       name: "get_listening_stats",
-      title: "Rank current subscriptions by recorded listening activity, least active first.",
-      description: `Rank current subscriptions by recorded listening activity, least active first.`,
+      title:
+        "Rank current subscriptions by activity, with saved progress and marked-played counts.",
+      description: `Rank current subscriptions by activity, with saved progress and marked-played counts.`,
       inputSchema: {
         type: "object",
         properties: {
@@ -397,6 +398,11 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
                 type: "integer",
                 minimum: 2018,
                 description: "Archive year. Defaults to the current UTC year.",
+              },
+              playbackOnly: {
+                type: "boolean",
+                description:
+                  "Enrich the existing archive without replacing its recorded history rows.",
               },
             },
             description: "The JSON request body.",

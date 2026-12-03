@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import worker from "./src/index";
 import {
+  EpisodesResponseSchema,
+  PodcastsEpisodesRequestSchema,
   SyncUpdateRequestSchema,
   SyncUpdateResponseSchema,
   UserPodcastListResponseSchema,
@@ -209,6 +211,21 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
         ),
       );
     }
+    if (path === "/user/episodes") {
+      const request = fromBinary(PodcastsEpisodesRequestSchema, init?.body as Uint8Array);
+      expect(request.episodeUuids).toEqual(["episode-b", "episode-a"]);
+      return new Response(
+        toBinary(
+          EpisodesResponseSchema,
+          create(EpisodesResponseSchema, {
+            total: 1,
+            episodes: [
+              { uuid: "episode-a", podcastUuid, duration: 100, playedUpTo: 95, playingStatus: 3 },
+            ],
+          }),
+        ),
+      );
+    }
     if (path !== "/history/year") throw new Error("Unexpected route");
     const { year } = JSON.parse(String(init?.body));
     loadedYears.push(year);
@@ -263,6 +280,12 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
     const stillReadable = await call("list_listening_history", { year: 2018 });
     expect(stillReadable.structuredContent.syncedAt).toBe(latest.structuredContent.syncedAt);
     expect(stillReadable.structuredContent.entries).toHaveLength(2);
+    const callsBefore = loadedYears.length;
+    const enriched = await call("refresh_listening_history", {
+      requestBody: { year: 2018, playbackOnly: true },
+    });
+    expect(enriched.structuredContent).toMatchObject({ status: "updated", count: 2 });
+    expect(loadedYears).toHaveLength(callsBefore);
     const stats = (await call("get_listening_stats", { limit: 1 })).structuredContent;
     expect(stats).toMatchObject({
       total: 2,
@@ -273,7 +296,25 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
     });
     const listened = (await call("get_listening_stats", { offset: 1 })).structuredContent
       .podcasts[0];
-    expect(listened).toMatchObject({ podcastUuid, episodesInArchive: 1, episodesInWindow: 0 });
+    expect(listened).toMatchObject({
+      podcastUuid,
+      episodesInArchive: 1,
+      episodesInWindow: 0,
+      playbackInArchive: {
+        episodesWithStatus: 1,
+        episodesWithPosition: 1,
+        episodesMarkedPlayed: 1,
+        savedPositionSeconds: 95,
+        markedPlayedRate: 1,
+      },
+      playbackInWindow: {
+        episodesWithStatus: 0,
+        episodesWithPosition: 0,
+        episodesMarkedPlayed: 0,
+        savedPositionSeconds: 0,
+        markedPlayedRate: null,
+      },
+    });
     expect((await call("export_listening_history")).isError).toBe(true);
     const raw = await call("export_listening_history", {
       requestBody: {
@@ -298,6 +339,11 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
       .split("\n")
       .map((line) => JSON.parse(line));
     expect(rows.map((row) => row.podcastUuid)).toEqual([podcastUuid, podcastUuid]);
+    expect(rows[0]).toMatchObject({
+      durationSeconds: 100,
+      playedUpToSeconds: 95,
+      playingStatus: 3,
+    });
     expect(rows[0].modifiedAt > rows[1].modifiedAt).toBe(true);
     const empty = (
       await call("export_listening_history", {

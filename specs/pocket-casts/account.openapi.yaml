@@ -193,6 +193,23 @@ paths:
           content:
             application/octet-stream:
               schema: { type: string, format: binary }
+  /user/episodes:
+    post:
+      operationId: getBulkEpisodeState
+      description: Serialize PodcastsEpisodesRequest with episode_uuids and decode EpisodesResponse. Duration and saved position are in seconds. Statuses 1, 2 and 3 mean unplayed, in progress and marked played.
+      security:
+        - accessBearer: []
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Pocket Casts episode state for the matching UUIDs.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
 components:
   securitySchemes:
     accessBearer: { type: http, scheme: bearer }
