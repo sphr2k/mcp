@@ -17,6 +17,36 @@ const gatewaySchema = z.object({
   ),
 });
 
+const optionsWithValues = new Set([
+  "backup",
+  "deprecation",
+  "exclude",
+  "exclude-file",
+  "generate-config-out",
+  "lock-timeout",
+  "parallelism",
+  "replace",
+  "state",
+  "state-out",
+  "target",
+  "target-file",
+  "var",
+  "var-file",
+]);
+
+export function needsWorkerArtifacts([command, ...args]: string[]): boolean {
+  if (args.some((arg) => ["-h", "-help", "--help"].includes(arg))) return false;
+  if (command === "plan") return true;
+  if (command !== "apply") return false;
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index];
+    if (arg === "--") return index === args.length - 1;
+    if (!arg.startsWith("-") || arg === "-") return false;
+    if (optionsWithValues.has(arg.replace(/^-{1,2}/, ""))) index++;
+  }
+  return true;
+}
+
 async function run(): Promise<number> {
   const args = Bun.argv.slice(2);
   if (!args.length) throw new Error("Usage: bun scripts/tofu.ts <OpenTofu arguments>");
@@ -61,13 +91,13 @@ async function run(): Promise<number> {
     .filter(([, server]) => server.credential_bearer || server.credential_headers)
     .map(([id]) => id);
 
-  if (args[0] !== "plan") return runTofu(args);
+  if (!needsWorkerArtifacts(args)) return runTofu(args);
   const artifactsDir = mkdtempSync(join(tmpdir(), "mcp-tofu-artifacts-"));
   try {
     const artifactFile = join(artifactsDir, "workers.tfvars.json");
     const worker_artifacts = await buildWorkers(root);
     writeFileSync(artifactFile, JSON.stringify({ worker_artifacts }), { mode: 0o600 });
-    return await runTofu(["plan", "-var-file=" + artifactFile, ...args.slice(1)]);
+    return await runTofu([args[0], "-var-file=" + artifactFile, ...args.slice(1)]);
   } finally {
     rmSync(artifactsDir, { recursive: true, force: true });
   }
@@ -116,9 +146,11 @@ async function run(): Promise<number> {
   }
 }
 
-try {
-  process.exitCode = await run();
-} catch (error) {
-  console.error(error instanceof Error ? error.message : "Cannot start Gateway OpenTofu");
-  process.exitCode = 1;
+if (import.meta.main) {
+  try {
+    process.exitCode = await run();
+  } catch (error) {
+    console.error(error instanceof Error ? error.message : "Cannot start Gateway OpenTofu");
+    process.exitCode = 1;
+  }
 }
