@@ -339,7 +339,7 @@ export function prepareBuild(server: WorkerServer, source: PreparedSource) {
       `export default { fetch(request: Request, env: unknown, ctx: { access?: unknown }) {\n` +
       `  if (!ctx?.access) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });\n` +
       `  return upstream.fetch(request, env, ctx);\n` +
-      `} };\n`,
+      `}, ...(typeof upstream.scheduled === "function" ? { scheduled: upstream.scheduled.bind(upstream) } : {}) };\n`,
     { flag: "wx" },
   );
   entrypoint = protectedEntrypoint;

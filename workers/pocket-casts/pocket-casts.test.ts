@@ -141,6 +141,115 @@ test("the generated transcript tool falls back when a publisher fetch rejects", 
   }
 });
 
+test("weekly and manual refresh write R2 Parquet and history tools keep reading the last good snapshot", async () => {
+  const { Miniflare, convertV4MiniflareOptions } = await import("miniflare");
+  const runtime = new Miniflare(
+    convertV4MiniflareOptions({
+      modules: true,
+      script: "export default { fetch: () => new Response('fixture') };",
+      r2Buckets: ["HISTORY"],
+    }),
+  );
+  const bucket = (await runtime.getR2Bucket("HISTORY")) as unknown as R2Bucket;
+  const env = {
+    HISTORY: bucket,
+    POCKETS_CAST_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}',
+  };
+  const makeRequest = (name: string, args: object = {}) =>
+    new Request("https://worker.example/mcp", {
+      method: "POST",
+      headers: {
+        accept: "application/json, text/event-stream",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        method: "tools/call",
+        params: {
+          name,
+          arguments: args,
+        },
+      }),
+    });
+  const call = async (name: string, args: object = {}) => {
+    const response = await worker.fetch(makeRequest(name, args), env, { access: {} });
+    const text = await response.text();
+    return JSON.parse(
+      text.startsWith("{")
+        ? text
+        : text
+            .split("\n")
+            .find((line) => line.startsWith("data: "))!
+            .slice(6),
+    ).result;
+  };
+  const originalFetch = globalThis.fetch;
+  const loadedYears: number[] = [];
+  let fail = false;
+  globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    if (path === "/user/login_pocket_casts") return Response.json({ accessToken: "fixture" });
+    if (path !== "/history/year") throw new Error("Unexpected route");
+    const { year } = JSON.parse(String(init?.body));
+    loadedYears.push(year);
+    if (fail) return new Response(null, { status: 500 });
+    return Response.json({
+      history: {
+        changes: [
+          {
+            action: 1,
+            episode: "episode-a",
+            podcast: podcastUuid,
+            title: "First",
+            modifiedAt: String(Date.UTC(year, 0, 1, 4)),
+          },
+          {
+            action: 1,
+            episode: "episode-b",
+            podcast: folderUuid,
+            title: "Second",
+            modifiedAt: Date.UTC(year, 0, 2, 4),
+          },
+        ],
+      },
+    });
+  }, originalFetch);
+  try {
+    expect((await worker.fetch(makeRequest("refresh_listening_history"), env, {})).status).toBe(
+      401,
+    );
+    expect(loadedYears).toEqual([]);
+    const controller = { scheduledTime: Date.UTC(2019, 0, 7) } as ScheduledController;
+    await worker.scheduled(controller, env);
+    expect(loadedYears).toEqual([2019, 2018]);
+    await worker.scheduled(controller, env);
+    expect(loadedYears).toEqual([2019, 2018, 2019]);
+
+    const page = await call("list_listening_history", { year: 2018, limit: 1 });
+    expect(page.structuredContent.entries).toMatchObject([{ episodeUuid: "episode-b" }]);
+    expect(page.structuredContent.nextOffset).toBe(1);
+    const filtered = await call("list_listening_history", { year: 2018, podcastUuid });
+    expect(filtered.structuredContent.entries).toMatchObject([{ episodeUuid: "episode-a" }]);
+    expect(loadedYears).toHaveLength(3);
+
+    const refreshed = await call("refresh_listening_history", { requestBody: { year: 2018 } });
+    expect(refreshed.structuredContent).toMatchObject({ status: "updated", count: 2 });
+    const latest = await call("list_listening_history", { year: 2018, offset: 2 });
+    expect(latest.structuredContent.entries).toEqual([]);
+    fail = true;
+    expect((await call("refresh_listening_history", { requestBody: { year: 2018 } })).isError).toBe(
+      true,
+    );
+    const stillReadable = await call("list_listening_history", { year: 2018 });
+    expect(stillReadable.structuredContent.syncedAt).toBe(latest.structuredContent.syncedAt);
+    expect(stillReadable.structuredContent.entries).toHaveLength(2);
+  } finally {
+    globalThis.fetch = originalFetch;
+    await runtime.dispose();
+  }
+});
+
 test("folder colors round-trip through generated create and update tools", async () => {
   const env = { POCKETS_CAST_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}' };
   const originalFetch = globalThis.fetch;

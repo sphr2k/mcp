@@ -1,3 +1,11 @@
+import {
+  historyBinding,
+  historyYear,
+  publishYear,
+  readHistory,
+  refreshHistory,
+  type HistoryRow,
+} from "./history.js";
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   RecordSchema,
@@ -14,7 +22,8 @@ const catalog = "https://podcast-api.pocketcasts.com";
 const home = "973df93c-e4dc-41fb-879e-0c7b532ebb70";
 const binary = "application/octet-stream";
 const json = "application/json";
-type Env = Record<string, string | undefined>;
+export type HistoryEnv = { [historyBinding]?: R2Bucket };
+type Env = Record<string, string | undefined> & HistoryEnv;
 
 class ApiError extends Error {
   constructor(
@@ -344,10 +353,110 @@ async function readEpisodes(url: URL) {
   throw new ApiError(404, "Transcript unavailable.");
 }
 
+async function yearHistory(token: string, year: number): Promise<HistoryRow[]> {
+  const response = await post(
+    token,
+    "/history/year",
+    JSON.stringify({ version: "1", year, count: false }),
+    json,
+  );
+  const data = await response.json<{ history?: { changes?: unknown[] }; count?: number }>();
+  const changes = data.history?.changes;
+  if (!Array.isArray(changes)) {
+    if (data.count === 0) return [];
+    throw new ApiError(502, "Pocket Casts returned an invalid history response.");
+  }
+  const entries = new Map<string, HistoryRow>();
+  for (const change of changes as {
+    action?: number;
+    episode?: string;
+    podcast?: string;
+    title?: string;
+    modifiedAt?: string | number;
+  }[]) {
+    if (change?.action !== 1) continue;
+    const timestamp = change.modifiedAt;
+    const time =
+      typeof timestamp === "number" || (typeof timestamp === "string" && /^\d+$/.test(timestamp))
+        ? Number(timestamp)
+        : Date.parse(timestamp ?? "");
+    if (
+      typeof change.episode !== "string" ||
+      typeof change.podcast !== "string" ||
+      !Number.isFinite(time)
+    ) {
+      throw new ApiError(502, "Pocket Casts returned an invalid listening history entry.");
+    }
+    const modifiedAt = new Date(time).toISOString();
+    entries.set(`${change.episode}/${modifiedAt}`, {
+      episodeUuid: change.episode,
+      podcastUuid: change.podcast,
+      title: typeof change.title === "string" ? change.title : "",
+      modifiedAt,
+    });
+  }
+  return [...entries.values()].sort(
+    (a, b) =>
+      b.modifiedAt.localeCompare(a.modifiedAt) || a.episodeUuid.localeCompare(b.episodeUuid),
+  );
+}
+
+function historyBucket(env: HistoryEnv): R2Bucket {
+  const bucket = env[historyBinding];
+  if (!bucket) throw new ApiError(503, "Pocket Casts history storage is unavailable.");
+  return bucket;
+}
+
+export async function weeklyHistory(env: Env, scheduledTime: number) {
+  const bucket = historyBucket(env);
+  const token = await login(env);
+  await refreshHistory(bucket, new Date(scheduledTime).getUTCFullYear(), (year) =>
+    yearHistory(token, year),
+  );
+}
+
+async function historyRequest(env: Env, url: URL, init: RequestInit) {
+  const bucket = historyBucket(env);
+  const current = new Date().getUTCFullYear();
+  if (url.pathname === "/history/refresh" && init.method === "POST") {
+    const input = JSON.parse(String(init.body ?? "{}"));
+    const year = historyYear(input.year ?? current, current);
+    if (!year) throw new ApiError(400, "Invalid history year.");
+    const token = await login(env);
+    return publishYear(bucket, year, (year) => yearHistory(token, year));
+  }
+  if (url.pathname !== "/history" || init.method !== "GET")
+    throw new ApiError(404, "Unknown operation.");
+  const year = historyYear(Number(url.searchParams.get("year") ?? current), current);
+  const offset = Number(url.searchParams.get("offset") ?? 0);
+  const limit = Number(url.searchParams.get("limit") ?? 50);
+  if (
+    !year ||
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  ) {
+    throw new ApiError(400, "Invalid history query.");
+  }
+  const result = await readHistory(
+    bucket,
+    year,
+    offset,
+    limit,
+    url.searchParams.get("podcastUuid") ?? undefined,
+  );
+  if (!result) throw new ApiError(404, "No history snapshot available for this year.");
+  return result;
+}
+
 export async function dispatch(env: Env, url: URL, init: RequestInit): Promise<Response> {
   try {
     if (url.origin !== "https://pocket-casts.invalid")
       throw new ApiError(400, "Invalid API origin.");
+    if (url.pathname.startsWith("/history"))
+      return Response.json(await historyRequest(env, url, init));
     return Response.json(
       url.pathname.includes("/episodes") && init.method === "GET"
         ? await readEpisodes(url)

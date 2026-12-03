@@ -241,4 +241,75 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
   ],
+  [
+    "list_listening_history",
+    {
+      name: "list_listening_history",
+      title: "Read archived Pocket Casts listening history, newest first, from R2.",
+      description: `Read archived Pocket Casts listening history, newest first, from R2.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          year: {
+            type: "integer",
+            minimum: 2018,
+            description: "Archive year. Defaults to the current UTC year.",
+          },
+          offset: { type: "integer", minimum: 0 },
+          limit: { type: "integer", minimum: 1, maximum: 100 },
+          podcastUuid: { type: "string", format: "uuid" },
+        },
+      },
+      method: "get",
+      pathTemplate: "/history",
+      executionParameters: [
+        { name: "year", in: "query" },
+        { name: "offset", in: "query" },
+        { name: "limit", in: "query" },
+        { name: "podcastUuid", in: "query" },
+      ],
+      requestBodyContentType: undefined,
+      securityRequirements: [],
+      tags: [],
+      deprecated: false,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+  ],
+  [
+    "refresh_listening_history",
+    {
+      name: "refresh_listening_history",
+      title: "Request an immediate sync and publish an updated R2 snapshot for one year.",
+      description: `Request an immediate sync and publish an updated R2 snapshot for one year.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          requestBody: {
+            type: "object",
+            properties: {
+              year: {
+                type: "integer",
+                minimum: 2018,
+                description: "Archive year. Defaults to the current UTC year.",
+              },
+            },
+            description: "The JSON request body.",
+          },
+        },
+      },
+      method: "post",
+      pathTemplate: "/history/refresh",
+      executionParameters: [],
+      requestBodyContentType: "application/json",
+      securityRequirements: [],
+      tags: [],
+      deprecated: false,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+  ],
 ]);

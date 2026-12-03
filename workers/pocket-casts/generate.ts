@@ -30,8 +30,10 @@ try {
       const outbound = "const response = await fetch(url.toString(), {";
       if (source.split(outbound).length !== 2) throw new Error("Generator fetch hook changed");
       source =
-        'import { dispatch } from "../api.js";\n' +
-        source.replace(outbound, "const response = await dispatch(env, url, {");
+        'import { dispatch, type HistoryEnv } from "../api.js";\n' +
+        source
+          .replace("export interface Env {", "export interface Env extends HistoryEnv {")
+          .replace(outbound, "const response = await dispatch(env, url, {");
     }
     writeFileSync(join(generated, file), source);
   }

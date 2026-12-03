@@ -23,6 +23,8 @@
         "@types/bun": "1.3.14",
         "@types/node": "^26.6.2",
         "cf": "1.0.0-beta.26",
+        "hyparquet": "1.34.1",
+        "hyparquet-writer": "0.18.3",
         "miniflare": "5.20261113.0-beta",
         "openapi-mcp-generator": "5.0.1",
         "typescript": "^6.0.3",
@@ -527,6 +529,10 @@
     "get-stream": ["get-stream@9.0.1", "", { "dependencies": { "@sec-ant/readable-stream": "^0.4.1", "is-stream": "^4.0.1" } }, "sha512-kVCxPF3vQM/N0B1PmoqVUqgHP+EeVjmZSQn+1oCRPxd2P21P2F19lIgbR3HBosbB1PUhOAoctJnfEn2GbN2eZA=="],
 
     "human-signals": ["human-signals@8.0.1", "", {}, "sha512-eKCa6bwnJhvxj14kZk5NCPc6Hb6BdsU9DZcOnmQKSnO1VKrfV0zCvtttPZUsBvjmNDn8rpcJfpwSYnHBjc95MQ=="],
+
+    "hyparquet": ["hyparquet@1.34.1", "", {}, "sha512-2I7T6Y7YXbvk3jlf2yd3lFmyDS1Ybw8oVa6g5vGpzZcfdVwIGX0NST5zysWbXUi2k0cylCJe1QJFO6447xahgg=="],
+
+    "hyparquet-writer": ["hyparquet-writer@0.18.3", "", { "dependencies": { "hyparquet": "1.34.1" } }, "sha512-k6KJtyuvCv+9s68Jus4Euc4VeBM8F8Yf+csVes36uHUrhYM3hUMh4sbW9LSKIcX4sTKETDH3lrKN2xmPBROfAA=="],
 
     "import-meta-resolve": ["import-meta-resolve@4.2.0", "", {}, "sha512-Iqv2fzaTQN28s/FwZAoFq0ZSs/7hMAHJVX+w8PZl3cY19Pxk6jFFalxQoIfW2826i/fDLXv8IiEZRIT0lDuWcg=="],
 

@@ -1,3 +1,5 @@
+import { weeklyHistory } from "./api";
+import { historyBinding } from "./history";
 import worker from "./generated/index";
 
 /** Access supplies an authenticated runtime context after Service Auth.
@@ -6,8 +8,9 @@ import worker from "./generated/index";
  * caller-supplied Authorization or persistent gateway bearer secrets.
  */
 type AccessContext = { access?: unknown };
+type Env = { POCKETS_CAST_CREDENTIALS?: string; HISTORY?: R2Bucket };
 export default {
-  async fetch(request: Request, env: Record<string, string>, ctx: AccessContext) {
+  async fetch(request: Request, env: Env, ctx: AccessContext) {
     if (!ctx.access) {
       return new Response(JSON.stringify({ error: "unauthorized" }), {
         status: 401,
@@ -18,7 +21,8 @@ export default {
     const headers = new Headers(request.headers);
     headers.set("Authorization", "Bearer " + ephemeral);
     const response = await worker.fetch(new Request(request, { headers }), {
-      ...env,
+      POCKETS_CAST_CREDENTIALS: env.POCKETS_CAST_CREDENTIALS,
+      [historyBinding]: env.HISTORY,
       MCP_AUTH_TOKEN: ephemeral,
       MCP_AUTH_TOKENS: undefined,
       MCP_PLAYGROUND: "off",
@@ -26,5 +30,11 @@ export default {
     const result = new Response(response.body, response);
     result.headers.set("Cache-Control", "no-store");
     return result;
+  },
+  async scheduled(controller: ScheduledController, env: Env) {
+    await weeklyHistory(
+      { POCKETS_CAST_CREDENTIALS: env.POCKETS_CAST_CREDENTIALS, [historyBinding]: env.HISTORY },
+      controller.scheduledTime,
+    );
   },
 };

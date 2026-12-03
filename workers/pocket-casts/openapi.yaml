@@ -101,6 +101,43 @@ paths:
           schema: { type: integer, minimum: 0 }
       responses:
         "200": { description: Transcript page and next offset when more text is available. }
+  /history:
+    get:
+      operationId: list_listening_history
+      summary: Read archived Pocket Casts listening history, newest first, from R2.
+      parameters:
+        - name: year
+          in: query
+          description: Archive year. Defaults to the current UTC year.
+          schema: { type: integer, minimum: 2018 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: podcastUuid
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Snapshot timestamp, history entries, and pagination offset. }
+        "404": { description: No snapshot has been published for this year. }
+  /history/refresh:
+    post:
+      operationId: refresh_listening_history
+      summary: Request an immediate sync and publish an updated R2 snapshot for one year.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                year:
+                  type: integer
+                  minimum: 2018
+                  description: Archive year. Defaults to the current UTC year.
+      responses:
+        "200": { description: Updated snapshot status and entry count. }
 components:
   schemas:
     FolderColor:
