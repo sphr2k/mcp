@@ -95,12 +95,18 @@ paths:
   /podcasts/{podcastUuid}/episodes:
     get:
       operationId: list_episodes
-      summary: List episodes and transcript availability for a podcast UUID.
+      summary: List podcast episodes and transcript availability. Use nextOffset to fetch older episodes.
       parameters:
         - name: podcastUuid
           in: path
           required: true
           schema: { type: string, format: uuid }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
       responses:
         "200": { description: Episodes and transcript availability. }
   /podcasts/{podcastUuid}/episodes/{episodeUuid}/transcript:
@@ -213,6 +219,25 @@ paths:
       summary: Read the Up Next queue in play order.
       responses:
         "200": { description: The current ordered queue. }
+    put:
+      operationId: reorder_up_next
+      summary: Reorder all queued episodes. If get_up_next includes the current player episode, keep it first.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [order]
+              properties:
+                order:
+                  type: array
+                  maxItems: 1000
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+      responses:
+        "200": { description: Confirmed result. }
   /up-next/{episodeUuid}:
     parameters:
       - name: episodeUuid
@@ -240,7 +265,7 @@ paths:
   /episodes/{episodeUuid}/status:
     patch:
       operationId: update_episode_status
-      summary: Mark an episode played or unplayed, archive or unarchive it, or change both.
+      summary: Change any combination of played, archived, and starred status.
       parameters:
         - name: episodeUuid
           in: path
@@ -257,8 +282,156 @@ paths:
               properties:
                 played: { type: boolean }
                 archived: { type: boolean }
+                starred: { type: boolean }
       responses:
         "200": { description: Confirmed episode playback and archive state. }
+  /starred:
+    get:
+      operationId: list_starred
+      summary: List starred episodes, including archived episodes and episodes from unfollowed shows.
+      parameters:
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200": { description: Confirmed result. }
+  /bookmarks:
+    get:
+      operationId: list_bookmarks
+      summary: List bookmarks, optionally scoped to an episode.
+      parameters:
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: episodeUuid
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Confirmed result. }
+    post:
+      operationId: create_bookmark
+      summary: Create a named bookmark at a playback position.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [episodeUuid, time, title]
+              properties:
+                episodeUuid: { type: string, format: uuid }
+                time:
+                  {
+                    type: integer,
+                    minimum: 0,
+                    maximum: 2147483647,
+                    description: Playback position in seconds.,
+                  }
+                title: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200": { description: Confirmed result. }
+  /bookmarks/{bookmarkUuid}:
+    parameters:
+      - name: bookmarkUuid
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    patch:
+      operationId: edit_bookmark
+      summary: Rename a bookmark.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200": { description: Confirmed result. }
+    delete:
+      operationId: delete_bookmark
+      summary: Delete a bookmark by UUID.
+      responses:
+        "200": { description: Confirmed result. }
+  /playlists:
+    get:
+      operationId: list_playlists
+      summary: List smart and manual playlists.
+      parameters:
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200": { description: Confirmed result. }
+    post:
+      operationId: create_playlist
+      summary: Create a manual playlist with up to 40 initial episodes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                episodeUuids:
+                  type: array
+                  maxItems: 1000
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+      responses:
+        "200": { description: Confirmed result. }
+  /playlists/{playlistUuid}:
+    parameters:
+      - name: playlistUuid
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+    get:
+      operationId: get_playlist
+      summary: Read a playlist and its stored manual episode order.
+      responses:
+        "200": { description: Confirmed result. }
+    patch:
+      operationId: edit_playlist
+      summary: Rename a manual playlist or replace its complete ordered episode list. Add up to 40 new episodes per call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+                episodeUuids:
+                  type: array
+                  maxItems: 1000
+                  uniqueItems: true
+                  items: { type: string, format: uuid }
+      responses:
+        "200": { description: Confirmed result. }
+    delete:
+      operationId: delete_playlist
+      summary: Delete a manual playlist by UUID.
+      responses:
+        "200": { description: Confirmed result. }
 components:
   schemas:
     FolderColor:

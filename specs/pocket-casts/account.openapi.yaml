@@ -110,6 +110,9 @@ paths:
         Serialize SyncUpdateRequest and decode SyncUpdateResponse using the Android client protobuf schema.
         Folder creation uses a Record.folder entry. Moving a subscribed podcast uses a Record.podcast
         entry with the destination folder_uuid. The home grid UUID is 973df93c-e4dc-41fb-879e-0c7b532ebb70.
+        Episode stars use Record.episode with starred and starred_modified.
+        Bookmarks use Record.bookmark with separate title and deletion timestamps.
+        Manual playlists use Record.playlist with the full episode_order and metadata for newly added episodes.
         Preserve existing subscription settings and sort metadata when constructing podcast records.
       externalDocs:
         url: https://github.com/Automattic/pocket-casts-android/blob/96e4f160df6b35129888e15aa0803c3384cfe318/modules/services/protobuf/src/main/proto/sync_api.proto
@@ -127,6 +130,69 @@ paths:
             application/octet-stream:
               schema: { type: string, format: binary }
         default: { description: Upstream rejected the request. }
+  /up_next/sync:
+    post:
+      operationId: syncUpNext
+      description: Serialize UpNextSyncRequest and decode UpNextResponse. Action 5 sends the full order with the current player episode first.
+      security:
+        - accessBearer: []
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Serialized Pocket Casts response.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+  /starred/list:
+    post:
+      operationId: listStarredEpisodes
+      description: Decode StarredEpisodesResponse. The request has an empty body.
+      security:
+        - accessBearer: []
+      responses:
+        "200":
+          description: Serialized Pocket Casts response.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+  /user/bookmark/list:
+    post:
+      operationId: listBookmarks
+      description: Serialize an empty BookmarkRequest to list all bookmarks and decode BookmarksResponse.
+      security:
+        - accessBearer: []
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Serialized Pocket Casts response.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
+  /user/playlist/list:
+    post:
+      operationId: listPlaylists
+      description: Serialize UserPlaylistListRequest and decode UserPlaylistListResponse.
+      security:
+        - accessBearer: []
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "200":
+          description: Serialized Pocket Casts response.
+          content:
+            application/octet-stream:
+              schema: { type: string, format: binary }
 components:
   securitySchemes:
     accessBearer: { type: http, scheme: bearer }

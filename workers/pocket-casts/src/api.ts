@@ -6,9 +6,17 @@ import {
   refreshHistory,
   type HistoryRow,
 } from "./history.js";
+import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   RecordSchema,
+  BookmarkRequestSchema,
+  BookmarksResponseSchema,
+  StarredEpisodesResponseSchema,
+  UpNextSyncRequestSchema,
+  UpNextResponseSchema,
+  UserPlaylistListRequestSchema,
+  UserPlaylistListResponseSchema,
   SyncUpdateRequestSchema,
   SyncUserFolderSchema,
   type PodcastFolder,
@@ -502,6 +510,24 @@ async function transcriptPage(link: Transcript, offset: number) {
   return { text: text.slice(offset, end), nextOffset: text.length > end ? end : null };
 }
 
+function page<T>(items: T[], url: URL) {
+  const offset = Number(url.searchParams.get("offset") ?? 0);
+  const limit = Number(url.searchParams.get("limit") ?? 100);
+  if (
+    !Number.isSafeInteger(offset) ||
+    offset < 0 ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  )
+    throw new ApiError(400, "Invalid page offset or limit.");
+  return {
+    items: items.slice(offset, offset + limit),
+    total: items.length,
+    nextOffset: offset + limit < items.length ? offset + limit : null,
+  };
+}
+
 async function readEpisodes(url: URL) {
   const match = /^\/podcasts\/([\da-f-]{36})\/episodes(?:\/([\da-f-]{36})\/transcript)?$/i.exec(
     url.pathname,
@@ -514,15 +540,15 @@ async function readEpisodes(url: URL) {
   const metadata = await response.json<{ podcast: { episodes: Episode[] } }>();
   const { episodes } = metadata.podcast;
   if (!episodeUuid) {
+    const { items, ...pagination } = page(episodes, url);
     return {
-      episodes: episodes
-        .slice(0, 100)
-        .map(({ uuid, title, published, transcripts, pocket_casts_transcripts }) => ({
-          uuid,
-          title,
-          published,
-          hasTranscript: Boolean(transcripts?.length || pocket_casts_transcripts?.length),
-        })),
+      ...pagination,
+      episodes: items.map(({ uuid, title, published, transcripts, pocket_casts_transcripts }) => ({
+        uuid,
+        title,
+        published,
+        hasTranscript: Boolean(transcripts?.length || pocket_casts_transcripts?.length),
+      })),
     };
   }
   const episode = episodes.find(({ uuid }) => uuid === episodeUuid);
@@ -646,6 +672,8 @@ type AccountEpisode = {
   title?: string;
   url?: string;
   published?: string;
+  slug?: string;
+  podcastSlug?: string;
   playingStatus?: number;
   isArchived?: boolean;
   isDeleted?: boolean;
@@ -662,22 +690,25 @@ async function accountEpisode(token: string, uuid: string) {
 async function patchEpisode(
   token: string,
   uuid: string,
-  input: { played?: boolean; archived?: boolean },
+  input: { played?: boolean; archived?: boolean; starred?: boolean },
 ) {
   const original = await accountEpisode(token, uuid);
   const modified = BigInt(Date.now());
   const status = input.played === undefined ? undefined : input.played ? 3 : 1;
-  const archived = input.archived;
+  const { archived, starred } = input;
+  const originalStarred = starred === undefined ? undefined : await isStarred(token, uuid);
   const originalArchived = original.isArchived ?? original.isDeleted ?? false;
   if (
     (status === undefined || original.playingStatus === status) &&
-    (archived === undefined || originalArchived === archived)
+    (archived === undefined || originalArchived === archived) &&
+    originalStarred === starred
   ) {
     return {
       episodeUuid: uuid,
       podcastUuid: original.podcastUuid,
       played: original.playingStatus === 3,
       archived: originalArchived,
+      starred: originalStarred,
     };
   }
   const cursor = await syncCursor(token);
@@ -689,6 +720,8 @@ async function patchEpisode(
         podcastUuid: original.podcastUuid,
         playingStatus: status,
         playingStatusModified: status === undefined ? undefined : modified,
+        starred,
+        starredModified: starred === undefined ? undefined : modified,
         isDeleted: archived,
         isDeletedModified: archived === undefined ? undefined : modified,
       },
@@ -696,9 +729,11 @@ async function patchEpisode(
   });
   const result = await accountEpisode(token, uuid);
   const isArchived = result.isArchived ?? result.isDeleted ?? false;
+  const confirmedStarred = starred === undefined ? undefined : await isStarred(token, uuid);
   if (
     (status !== undefined && result.playingStatus !== status) ||
-    (archived !== undefined && isArchived !== archived)
+    (archived !== undefined && isArchived !== archived) ||
+    confirmedStarred !== starred
   ) {
     throw new ApiError(502, "Pocket Casts did not confirm the episode status change.");
   }
@@ -707,7 +742,314 @@ async function patchEpisode(
     podcastUuid: result.podcastUuid,
     played: result.playingStatus === 3,
     archived: isArchived,
+    starred: confirmedStarred,
   };
+}
+
+const deviceId = "mcp-gateway-pocket-casts";
+
+async function queueSync(
+  token: string,
+  change?: MessageInitShape<typeof UpNextSyncRequestSchema>["upNext"],
+) {
+  const request = create(UpNextSyncRequestSchema, {
+    deviceTime: BigInt(Date.now()),
+    version: "2",
+    model: "mobile",
+    deviceId,
+    upNext: change ?? { serverModified: 0n },
+  });
+  const result = await post(
+    token,
+    "/up_next/sync",
+    toBinary(UpNextSyncRequestSchema, request),
+    binary,
+  );
+  return fromBinary(UpNextResponseSchema, new Uint8Array(await result.arrayBuffer()));
+}
+
+const uuidPattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
+function uuidList(value: unknown, maximum: number): string[] {
+  if (
+    !Array.isArray(value) ||
+    value.length > maximum ||
+    !value.every((id) => typeof id === "string" && uuidPattern.test(id))
+  )
+    throw new ApiError(400, "Provide a valid list of episode UUIDs.");
+  const ids = value.map((id: string) => id.toLowerCase());
+  if (new Set(ids).size !== ids.length) throw new ApiError(400, "Episode UUIDs must be unique.");
+  return ids;
+}
+
+async function reorderQueue(token: string, order: string[]) {
+  const { episodes, serverModified } = await queueSync(token);
+  const [playing, ...queued] = episodes;
+  // Mobile sync reserves the first position for the player, ahead of the actual queue.
+  const playingId = playing?.uuid.toLowerCase();
+  const requested =
+    order.length === episodes.length && order[0] === playingId ? order.slice(1) : order;
+  const current = new Map(queued.map((episode) => [episode.uuid.toLowerCase(), episode]));
+  if (requested.length !== queued.length || requested.some((uuid) => !current.has(uuid)))
+    throw new ApiError(
+      409,
+      "Provide every queued episode exactly once and keep the player episode first if included.",
+    );
+  if (!requested.some((uuid, index) => uuid !== queued[index].uuid.toLowerCase()))
+    return { episodes: await upNext(token) };
+  if (serverModified <= 0n) throw new ApiError(502, "Pocket Casts did not provide a queue cursor.");
+  const sorted = [playing, ...requested.map((uuid) => current.get(uuid)!)].map(
+    ({ uuid, title, url, podcast, published }) => ({ uuid, title, url, podcast, published }),
+  );
+  await queueSync(token, {
+    serverModified,
+    // Android uses the replace action to send an explicitly ordered queue.
+    changes: [{ action: 5, modified: BigInt(Date.now()), episodes: sorted }],
+  });
+  const confirmed = await queueSync(token);
+  if (
+    sorted.length !== confirmed.episodes.length ||
+    sorted.some(
+      ({ uuid }, index) => uuid.toLowerCase() !== confirmed.episodes[index].uuid.toLowerCase(),
+    )
+  )
+    throw new ApiError(502, "Pocket Casts did not confirm the requested Up Next order.");
+  return { episodes: await upNext(token) };
+}
+
+async function starredEpisodes(token: string) {
+  const response = await post(token, "/starred/list", new Uint8Array(), binary);
+  return fromBinary(StarredEpisodesResponseSchema, new Uint8Array(await response.arrayBuffer()))
+    .episodes;
+}
+
+async function isStarred(token: string, uuid: string) {
+  return (await starredEpisodes(token)).some((episode) => episode.uuid.toLowerCase() === uuid);
+}
+
+async function bookmarks(token: string) {
+  const request = toBinary(BookmarkRequestSchema, create(BookmarkRequestSchema));
+  const result = await post(token, "/user/bookmark/list", request, binary);
+  return fromBinary(BookmarksResponseSchema, new Uint8Array(await result.arrayBuffer())).bookmarks;
+}
+
+function titleInput(value: unknown) {
+  if (typeof value !== "string" || !value.trim() || value.trim().length > 200)
+    throw new ApiError(400, "Provide a title between 1 and 200 characters.");
+  return value.trim();
+}
+
+function bookmarkView(bookmark: Awaited<ReturnType<typeof bookmarks>>[number]) {
+  const { bookmarkUuid, podcastUuid, episodeUuid, time, title } = bookmark;
+  return { bookmarkUuid, podcastUuid, episodeUuid, time, title };
+}
+
+async function bookmarkRequest(token: string, url: URL, init: RequestInit) {
+  const current = await bookmarks(token);
+  if (init.method === "GET" && url.pathname === "/bookmarks") {
+    const episodeUuid = url.searchParams.get("episodeUuid");
+    const { items, ...pagination } = page(
+      current.filter(
+        (b) => !episodeUuid || b.episodeUuid.toLowerCase() === episodeUuid.toLowerCase(),
+      ),
+      url,
+    );
+    return { ...pagination, bookmarks: items.map(bookmarkView) };
+  }
+  const input = JSON.parse(String(init.body ?? "{}"));
+  const now = new Date();
+  const modified = BigInt(now.getTime());
+  const id = url.pathname.split("/")[2]?.toLowerCase();
+  const original = current.find((b) => b.bookmarkUuid.toLowerCase() === id);
+  const deleting = init.method === "DELETE";
+  let value: MessageInitShape<typeof import("./generated/sync_api_pb.js").SyncUserBookmarkSchema>;
+  if (init.method === "POST" && url.pathname === "/bookmarks") {
+    const episodeUuid = uuidList([input.episodeUuid], 1)[0];
+    const time = input.time;
+    const title = titleInput(input.title);
+    if (!Number.isInteger(time) || time < 0 || time > 2147483647)
+      throw new ApiError(400, "Provide a valid bookmark time in seconds.");
+    const existing = current.find(
+      (b) => b.episodeUuid.toLowerCase() === episodeUuid && b.time === time && b.title === title,
+    );
+    if (existing) return bookmarkView(existing);
+    const episode = await accountEpisode(token, episodeUuid);
+    value = {
+      bookmarkUuid: crypto.randomUUID(),
+      episodeUuid,
+      podcastUuid: episode.podcastUuid,
+      createdAt: timestampFromDate(now),
+      time,
+      title,
+      titleModified: modified,
+      isDeleted: false,
+      isDeletedModified: modified,
+    };
+  } else {
+    if (!id || !uuidPattern.test(id) || (!deleting && init.method !== "PATCH"))
+      throw new ApiError(404, "Unknown bookmark operation.");
+    if (!original) {
+      if (deleting) return { bookmarkUuid: id, deleted: true };
+      throw new ApiError(404, "Bookmark not found.");
+    }
+    const { bookmarkUuid, episodeUuid, podcastUuid, createdAt, time } = original;
+    value = { bookmarkUuid, episodeUuid, podcastUuid, createdAt, time };
+    if (deleting) Object.assign(value, { isDeleted: true, isDeletedModified: modified });
+    else Object.assign(value, { title: titleInput(input.title), titleModified: modified });
+    if (!deleting && original.title === value.title) return bookmarkView(original);
+  }
+  await sync(token, await syncCursor(token), { record: { case: "bookmark", value } });
+  const confirmed = (await bookmarks(token)).find(
+    (b) => b.bookmarkUuid.toLowerCase() === value.bookmarkUuid?.toLowerCase(),
+  );
+  if (deleting && !confirmed) return { bookmarkUuid: id, deleted: true };
+  if (!deleting && confirmed && confirmed.title === value.title && confirmed.time === value.time)
+    return bookmarkView(confirmed);
+  throw new ApiError(502, "Pocket Casts did not confirm the bookmark change.");
+}
+
+async function playlists(token: string) {
+  const request = create(UserPlaylistListRequestSchema, { m: "mobile", v: "2" });
+  const result = await post(
+    token,
+    "/user/playlist/list",
+    toBinary(UserPlaylistListRequestSchema, request),
+    binary,
+  );
+  return fromBinary(
+    UserPlaylistListResponseSchema,
+    new Uint8Array(await result.arrayBuffer()),
+  ).playlists.filter((playlist) => !playlist.isDeleted);
+}
+
+type Playlist = Awaited<ReturnType<typeof playlists>>[number];
+
+function playlistId(playlist: Playlist) {
+  return playlist.originalUuid || playlist.uuid;
+}
+
+function playlistView(playlist: Playlist) {
+  const { title, manual, sortPosition, episodeOrder } = playlist;
+  return {
+    playlistUuid: playlistId(playlist),
+    title,
+    manual: Boolean(manual),
+    sortPosition,
+    episodeUuids: episodeOrder,
+  };
+}
+
+async function playlistRequest(token: string, url: URL, init: RequestInit) {
+  const current = await playlists(token);
+  const collection = url.pathname === "/playlists";
+  if (collection && init.method === "GET") {
+    const { items, ...pagination } = page(current, url);
+    return { ...pagination, playlists: items.map(playlistView) };
+  }
+  const creating = collection && init.method === "POST";
+  const deleting = !collection && init.method === "DELETE";
+  const id = url.pathname.split("/")[2]?.toLowerCase();
+  if (
+    !creating &&
+    (!id || !uuidPattern.test(id) || !["GET", "PATCH", "DELETE"].includes(String(init.method)))
+  )
+    throw new ApiError(404, "Unknown playlist operation.");
+  const original = current.find((playlist) => playlistId(playlist).toLowerCase() === id);
+  if (!creating && !original) {
+    if (deleting) return { playlistUuid: id, deleted: true };
+    throw new ApiError(404, "Playlist not found.");
+  }
+  if (original && init.method === "GET") return playlistView(original);
+  if (original && !original.manual)
+    throw new ApiError(409, "Editing is supported for manual playlists.");
+  const input = JSON.parse(String(init.body ?? "{}"));
+  const uuid = original ? playlistId(original) : crypto.randomUUID();
+  const title = creating || input.title !== undefined ? titleInput(input.title) : original!.title;
+  const previous = original?.episodeOrder ?? [];
+  const order = input.episodeUuids === undefined ? previous : uuidList(input.episodeUuids, 1000);
+  const newIds = order.filter(
+    (episodeUuid) => !previous.some((id) => id.toLowerCase() === episodeUuid),
+  );
+  if (newIds.length > 40) throw new ApiError(400, "Add at most 40 new episodes per request.");
+  const episodes = [];
+  for (let index = 0; index < newIds.length; index += 5) {
+    const batch = await Promise.all(
+      newIds.slice(index, index + 5).map((id) => accountEpisode(token, id)),
+    );
+    for (const episode of batch) {
+      const published = new Date(episode.published ?? "");
+      if (!Number.isFinite(published.getTime()) || !episode.title)
+        throw new ApiError(
+          502,
+          "Pocket Casts did not provide the fields needed for a playlist episode.",
+        );
+      episodes.push({
+        episode: episode.uuid,
+        podcast: episode.podcastUuid,
+        title: episode.title,
+        url: episode.url,
+        added: BigInt(Date.now()),
+        published: timestampFromDate(published),
+        podcastSlug: episode.podcastSlug,
+        episodeSlug: episode.slug,
+      });
+    }
+  }
+  const orderChanged =
+    order.length !== previous.length || order.some((item, index) => item !== previous[index]);
+  if (
+    original &&
+    !deleting &&
+    !orderChanged &&
+    title === original.title &&
+    (input.episodeUuids === undefined || original.sortType === 4)
+  )
+    return playlistView(original);
+  // Like Android, send the complete order and metadata for newly added episodes.
+  const value = {
+    uuid,
+    originalUuid: uuid,
+    title,
+    manual: true,
+    isDeleted: deleting,
+    episodeOrder: deleting ? previous : order,
+    episodes,
+    sortType: creating || input.episodeUuids !== undefined ? 4 : original?.sortType,
+    sortPosition:
+      original?.sortPosition ?? Math.max(0, ...current.map((item) => item.sortPosition ?? 0)) + 1,
+    iconId: original?.iconId,
+    showArchived: original?.showArchived,
+    allPodcasts: original?.allPodcasts,
+    podcastUuids: original?.podcastUuids,
+    audioVideo: original?.audioVideo,
+    notDownloaded: original?.notDownloaded,
+    downloaded: original?.downloaded,
+    finished: original?.finished,
+    partiallyPlayed: original?.partiallyPlayed,
+    unplayed: original?.unplayed,
+    starred: original?.starred,
+    filterHours: original?.filterHours,
+    filterDuration: original?.filterDuration,
+    longerThan: original?.longerThan,
+    shorterThan: original?.shorterThan,
+  };
+  await sync(token, await syncCursor(token), { record: { case: "playlist", value } });
+  const confirmed = (await playlists(token)).find(
+    (p) => playlistId(p).toLowerCase() === uuid.toLowerCase(),
+  );
+  if (deleting && !confirmed) return { playlistUuid: uuid, deleted: true };
+  if (
+    !deleting &&
+    confirmed?.manual &&
+    confirmed.title === title &&
+    confirmed.episodeOrder.length === order.length &&
+    confirmed.episodeOrder.every(
+      (item, index) => item.toLowerCase() === order[index].toLowerCase(),
+    ) &&
+    (input.episodeUuids === undefined || confirmed.sortType === 4)
+  )
+    return playlistView(confirmed);
+  throw new ApiError(502, "Pocket Casts did not confirm the playlist change.");
 }
 
 type QueueEpisode = { uuid: string; podcast?: string; title?: string; published?: string };
@@ -742,6 +1084,8 @@ async function upNext(token: string): Promise<QueueEpisode[]> {
 }
 
 async function queueRequest(token: string, url: URL, init: RequestInit) {
+  if (url.pathname === "/up-next" && init.method === "PUT")
+    return reorderQueue(token, uuidList(JSON.parse(String(init.body ?? "{}")).order, 1000));
   if (url.pathname === "/up-next" && init.method === "GET")
     return { episodes: await upNext(token) };
   const id = /^\/up-next\/([\da-f-]{36})$/i.exec(url.pathname)?.[1]?.toLowerCase();
@@ -808,6 +1152,22 @@ export async function dispatch(env: Env, url: URL, init: RequestInit): Promise<R
       if (!term) throw new ApiError(400, "Provide a podcast search term.");
       return Response.json(await searchPodcasts(term));
     }
+    if (url.pathname === "/starred" && init.method === "GET") {
+      const episodes = await starredEpisodes(await login(env));
+      const { items, ...pagination } = page(episodes, url);
+      return Response.json({
+        ...pagination,
+        episodes: items.map(({ uuid, podcastUuid, isDeleted }) => ({
+          uuid,
+          podcastUuid,
+          archived: isDeleted,
+        })),
+      });
+    }
+    if (url.pathname === "/bookmarks" || url.pathname.startsWith("/bookmarks/"))
+      return Response.json(await bookmarkRequest(await login(env), url, init));
+    if (url.pathname === "/playlists" || url.pathname.startsWith("/playlists/"))
+      return Response.json(await playlistRequest(await login(env), url, init));
     if (url.pathname === "/up-next" || url.pathname.startsWith("/up-next/")) {
       return Response.json(await queueRequest(await login(env), url, init));
     }

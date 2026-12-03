@@ -3,6 +3,15 @@ import { create, fromBinary, toBinary } from "@bufbuild/protobuf";
 import worker from "./src/index";
 import {
   SyncUpdateRequestSchema,
+  BookmarkResponseSchema,
+  BookmarksResponseSchema,
+  StarredEpisodesResponseSchema,
+  UpNextResponseSchema,
+  UpNextSyncRequestSchema,
+  PlaylistSyncResponseSchema,
+  UserPlaylistListResponseSchema,
+  type BookmarkResponse,
+  type PlaylistSyncResponse,
   SyncUpdateResponseSchema,
   UserPodcastListResponseSchema,
   UserPodcastResponseSchema,
@@ -219,6 +228,210 @@ test("Up Next and episode flags use the expected account contracts and read back
     expect(
       (await call("remove_from_up_next", { episodeUuid })).result.structuredContent.episodes,
     ).toEqual([]);
+  } finally {
+    globalThis.fetch = fetchBefore;
+  }
+});
+
+test("generated tools reorder the queue while preserving the player episode and page older episodes", async () => {
+  const fetchBefore = globalThis.fetch;
+  let order = [episodeUuid, folderUuid, memberUuid];
+  let writes = 0;
+  globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    if (path === "/user/login_pocket_casts") return Response.json({ accessToken: "fixture" });
+    if (path === "/up_next/list")
+      return Response.json({ episodes: order.map((uuid) => ({ uuid })) });
+    if (path === "/up_next/sync") {
+      const request = fromBinary(UpNextSyncRequestSchema, init?.body as Uint8Array);
+      for (const change of request.upNext?.changes ?? []) {
+        writes++;
+        expect(change.action).toBe(5);
+        expect(request.upNext?.serverModified).toBe(123n);
+        expect(change.episodes[0].uuid).toBe(episodeUuid);
+        order = change.episodes.map(({ uuid }) => uuid);
+      }
+      return new Response(
+        toBinary(
+          UpNextResponseSchema,
+          create(UpNextResponseSchema, {
+            serverModified: 123n,
+            episodes: order.map((uuid) => ({ uuid })),
+          }),
+        ),
+      );
+    }
+    if (path.startsWith("/mobile/show_notes/full/")) {
+      return Response.json({
+        podcast: { episodes: Array.from({ length: 205 }, (_, i) => ({ title: "Episode " + i })) },
+      });
+    }
+    throw new Error("Unexpected request " + path);
+  }, fetchBefore);
+  try {
+    expect(
+      (
+        await call("reorder_up_next", {
+          requestBody: { order: [memberUuid, folderUuid, episodeUuid] },
+        })
+      ).result.isError,
+    ).toBe(true);
+    expect(writes).toBe(0);
+    const reordered = await call("reorder_up_next", {
+      requestBody: { order: [episodeUuid, memberUuid, folderUuid] },
+    });
+    expect(
+      reordered.result.structuredContent.episodes.map(({ uuid }: { uuid: string }) => uuid),
+    ).toEqual(order);
+    expect(order).toEqual([episodeUuid, memberUuid, folderUuid]);
+    expect(writes).toBe(1);
+    const older = await call("list_episodes", { podcastUuid: newUuid, offset: 100, limit: 50 });
+    expect(older.result.structuredContent).toMatchObject({
+      nextOffset: 150,
+      total: 205,
+      episodes: expect.arrayContaining([{ title: "Episode 100", hasTranscript: false }]),
+    });
+    const final = await call("list_episodes", { podcastUuid: newUuid, offset: 200 });
+    expect(final.result.structuredContent.nextOffset).toBeNull();
+    expect(final.result.structuredContent.episodes).toHaveLength(5);
+  } finally {
+    globalThis.fetch = fetchBefore;
+  }
+});
+
+test("generated collection tools round trip native stars, bookmarks and manual playlists", async () => {
+  const fetchBefore = globalThis.fetch;
+  let starred = false;
+  const bookmarks = new Map<string, BookmarkResponse>();
+  const playlists = new Map<string, PlaylistSyncResponse>();
+  globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    if (path === "/user/login_pocket_casts") return Response.json({ accessToken: "fixture" });
+    if (path === "/user/last_sync_at") return Response.json({ lastSyncAt: "2026-12-03T10:00:00Z" });
+    if (path === "/user/episode") {
+      const { uuid } = JSON.parse(String(init?.body));
+      return Response.json({
+        uuid,
+        podcastUuid: newUuid,
+        title: "Episode",
+        published: "2026-12-03T10:00:00Z",
+      });
+    }
+    if (path === "/starred/list")
+      return new Response(
+        toBinary(
+          StarredEpisodesResponseSchema,
+          create(StarredEpisodesResponseSchema, {
+            episodes: starred ? [{ uuid: episodeUuid, podcastUuid: newUuid }] : [],
+          }),
+        ),
+      );
+    if (path === "/user/bookmark/list")
+      return new Response(
+        toBinary(
+          BookmarksResponseSchema,
+          create(BookmarksResponseSchema, { bookmarks: [...bookmarks.values()] }),
+        ),
+      );
+    if (path === "/user/playlist/list")
+      return new Response(
+        toBinary(
+          UserPlaylistListResponseSchema,
+          create(UserPlaylistListResponseSchema, { playlists: [...playlists.values()] }),
+        ),
+      );
+    if (path === "/user/sync/update") {
+      const request = fromBinary(SyncUpdateRequestSchema, init?.body as Uint8Array);
+      for (const { record } of request.records) {
+        if (record.case === "episode") {
+          expect(record.value.starredModified).toBeGreaterThan(0n);
+          starred = record.value.starred ?? starred;
+        }
+        if (record.case === "bookmark") {
+          const { bookmarkUuid, podcastUuid, episodeUuid, createdAt, time, title, isDeleted } =
+            record.value;
+          if (isDeleted) bookmarks.delete(bookmarkUuid);
+          else
+            bookmarks.set(
+              bookmarkUuid,
+              create(BookmarkResponseSchema, {
+                bookmarkUuid,
+                podcastUuid,
+                episodeUuid,
+                createdAt,
+                time,
+                title,
+              }),
+            );
+        }
+        if (record.case === "playlist") {
+          const { uuid, originalUuid, title, episodeOrder, episodes, isDeleted, manual, sortType } =
+            record.value;
+          expect(uuid).toBe(originalUuid);
+          if (!playlists.has(uuid))
+            expect(episodes.map(({ episode }) => episode)).toEqual(episodeOrder);
+          if (isDeleted) playlists.delete(uuid);
+          else
+            playlists.set(
+              uuid,
+              create(PlaylistSyncResponseSchema, {
+                uuid,
+                originalUuid,
+                title,
+                episodeOrder,
+                manual,
+                sortType,
+              }),
+            );
+        }
+      }
+      return new Response(toBinary(SyncUpdateResponseSchema, create(SyncUpdateResponseSchema)));
+    }
+    throw new Error("Unexpected request " + path);
+  }, fetchBefore);
+  const tool = async (name: string, args: object = {}) => {
+    const { result } = await call(name, args);
+    expect(result.isError).not.toBe(true);
+    return result.structuredContent;
+  };
+  try {
+    expect(
+      (await tool("update_episode_status", { episodeUuid, requestBody: { starred: true } }))
+        .starred,
+    ).toBe(true);
+    expect((await tool("list_starred")).episodes[0].uuid).toBe(episodeUuid);
+    expect(
+      (await tool("update_episode_status", { episodeUuid, requestBody: { starred: false } }))
+        .starred,
+    ).toBe(false);
+
+    const data = { episodeUuid, time: 12, title: "Bookmark" };
+    const { bookmarkUuid } = await tool("create_bookmark", { requestBody: data });
+    expect((await tool("create_bookmark", { requestBody: data })).bookmarkUuid).toBe(bookmarkUuid);
+    expect((await tool("list_bookmarks", { episodeUuid })).total).toBe(1);
+    expect(
+      (await tool("edit_bookmark", { bookmarkUuid, requestBody: { title: "Renamed" } })).title,
+    ).toBe("Renamed");
+    expect((await tool("delete_bookmark", { bookmarkUuid })).deleted).toBe(true);
+
+    const { playlistUuid } = await tool("create_playlist", {
+      requestBody: { title: "Queue", episodeUuids: [episodeUuid, memberUuid] },
+    });
+    expect((await tool("list_playlists")).total).toBe(1);
+    expect(
+      (
+        await tool("edit_playlist", {
+          playlistUuid,
+          requestBody: { episodeUuids: [memberUuid, episodeUuid] },
+        })
+      ).episodeUuids,
+    ).toEqual([memberUuid, episodeUuid]);
+    expect((await tool("get_playlist", { playlistUuid })).title).toBe("Queue");
+    expect(
+      (await tool("edit_playlist", { playlistUuid, requestBody: { episodeUuids: [] } }))
+        .episodeUuids,
+    ).toEqual([]);
+    expect((await tool("delete_playlist", { playlistUuid })).deleted).toBe(true);
   } finally {
     globalThis.fetch = fetchBefore;
   }
