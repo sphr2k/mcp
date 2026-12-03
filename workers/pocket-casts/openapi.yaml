@@ -127,6 +127,37 @@ paths:
           schema: { type: integer, minimum: 0 }
       responses:
         "200": { description: Transcript page and next offset when more text is available. }
+  /transcripts/search:
+    get:
+      operationId: search_transcripts
+      summary: Search indexed Medical podcast transcripts and episode titles with optional typo tolerance.
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 120 }
+        - name: fuzzy
+          in: query
+          schema: { type: boolean, default: true }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50 }
+        - name: podcastUuid
+          in: query
+          schema: { type: string, format: uuid }
+      responses:
+        "200": { description: Ranked passages with transcript snippets and timestamps. }
+  /transcripts/status:
+    get:
+      operationId: get_transcript_index_status
+      summary: Show Medical podcast transcript index coverage and pending work.
+      responses:
+        "200":
+          {
+            description: Counts of scoped podcasts,
+            indexed episodes and passages,
+            and pending imports.,
+          }
   /history:
     get:
       operationId: list_listening_history

@@ -99,6 +99,16 @@ const worker = common
         services: z
           .record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.object({ worker: id }).strict())
           .optional(),
+        durableObjects: z
+          .record(
+            z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
+            z
+              .object({
+                className: z.string().regex(/^[A-Za-z_$][A-Za-z0-9_$]*$/),
+              })
+              .strict(),
+          )
+          .optional(),
         r2: z
           .record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.object({ bucket: id }).strict())
           .optional(),

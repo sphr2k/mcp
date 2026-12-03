@@ -1,3 +1,4 @@
+import { indexRequest, transcriptIndexBinding } from "./transcript-index.js";
 import {
   historyBinding,
   historyExportBinding,
@@ -42,7 +43,8 @@ const home = "973df93c-e4dc-41fb-879e-0c7b532ebb70";
 const binary = "application/octet-stream";
 const json = "application/json";
 export type HistoryEnv = { [historyBinding]?: R2Bucket; [historyExportBinding]?: R2Bucket };
-type Env = Record<string, string | undefined> & HistoryEnv;
+type Env = Record<string, string | undefined> &
+  HistoryEnv & { [transcriptIndexBinding]?: DurableObjectNamespace };
 
 class ApiError extends Error {
   constructor(
@@ -117,6 +119,18 @@ async function library(token: string, withTitles = false) {
       web?.podcasts?.map(({ uuid, title, author, slug }) => [uuid, { title, author, slug }]),
     ),
   };
+}
+
+export async function transcriptScope(credentials?: string) {
+  const token = await login({ POCKETS_CAST_CREDENTIALS: credentials });
+  const { folders, podcasts, metadata } = await library(token, true);
+  const folder =
+    folders.find(({ name }) => name.toLowerCase() === "medizin") ??
+    folders.find(({ name }) => name.toLowerCase() === "medical");
+  if (!folder) throw new ApiError(404, "Medical folder not found.");
+  return podcasts
+    .filter(({ folderUuid }) => folderUuid === folder.folderUuid)
+    .map(({ uuid }) => ({ uuid, title: metadata.get(uuid)?.title }));
 }
 
 async function syncCursor(token: string) {
@@ -1368,6 +1382,14 @@ export async function dispatch(env: Env, url: URL, init: RequestInit): Promise<R
   try {
     if (url.origin !== "https://pocket-casts.invalid")
       throw new ApiError(400, "Invalid API origin.");
+    if (
+      init.method === "GET" &&
+      ["/transcripts/search", "/transcripts/status"].includes(url.pathname)
+    ) {
+      const index = env[transcriptIndexBinding];
+      if (!index) throw new ApiError(503, "Transcript index is unavailable.");
+      return indexRequest(index, url.pathname.slice("/transcripts".length) + url.search);
+    }
     if (url.pathname === "/search" && init.method === "GET") {
       const term = url.searchParams.get("term")?.trim();
       if (!term) throw new ApiError(400, "Provide a podcast search term.");

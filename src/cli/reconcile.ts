@@ -333,9 +333,15 @@ export function prepareBuild(server: WorkerServer, source: PreparedSource) {
     "/",
   );
   if (!importPath.startsWith(".")) importPath = "./" + importPath;
+  const durableClasses = [
+    ...new Set(Object.values(server.worker.durableObjects ?? {}).map(({ className }) => className)),
+  ];
   writeFileSync(
     wrapperPath,
     `import upstream from ${JSON.stringify(importPath)};\n` +
+      (durableClasses.length
+        ? `export { ${durableClasses.join(", ")} } from ${JSON.stringify(importPath)};\n`
+        : "") +
       `export default { fetch(request: Request, env: unknown, ctx: { access?: unknown }) {\n` +
       `  if (!ctx?.access) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "Content-Type": "application/json", "Cache-Control": "no-store" } });\n` +
       `  return upstream.fetch(request, env, ctx);\n` +

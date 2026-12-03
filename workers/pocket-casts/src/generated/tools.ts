@@ -278,6 +278,55 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     },
   ],
   [
+    "search_transcripts",
+    {
+      name: "search_transcripts",
+      title:
+        "Search indexed Medical podcast transcripts and episode titles with optional typo tolerance.",
+      description: `Search indexed Medical podcast transcripts and episode titles with optional typo tolerance.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          q: { type: "string", minLength: 1, maxLength: 120 },
+          fuzzy: { type: "boolean", default: true },
+          limit: { type: "integer", minimum: 1, maximum: 50 },
+          podcastUuid: { type: "string", format: "uuid" },
+        },
+        required: ["q"],
+      },
+      method: "get",
+      pathTemplate: "/transcripts/search",
+      executionParameters: [
+        { name: "q", in: "query" },
+        { name: "fuzzy", in: "query" },
+        { name: "limit", in: "query" },
+        { name: "podcastUuid", in: "query" },
+      ],
+      requestBodyContentType: undefined,
+      securityRequirements: [],
+      tags: [],
+      deprecated: false,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+  ],
+  [
+    "get_transcript_index_status",
+    {
+      name: "get_transcript_index_status",
+      title: "Show Medical podcast transcript index coverage and pending work.",
+      description: `Show Medical podcast transcript index coverage and pending work.`,
+      inputSchema: { type: "object", properties: {} },
+      method: "get",
+      pathTemplate: "/transcripts/status",
+      executionParameters: [],
+      requestBodyContentType: undefined,
+      securityRequirements: [],
+      tags: [],
+      deprecated: false,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+  ],
+  [
     "list_listening_history",
     {
       name: "list_listening_history",

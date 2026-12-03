@@ -42,6 +42,11 @@ export async function buildWorkers(root: string) {
           service: target.worker,
           environment: "production",
         })),
+        ...Object.entries(worker.durableObjects ?? {}).map(([name, value]) => ({
+          name,
+          type: "durable_object_namespace",
+          class_name: value.className,
+        })),
         ...Object.entries(worker.r2 ?? {}).map(([name, target]) => ({
           name,
           type: "r2_bucket",
@@ -57,6 +62,13 @@ export async function buildWorkers(root: string) {
           compatibility_date: worker.compatibilityDate,
           compatibility_flags: worker.compatibilityFlags,
           bindings,
+          exports: Object.fromEntries(
+            [
+              ...new Set(
+                Object.values(worker.durableObjects ?? {}).map(({ className }) => className),
+              ),
+            ].map((className) => [className, { type: "durable-object", storage: "sqlite" }]),
+          ),
           secret_names: Object.fromEntries(
             Object.entries(worker.secrets).map(([name, reference]) => [name, reference.env]),
           ),

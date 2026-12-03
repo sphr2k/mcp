@@ -1,4 +1,6 @@
-import { weeklyHistory } from "./api";
+import { indexRequest, transcriptIndexBinding } from "./transcript-index";
+export { TranscriptIndex } from "./transcript-index";
+import { transcriptScope, weeklyHistory } from "./api";
 import { historyBinding, historyExportBinding } from "./history";
 import worker from "./generated/index";
 
@@ -13,6 +15,7 @@ type Env = {
   POCKET_CASTS_EXPORT_SIGNER?: string;
   HISTORY?: R2Bucket;
   HISTORY_EXPORTS?: R2Bucket;
+  TRANSCRIPT_INDEX?: DurableObjectNamespace;
 };
 export default {
   async fetch(request: Request, env: Env, ctx: AccessContext) {
@@ -22,12 +25,32 @@ export default {
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
       });
     }
+    const path = new URL(request.url).pathname;
+    if (
+      request.method === "POST" &&
+      ["/mcp/transcript-import", "/mcp/transcript-import/scope"].includes(path)
+    ) {
+      if (!env.TRANSCRIPT_INDEX) return new Response(null, { status: 503 });
+      if (Number(request.headers.get("content-length")) > 4_000_000)
+        return new Response(null, { status: 413 });
+      try {
+        const scope = path.endsWith("/scope");
+        return await indexRequest(
+          env.TRANSCRIPT_INDEX,
+          scope ? "/scope" : "/import",
+          scope ? await transcriptScope(env.POCKETS_CAST_CREDENTIALS) : await request.json(),
+        );
+      } catch {
+        return Response.json({ error: "Transcript import failed." }, { status: 502 });
+      }
+    }
     const ephemeral = crypto.randomUUID() + crypto.randomUUID();
     const headers = new Headers(request.headers);
     headers.set("Authorization", "Bearer " + ephemeral);
     const response = await worker.fetch(new Request(request, { headers }), {
       POCKETS_CAST_CREDENTIALS: env.POCKETS_CAST_CREDENTIALS,
       [historyBinding]: env.HISTORY,
+      [transcriptIndexBinding]: env.TRANSCRIPT_INDEX,
       POCKET_CASTS_EXPORT_SIGNER: env.POCKET_CASTS_EXPORT_SIGNER,
       [historyExportBinding]: env.HISTORY_EXPORTS,
       MCP_AUTH_TOKEN: ephemeral,
@@ -39,9 +62,16 @@ export default {
     return result;
   },
   async scheduled(controller: ScheduledController, env: Env) {
-    await weeklyHistory(
-      { POCKETS_CAST_CREDENTIALS: env.POCKETS_CAST_CREDENTIALS, [historyBinding]: env.HISTORY },
-      controller.scheduledTime,
-    );
+    await Promise.all([
+      weeklyHistory(
+        { POCKETS_CAST_CREDENTIALS: env.POCKETS_CAST_CREDENTIALS, [historyBinding]: env.HISTORY },
+        controller.scheduledTime,
+      ),
+      env.TRANSCRIPT_INDEX &&
+        transcriptScope(env.POCKETS_CAST_CREDENTIALS).then(async (shows) => {
+          const result = await indexRequest(env.TRANSCRIPT_INDEX!, "/sync", shows);
+          if (!result.ok) throw new Error("Could not schedule transcript sync.");
+        }),
+    ]);
   },
 };

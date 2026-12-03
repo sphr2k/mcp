@@ -70,6 +70,7 @@ test("the native deployment wrapper forwards Cron events but still gates HTTP", 
     await Bun.write(
       join(path, server.worker.entrypoint),
       `
+      export class TranscriptIndex {}
       export default {
         fetch() { return new Response("upstream"); },
         scheduled(controller, env, ctx) { return [controller, env, ctx]; },
@@ -77,7 +78,8 @@ test("the native deployment wrapper forwards Cron events but still gates HTTP", 
     `,
     );
     const { entrypoint } = prepareBuild(server, { path, fingerprint: "fixture", cleanup() {} });
-    const { default: worker } = await import(join(path, entrypoint));
+    const { default: worker, TranscriptIndex } = await import(join(path, entrypoint));
+    expect(TranscriptIndex.name).toBe("TranscriptIndex");
     const controller = { cron: "0 5 * * MON" };
     const env = { HISTORY: {} };
     const ctx = {};
