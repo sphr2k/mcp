@@ -13,6 +13,7 @@ export type HistoryRow = {
 };
 
 type Snapshot = { key: string; syncedAt: string; count: number };
+type YearSnapshot = Snapshot & { year: number };
 const pointer = (year: number) => `${root}/${year}/latest.json`;
 
 export function historyYear(value: number, current = new Date().getUTCFullYear()) {
@@ -112,4 +113,117 @@ export async function readHistory(
     entries: page.slice(0, limit),
     nextOffset: page.length > limit ? offset + limit : null,
   };
+}
+
+export async function archiveSnapshots(bucket: R2Bucket, fromYear: number, toYear: number) {
+  const years = Array.from({ length: toYear - fromYear + 1 }, (_, index) => toYear - index);
+  const snapshots: YearSnapshot[] = [];
+  const missingYears: number[] = [];
+  for (const year of years) {
+    const object = await bucket.get(pointer(year));
+    if (object) snapshots.push({ year, ...(await object.json<Snapshot>()) });
+    else missingYears.push(year);
+  }
+  return { snapshots, missingYears };
+}
+
+export async function archiveRows(bucket: R2Bucket, snapshot: YearSnapshot, podcastUuid?: string) {
+  const object = await bucket.get(snapshot.key);
+  if (!object) throw new Error("Pocket Casts history snapshot is missing.");
+  const bytes = await object.arrayBuffer();
+  const file = {
+    byteLength: bytes.byteLength,
+    async slice(start: number, end?: number) {
+      return bytes.slice(start, end);
+    },
+  };
+  if (snapshot.count === 0) return [];
+  return parquetReadObjects({
+    file,
+    columns: ["episodeUuid", "podcastUuid", "title", "modifiedAt"],
+    ...(podcastUuid ? { filter: { podcastUuid: { $eq: podcastUuid } } } : {}),
+  }) as Promise<HistoryRow[]>;
+}
+
+const downloadPath = "/mcp/history-export/";
+const ticketPrefix = "history/exports/";
+type ExportTicket = {
+  snapshots: YearSnapshot[];
+  podcastUuid?: string;
+  gzip: boolean;
+};
+
+export const historyDownloadOrigin = Symbol("Pocket Casts download origin");
+
+export async function createHistoryExport(
+  bucket: R2Bucket,
+  origin: string,
+  snapshots: YearSnapshot[],
+  podcastUuid: string | undefined,
+  gzip: boolean,
+) {
+  let count = 0;
+  for (const snapshot of snapshots) {
+    count += podcastUuid
+      ? (await archiveRows(bucket, snapshot, podcastUuid)).length
+      : snapshot.count;
+  }
+  const expiry = Date.now() + 15 * 60_000;
+  const id = `${expiry}-${crypto.randomUUID()}`;
+  const ticket: ExportTicket = { snapshots, podcastUuid, gzip };
+  await bucket.put(ticketPrefix + id, JSON.stringify(ticket));
+  return {
+    url: new URL(downloadPath + id, origin).href,
+    expiresAt: new Date(expiry).toISOString(),
+    format: gzip ? "ndjson.gz" : "ndjson",
+    count,
+    snapshots: snapshots.map(({ year, syncedAt }) => ({ year, syncedAt })),
+  };
+}
+
+export async function pruneHistoryExports(bucket: R2Bucket, now: number) {
+  const page = await bucket.list({ prefix: ticketPrefix, limit: 1000 });
+  const expired = page.objects
+    .filter(({ key }) => Number(key.slice(ticketPrefix.length, ticketPrefix.length + 13)) <= now)
+    .map(({ key }) => key);
+  if (expired.length) await bucket.delete(expired);
+}
+
+export async function downloadHistory(request: Request, bucket: R2Bucket | undefined) {
+  const path = new URL(request.url).pathname;
+  if (!path.startsWith(downloadPath)) return undefined;
+  const headers = { "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" };
+  if (request.method !== "GET")
+    return new Response(null, { status: 405, headers: { ...headers, Allow: "GET" } });
+  if (!bucket) return new Response(null, { status: 503, headers });
+  const id = path.slice(downloadPath.length);
+  const match = /^(\d{13})-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.exec(id);
+  if (!match || Number(match[1]) <= Date.now()) return new Response(null, { status: 404, headers });
+  const object = await bucket.get(ticketPrefix + id);
+  if (!object) return new Response(null, { status: 404, headers });
+  const { snapshots, podcastUuid, gzip } = await object.json<ExportTicket>();
+  // Check that every pinned object exists before sending headers.
+  for (const snapshot of snapshots) {
+    if (!(await bucket.head(snapshot.key))) return new Response(null, { status: 503, headers });
+  }
+  const encoder = new TextEncoder();
+  const years = snapshots[Symbol.iterator]();
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      for (let next = years.next(); !next.done; next = years.next()) {
+        const rows = await archiveRows(bucket, next.value, podcastUuid);
+        if (!rows.length) continue;
+        controller.enqueue(encoder.encode(rows.map((row) => JSON.stringify(row) + "\n").join("")));
+        return;
+      }
+      controller.close();
+    },
+  });
+  return new Response(gzip ? body.pipeThrough(new CompressionStream("gzip")) : body, {
+    headers: {
+      ...headers,
+      "Content-Type": gzip ? "application/gzip" : "application/x-ndjson; charset=utf-8",
+      "Content-Disposition": `attachment; filename="pocket-casts-history.ndjson${gzip ? ".gz" : ""}"`,
+    },
+  });
 }

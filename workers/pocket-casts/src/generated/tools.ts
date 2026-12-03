@@ -312,6 +312,76 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     },
   ],
   [
+    "get_listening_stats",
+    {
+      name: "get_listening_stats",
+      title: "Rank current subscriptions by recorded listening activity, least active first.",
+      description: `Rank current subscriptions by recorded listening activity, least active first.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          days: {
+            type: "integer",
+            minimum: 1,
+            maximum: 3650,
+            description: "Recent listening window in days. Defaults to 180.",
+          },
+          offset: { type: "integer", minimum: 0 },
+          limit: { type: "integer", minimum: 1, maximum: 100 },
+        },
+      },
+      method: "get",
+      pathTemplate: "/history/stats",
+      executionParameters: [
+        { name: "days", in: "query" },
+        { name: "offset", in: "query" },
+        { name: "limit", in: "query" },
+      ],
+      requestBodyContentType: undefined,
+      securityRequirements: [],
+      tags: [],
+      deprecated: false,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+  ],
+  [
+    "export_listening_history",
+    {
+      name: "export_listening_history",
+      title: "Create a short-lived Cloudflare Access-protected NDJSON history download.",
+      description: `Create a short-lived Cloudflare Access-protected NDJSON history download.`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          requestBody: {
+            type: "object",
+            additionalProperties: false,
+            properties: {
+              fromYear: { type: "integer", minimum: 2018 },
+              toYear: { type: "integer", minimum: 2018 },
+              podcastUuid: { type: "string", format: "uuid" },
+              format: { type: "string", enum: ["ndjson.gz", "ndjson"], default: "ndjson.gz" },
+            },
+            description: "The JSON request body.",
+          },
+        },
+      },
+      method: "post",
+      pathTemplate: "/history/export",
+      executionParameters: [],
+      requestBodyContentType: "application/json",
+      securityRequirements: [],
+      tags: [],
+      deprecated: false,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+  ],
+  [
     "refresh_listening_history",
     {
       name: "refresh_listening_history",

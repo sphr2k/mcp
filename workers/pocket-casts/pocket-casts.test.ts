@@ -187,9 +187,21 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
   const originalFetch = globalThis.fetch;
   const loadedYears: number[] = [];
   let fail = false;
+  const unheardUuid = "ccafb410-6e15-48be-be12-640541594df2";
   globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
     if (path === "/user/login_pocket_casts") return Response.json({ accessToken: "fixture" });
+    if (path === "/user/podcast/list") {
+      const podcasts = [{ uuid: podcastUuid }, { uuid: unheardUuid }];
+      if (new Headers(init?.headers).get("content-type") === "application/json")
+        return Response.json({ podcasts: podcasts.map((p) => ({ ...p, title: "Fixture" })) });
+      return new Response(
+        toBinary(
+          UserPodcastListResponseSchema,
+          create(UserPodcastListResponseSchema, { podcasts }),
+        ),
+      );
+    }
     if (path !== "/history/year") throw new Error("Unexpected route");
     const { year } = JSON.parse(String(init?.body));
     loadedYears.push(year);
@@ -244,11 +256,62 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
     const stillReadable = await call("list_listening_history", { year: 2018 });
     expect(stillReadable.structuredContent.syncedAt).toBe(latest.structuredContent.syncedAt);
     expect(stillReadable.structuredContent.entries).toHaveLength(2);
+    const stats = (await call("get_listening_stats", { limit: 1 })).structuredContent;
+    expect(stats).toMatchObject({
+      total: 2,
+      nextOffset: 1,
+      withoutRecordedHistory: 1,
+      archivedYears: [2019, 2018],
+      podcasts: [{ podcastUuid: unheardUuid, episodesInArchive: 0 }],
+    });
+    const listened = (await call("get_listening_stats", { offset: 1 })).structuredContent
+      .podcasts[0];
+    expect(listened).toMatchObject({ podcastUuid, episodesInArchive: 1, episodesInWindow: 0 });
+    expect((await call("export_listening_history")).isError).toBe(true);
+    const raw = await call("export_listening_history", {
+      requestBody: {
+        fromYear: 2018,
+        toYear: 2019,
+        podcastUuid,
+      },
+    });
+    const { url, count, format } = raw.structuredContent;
+    expect({ count, format }).toEqual({ count: 2, format: "ndjson.gz" });
+    expect((await worker.fetch(new Request(url), env, {})).status).toBe(401);
+    const downloaded = await worker.fetch(new Request(url), env, { access: {} });
+    expect(downloaded.headers.get("content-type")).toBe("application/gzip");
+    const rows = new TextDecoder()
+      .decode(Bun.gunzipSync(new Uint8Array(await downloaded.arrayBuffer())))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(rows.map((row) => row.podcastUuid)).toEqual([podcastUuid, podcastUuid]);
+    expect(rows[0].modifiedAt > rows[1].modifiedAt).toBe(true);
+    const empty = (
+      await call("export_listening_history", {
+        requestBody: {
+          fromYear: 2018,
+          toYear: 2019,
+          podcastUuid: unheardUuid,
+          format: "ndjson",
+        },
+      })
+    ).structuredContent;
+    expect(empty.count).toBe(0);
+    expect(await (await worker.fetch(new Request(empty.url), env, { access: {} })).text()).toBe("");
+    const elapsed = new URL(url);
+    elapsed.pathname = elapsed.pathname.replace(/\d{13}/, String(Date.now() - 1000));
+    const key = "history/exports/" + new URL(url).pathname.split("/").at(-1);
+    const expiredKey = "history/exports/" + elapsed.pathname.split("/").at(-1);
+    const ticket = await bucket.get(key);
+    expect(ticket).not.toBeNull();
+    await bucket.put(expiredKey, await ticket!.text());
+    expect((await worker.fetch(new Request(elapsed), env, { access: {} })).status).toBe(404);
   } finally {
     globalThis.fetch = originalFetch;
     await runtime.dispose();
   }
-});
+}, 15_000);
 
 test("folder colors round-trip through generated create and update tools", async () => {
   const env = { POCKETS_CAST_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}' };

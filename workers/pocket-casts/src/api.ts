@@ -1,5 +1,10 @@
 import {
   historyBinding,
+  historyDownloadOrigin,
+  firstHistoryYear,
+  archiveSnapshots,
+  archiveRows,
+  createHistoryExport,
   historyYear,
   publishYear,
   readHistory,
@@ -32,7 +37,7 @@ const catalog = "https://podcast-api.pocketcasts.com";
 const home = "973df93c-e4dc-41fb-879e-0c7b532ebb70";
 const binary = "application/octet-stream";
 const json = "application/json";
-export type HistoryEnv = { [historyBinding]?: R2Bucket };
+export type HistoryEnv = { [historyBinding]?: R2Bucket; [historyDownloadOrigin]?: string };
 type Env = Record<string, string | undefined> & HistoryEnv;
 
 class ApiError extends Error {
@@ -630,9 +635,89 @@ export async function weeklyHistory(env: Env, scheduledTime: number) {
   );
 }
 
+async function listeningStats(env: Env, bucket: R2Bucket, url: URL, current: number) {
+  const days = Number(url.searchParams.get("days") ?? 180);
+  if (!Number.isInteger(days) || days < 1 || days > 3650)
+    throw new ApiError(400, "Provide a listening window from 1 to 3650 days.");
+  const cutoff = new Date(Date.now() - days * 86_400_000).toISOString();
+  const [{ podcasts, metadata }, archive] = await Promise.all([
+    login(env).then((token) => library(token, true)),
+    archiveSnapshots(bucket, firstHistoryYear, current),
+  ]);
+  const followed = new Map(
+    podcasts.map(({ uuid, folderUuid, dateAdded }) => [
+      uuid.toLowerCase(),
+      {
+        podcastUuid: uuid,
+        title: metadata.get(uuid)?.title,
+        folderUuid: folderUuid && folderUuid !== home ? folderUuid : null,
+        subscribedAt: dateAdded ? new Date(Number(dateAdded.seconds) * 1000).toISOString() : null,
+        episodes: new Set<string>(),
+        recent: new Set<string>(),
+        lastListenedAt: null as string | null,
+      },
+    ]),
+  );
+  for (const snapshot of archive.snapshots) {
+    for (const row of await archiveRows(bucket, snapshot)) {
+      const podcast = followed.get(row.podcastUuid.toLowerCase());
+      if (!podcast) continue;
+      const episode = row.episodeUuid.toLowerCase();
+      podcast.episodes.add(episode);
+      if (row.modifiedAt >= cutoff) podcast.recent.add(episode);
+      if (!podcast.lastListenedAt || row.modifiedAt > podcast.lastListenedAt)
+        podcast.lastListenedAt = row.modifiedAt;
+    }
+  }
+  const ranked = [...followed.values()]
+    .map(({ episodes, recent, ...info }) => ({
+      ...info,
+      episodesInArchive: episodes.size,
+      episodesInWindow: recent.size,
+    }))
+    .sort(
+      (a, b) =>
+        a.episodesInWindow - b.episodesInWindow ||
+        (a.lastListenedAt ?? "").localeCompare(b.lastListenedAt ?? "") ||
+        a.podcastUuid.localeCompare(b.podcastUuid),
+    );
+  const { items, ...pagination } = page(ranked, url);
+  return {
+    ...pagination,
+    days,
+    cutoff,
+    podcasts: items,
+    withoutRecordedHistory: ranked.filter((podcast) => podcast.episodesInArchive === 0).length,
+    inactiveWithHistory: ranked.filter(
+      (podcast) => podcast.episodesInArchive > 0 && podcast.episodesInWindow === 0,
+    ).length,
+    archivedYears: archive.snapshots.map(({ year }) => year),
+    missingYears: archive.missingYears,
+    snapshotTimes: archive.snapshots.map(({ year, syncedAt }) => ({ year, syncedAt })),
+  };
+}
+
 async function historyRequest(env: Env, url: URL, init: RequestInit) {
   const bucket = historyBucket(env);
   const current = new Date().getUTCFullYear();
+  if (url.pathname === "/history/stats" && init.method === "GET")
+    return listeningStats(env, bucket, url, current);
+  if (url.pathname === "/history/export" && init.method === "POST") {
+    const input = JSON.parse(String(init.body ?? "{}"));
+    const fromYear = historyYear(input.fromYear ?? firstHistoryYear, current);
+    const toYear = historyYear(input.toYear ?? current, current);
+    const format = input.format ?? "ndjson.gz";
+    if (!fromYear || !toYear || fromYear > toYear || !["ndjson", "ndjson.gz"].includes(format))
+      throw new ApiError(400, "Invalid archive date range or format.");
+    const podcastUuid =
+      input.podcastUuid === undefined ? undefined : uuidList([input.podcastUuid], 1)[0];
+    const origin = env[historyDownloadOrigin];
+    if (!origin) throw new ApiError(503, "Pocket Casts archive download is unavailable.");
+    const { snapshots, missingYears } = await archiveSnapshots(bucket, fromYear, toYear);
+    if (missingYears.length)
+      throw new ApiError(409, `Missing archive snapshots for ${missingYears.join(", ")}.`);
+    return createHistoryExport(bucket, origin, snapshots, podcastUuid, format === "ndjson.gz");
+  }
   if (url.pathname === "/history/refresh" && init.method === "POST") {
     const input = JSON.parse(String(init.body ?? "{}"));
     const year = historyYear(input.year ?? current, current);

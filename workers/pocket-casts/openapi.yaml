@@ -148,6 +148,47 @@ paths:
       responses:
         "200": { description: Snapshot timestamp, history entries, and pagination offset. }
         "404": { description: No snapshot has been published for this year. }
+  /history/stats:
+    get:
+      operationId: get_listening_stats
+      summary: Rank current subscriptions by recorded listening activity, least active first.
+      parameters:
+        - name: days
+          in: query
+          description: Recent listening window in days. Defaults to 180.
+          schema: { type: integer, minimum: 1, maximum: 3650 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100 }
+      responses:
+        "200":
+          {
+            description: Distinct recorded episodes per subscribed podcast,
+            last activity,
+            coverage,
+            and pagination.,
+          }
+  /history/export:
+    post:
+      operationId: export_listening_history
+      summary: Create a short-lived Cloudflare Access-protected NDJSON history download.
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                fromYear: { type: integer, minimum: 2018 }
+                toYear: { type: integer, minimum: 2018 }
+                podcastUuid: { type: string, format: uuid }
+                format: { type: string, enum: [ndjson.gz, ndjson], default: ndjson.gz }
+      responses:
+        "200": { description: Export URL, expiry, row count, format, and included snapshots. }
+        "409": { description: One or more years are missing from the archive. }
   /history/refresh:
     post:
       operationId: refresh_listening_history
