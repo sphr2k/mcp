@@ -333,9 +333,7 @@ export function prepareBuild(server: WorkerServer, source: PreparedSource) {
     "/",
   );
   if (!importPath.startsWith(".")) importPath = "./" + importPath;
-  const durableClasses = [
-    ...new Set(Object.values(server.worker.durableObjects ?? {}).map(({ className }) => className)),
-  ];
+  const durableClasses = [...new Set(server.worker.durableObjects ?? [])];
   writeFileSync(
     wrapperPath,
     `import upstream from ${JSON.stringify(importPath)};\n` +

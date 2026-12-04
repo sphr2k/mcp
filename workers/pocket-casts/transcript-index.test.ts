@@ -11,13 +11,18 @@ test("the SQLite Durable Object indexes transcripts and expands misspelled medic
   await Bun.write(
     entrypoint,
     `
-    export { TranscriptIndex } from ${JSON.stringify(import.meta.dir + "/src/transcript-index.ts")};
-    export default { fetch(request, env) {
-      return env.INDEX.get(env.INDEX.idFromName("library")).fetch(request);
+    export { TranscriptIndex } from ${JSON.stringify(import.meta.dir + "/src/transcript-object.ts")};
+    export default { fetch(request, env, ctx) {
+      const index = ctx.exports.TranscriptIndex;
+      return index.get(index.idFromName("library")).fetch(request);
     }};
   `,
   );
-  const bundle = await Bun.build({ entrypoints: [entrypoint], target: "browser" });
+  const bundle = await Bun.build({
+    entrypoints: [entrypoint],
+    target: "browser",
+    external: ["cloudflare:workers"],
+  });
   await rm(fixture, { recursive: true, force: true });
   expect(bundle.success).toBe(true);
   const source = await bundle.outputs[0].text();

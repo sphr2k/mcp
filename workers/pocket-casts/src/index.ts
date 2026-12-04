@@ -1,5 +1,4 @@
 import { indexRequest, transcriptIndexBinding } from "./transcript-index";
-export { TranscriptIndex } from "./transcript-index";
 import { transcriptScope, weeklyHistory } from "./api";
 import { historyBinding, historyExportBinding } from "./history";
 import worker from "./generated/index";
@@ -9,13 +8,12 @@ import worker from "./generated/index";
  * verification using a fresh request-scoped ephemeral value. Never accept
  * caller-supplied Authorization or persistent gateway bearer secrets.
  */
-type AccessContext = { access?: unknown };
+type AccessContext = { access?: unknown; exports?: { TranscriptIndex?: DurableObjectNamespace } };
 type Env = {
   POCKETS_CAST_CREDENTIALS?: string;
   POCKET_CASTS_EXPORT_SIGNER?: string;
   HISTORY?: R2Bucket;
   HISTORY_EXPORTS?: R2Bucket;
-  TRANSCRIPT_INDEX?: DurableObjectNamespace;
 };
 export default {
   async fetch(request: Request, env: Env, ctx: AccessContext) {
@@ -25,18 +23,19 @@ export default {
         headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
       });
     }
+    const index = ctx.exports?.TranscriptIndex;
     const path = new URL(request.url).pathname;
     if (
       request.method === "POST" &&
       ["/mcp/transcript-import", "/mcp/transcript-import/scope"].includes(path)
     ) {
-      if (!env.TRANSCRIPT_INDEX) return new Response(null, { status: 503 });
+      if (!index) return new Response(null, { status: 503 });
       if (Number(request.headers.get("content-length")) > 4_000_000)
         return new Response(null, { status: 413 });
       try {
         const scope = path.endsWith("/scope");
         return await indexRequest(
-          env.TRANSCRIPT_INDEX,
+          index,
           scope ? "/scope" : "/import",
           scope ? await transcriptScope(env.POCKETS_CAST_CREDENTIALS) : await request.json(),
         );
@@ -50,7 +49,7 @@ export default {
     const response = await worker.fetch(new Request(request, { headers }), {
       POCKETS_CAST_CREDENTIALS: env.POCKETS_CAST_CREDENTIALS,
       [historyBinding]: env.HISTORY,
-      [transcriptIndexBinding]: env.TRANSCRIPT_INDEX,
+      [transcriptIndexBinding]: index,
       POCKET_CASTS_EXPORT_SIGNER: env.POCKET_CASTS_EXPORT_SIGNER,
       [historyExportBinding]: env.HISTORY_EXPORTS,
       MCP_AUTH_TOKEN: ephemeral,
@@ -61,15 +60,16 @@ export default {
     result.headers.set("Cache-Control", "no-store");
     return result;
   },
-  async scheduled(controller: ScheduledController, env: Env) {
+  async scheduled(controller: ScheduledController, env: Env, ctx?: AccessContext) {
+    const index = ctx?.exports?.TranscriptIndex;
     await Promise.all([
       weeklyHistory(
         { POCKETS_CAST_CREDENTIALS: env.POCKETS_CAST_CREDENTIALS, [historyBinding]: env.HISTORY },
         controller.scheduledTime,
       ),
-      env.TRANSCRIPT_INDEX &&
+      index &&
         transcriptScope(env.POCKETS_CAST_CREDENTIALS).then(async (shows) => {
-          const result = await indexRequest(env.TRANSCRIPT_INDEX!, "/sync", shows);
+          const result = await indexRequest(index, "/sync", shows);
           if (!result.ok) throw new Error("Could not schedule transcript sync.");
         }),
     ]);
