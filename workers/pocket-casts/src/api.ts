@@ -123,14 +123,8 @@ async function library(token: string, withTitles = false) {
 
 export async function transcriptScope(credentials?: string) {
   const token = await login({ POCKETS_CAST_CREDENTIALS: credentials });
-  const { folders, podcasts, metadata } = await library(token, true);
-  const folder =
-    folders.find(({ name }) => name.toLowerCase() === "medizin") ??
-    folders.find(({ name }) => name.toLowerCase() === "medical");
-  if (!folder) throw new ApiError(404, "Medical folder not found.");
-  return podcasts
-    .filter(({ folderUuid }) => folderUuid === folder.folderUuid)
-    .map(({ uuid }) => ({ uuid, title: metadata.get(uuid)?.title }));
+  const { podcasts, metadata } = await library(token, true);
+  return podcasts.map(({ uuid }) => ({ uuid, title: metadata.get(uuid)?.title }));
 }
 
 async function syncCursor(token: string) {

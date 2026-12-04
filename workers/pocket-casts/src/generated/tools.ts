@@ -282,8 +282,8 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     {
       name: "search_transcripts",
       title:
-        "Search indexed Medical podcast transcripts and episode titles with optional typo tolerance.",
-      description: `Search indexed Medical podcast transcripts and episode titles with optional typo tolerance.`,
+        "Search indexed subscribed podcast transcripts and episode titles with optional typo tolerance.",
+      description: `Search indexed subscribed podcast transcripts and episode titles with optional typo tolerance.`,
       inputSchema: {
         type: "object",
         properties: {
@@ -313,8 +313,8 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     "get_transcript_index_status",
     {
       name: "get_transcript_index_status",
-      title: "Show Medical podcast transcript index coverage and pending work.",
-      description: `Show Medical podcast transcript index coverage and pending work.`,
+      title: "Show subscription transcript index coverage and pending work.",
+      description: `Show subscription transcript index coverage and pending work.`,
       inputSchema: { type: "object", properties: {} },
       method: "get",
       pathTemplate: "/transcripts/status",

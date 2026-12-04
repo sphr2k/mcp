@@ -130,7 +130,7 @@ paths:
   /transcripts/search:
     get:
       operationId: search_transcripts
-      summary: Search indexed Medical podcast transcripts and episode titles with optional typo tolerance.
+      summary: Search indexed subscribed podcast transcripts and episode titles with optional typo tolerance.
       parameters:
         - name: q
           in: query
@@ -150,7 +150,7 @@ paths:
   /transcripts/status:
     get:
       operationId: get_transcript_index_status
-      summary: Show Medical podcast transcript index coverage and pending work.
+      summary: Show subscription transcript index coverage and pending work.
       responses:
         "200":
           {
