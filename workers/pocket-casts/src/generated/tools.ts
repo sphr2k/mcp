@@ -935,17 +935,47 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     "create_playlist",
     {
       name: "create_playlist",
-      title: "Create a manual playlist with up to 40 initial episodes.",
-      description: `Create a manual playlist with up to 40 initial episodes.`,
+      title:
+        "Create a manual or Smart Playlist. Supply folderUuid to create or sync a playlist linked to a folder.",
+      description: `Create a manual or Smart Playlist. Supply folderUuid to create or sync a playlist linked to a folder.`,
       inputSchema: {
         type: "object",
         properties: {
           requestBody: {
             type: "object",
             additionalProperties: false,
-            required: ["title"],
+            anyOf: [{ required: ["title"] }, { required: ["folderUuid"] }],
             properties: {
               title: { type: "string", minLength: 1, maxLength: 200 },
+              folderUuid: {
+                type: "string",
+                format: "uuid",
+                description: "Follow this folder's current podcast membership.",
+              },
+              smartRules: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  allPodcasts: { type: "boolean" },
+                  podcastUuids: {
+                    type: "array",
+                    minItems: 1,
+                    maxItems: 2000,
+                    uniqueItems: true,
+                    items: { type: "string", format: "uuid" },
+                  },
+                  releaseDays: {
+                    type: "integer",
+                    enum: [0, 1, 3, 7, 14, 31],
+                    description: "Release window in days. Zero allows any date.",
+                  },
+                  unplayed: { type: "boolean" },
+                  partiallyPlayed: { type: "boolean" },
+                  finished: { type: "boolean" },
+                  starred: { type: "boolean" },
+                  showArchived: { type: "boolean" },
+                },
+              },
               episodeUuids: {
                 type: "array",
                 maxItems: 1000,
@@ -977,8 +1007,8 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     "get_playlist",
     {
       name: "get_playlist",
-      title: "Read a playlist and its stored manual episode order.",
-      description: `Read a playlist and its stored manual episode order.`,
+      title: "Read a playlist with manual episode order or smart filtering rules.",
+      description: `Read a playlist with manual episode order or smart filtering rules.`,
       inputSchema: {
         type: "object",
         properties: { playlistUuid: { type: "string", format: "uuid" } },
@@ -998,8 +1028,8 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     "delete_playlist",
     {
       name: "delete_playlist",
-      title: "Delete a manual playlist by UUID.",
-      description: `Delete a manual playlist by UUID.`,
+      title: "Delete a manual or Smart Playlist by UUID.",
+      description: `Delete a manual or Smart Playlist by UUID.`,
       inputSchema: {
         type: "object",
         properties: { playlistUuid: { type: "string", format: "uuid" } },
@@ -1025,8 +1055,8 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     {
       name: "edit_playlist",
       title:
-        "Rename a manual playlist or replace its complete ordered episode list. Add up to 40 new episodes per call.",
-      description: `Rename a manual playlist or replace its complete ordered episode list. Add up to 40 new episodes per call.`,
+        "Rename a playlist, replace its manual episode order, or update its Smart Playlist rules.",
+      description: `Rename a playlist, replace its manual episode order, or update its Smart Playlist rules.`,
       inputSchema: {
         type: "object",
         properties: {
@@ -1037,6 +1067,30 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
             minProperties: 1,
             properties: {
               title: { type: "string", minLength: 1, maxLength: 200 },
+              smartRules: {
+                type: "object",
+                additionalProperties: false,
+                properties: {
+                  allPodcasts: { type: "boolean" },
+                  podcastUuids: {
+                    type: "array",
+                    minItems: 1,
+                    maxItems: 2000,
+                    uniqueItems: true,
+                    items: { type: "string", format: "uuid" },
+                  },
+                  releaseDays: {
+                    type: "integer",
+                    enum: [0, 1, 3, 7, 14, 31],
+                    description: "Release window in days. Zero allows any date.",
+                  },
+                  unplayed: { type: "boolean" },
+                  partiallyPlayed: { type: "boolean" },
+                  finished: { type: "boolean" },
+                  starred: { type: "boolean" },
+                  showArchived: { type: "boolean" },
+                },
+              },
               episodeUuids: {
                 type: "array",
                 maxItems: 1000,

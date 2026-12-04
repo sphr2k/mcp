@@ -1,5 +1,5 @@
 import { indexRequest, transcriptIndexBinding } from "./transcript-index";
-import { transcriptScope, weeklyHistory } from "./api";
+import { syncFolderPlaylists, transcriptScope, weeklyHistory } from "./api";
 import { historyBinding, historyExportBinding } from "./history";
 import worker from "./generated/index";
 
@@ -67,6 +67,7 @@ export default {
         { POCKETS_CAST_CREDENTIALS: env.POCKETS_CAST_CREDENTIALS, [historyBinding]: env.HISTORY },
         controller.scheduledTime,
       ),
+      syncFolderPlaylists(env.POCKETS_CAST_CREDENTIALS),
       index &&
         transcriptScope(env.POCKETS_CAST_CREDENTIALS).then(async (shows) => {
           const result = await indexRequest(index, "/sync", shows);

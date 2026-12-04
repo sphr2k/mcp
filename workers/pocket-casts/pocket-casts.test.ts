@@ -7,6 +7,7 @@ import {
   SyncUpdateRequestSchema,
   SyncUpdateResponseSchema,
   UserPodcastListResponseSchema,
+  UserPlaylistListResponseSchema,
 } from "./src/generated/sync_api_pb";
 
 const podcastUuid = "d60c6ad4-f31b-404b-8905-6d3ed925ca52";
@@ -200,6 +201,10 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
   globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
     if (path === "/user/login_pocket_casts") return Response.json({ accessToken: "fixture" });
+    if (path === "/user/playlist/list")
+      return new Response(
+        toBinary(UserPlaylistListResponseSchema, create(UserPlaylistListResponseSchema)),
+      );
     if (path === "/user/podcast/list") {
       const podcasts = [{ uuid: podcastUuid }, { uuid: unheardUuid }];
       if (new Headers(init?.headers).get("content-type") === "application/json")

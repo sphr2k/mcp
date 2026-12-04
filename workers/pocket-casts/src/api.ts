@@ -17,6 +17,7 @@ import { timestampFromDate } from "@bufbuild/protobuf/wkt";
 import { create, fromBinary, toBinary, type MessageInitShape } from "@bufbuild/protobuf";
 import {
   RecordSchema,
+  SyncUserPlaylistSchema,
   EpisodesResponseSchema,
   PodcastsEpisodesRequestSchema,
   type EpisodeResponse,
@@ -1157,6 +1158,195 @@ function playlistId(playlist: Playlist) {
   return playlist.originalUuid || playlist.uuid;
 }
 
+type PlaylistRecord = MessageInitShape<typeof SyncUserPlaylistSchema>;
+type SmartRules = {
+  allPodcasts?: boolean;
+  podcastUuids?: string[];
+  releaseDays?: number;
+  unplayed?: boolean;
+  partiallyPlayed?: boolean;
+  finished?: boolean;
+  starred?: boolean;
+  showArchived?: boolean;
+};
+type PlaylistInput = {
+  title?: string;
+  episodeUuids?: string[];
+  folderUuid?: string;
+  smartRules?: SmartRules;
+};
+
+function playlistPodcasts(value?: string) {
+  return (value ?? "")
+    .split(",")
+    .filter(Boolean)
+    .map((id) => id.toLowerCase())
+    .sort();
+}
+
+async function folderPlaylistId(folderUuid: string) {
+  const digest = new Uint8Array(
+    await crypto.subtle.digest(
+      "SHA-256",
+      new TextEncoder().encode("mcp-gateway:folder-smart-playlist:" + folderUuid.toLowerCase()),
+    ),
+  );
+  digest[6] = (digest[6] & 15) | 128;
+  digest[8] = (digest[8] & 63) | 128;
+  const hex = [...digest.subarray(0, 16)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function folderMembers(library: Library, folderUuid: string) {
+  return library.podcasts
+    .filter(({ folderUuid: id }) => id?.toLowerCase() === folderUuid)
+    .map(({ uuid }) => uuid.toLowerCase())
+    .sort();
+}
+
+function smartPlaylistRecord(
+  uuid: string,
+  title: string,
+  original: Playlist | undefined,
+  rules: SmartRules,
+  position?: number,
+): PlaylistRecord {
+  const ids =
+    rules.podcastUuids === undefined ? undefined : uuidList(rules.podcastUuids, 2000).sort();
+  if (ids?.length === 0 || (rules.allPodcasts === false && !ids && !original?.podcastUuids))
+    throw new ApiError(400, "A restricted Smart Playlist requires at least one podcast.");
+  if (rules.allPodcasts && ids)
+    throw new ApiError(400, "Choose all podcasts or specify individual podcast UUIDs.");
+  const days = rules.releaseDays;
+  if (days !== undefined && ![0, 1, 3, 7, 14, 31].includes(days))
+    throw new ApiError(400, "Unsupported release date window.");
+  return {
+    uuid,
+    originalUuid: uuid,
+    title,
+    manual: false,
+    isDeleted: false,
+    sortPosition: original?.sortPosition ?? position,
+    sortType: original?.sortType ?? 0,
+    iconId: original?.iconId ?? 0,
+    allPodcasts: rules.allPodcasts ?? (ids ? false : (original?.allPodcasts ?? true)),
+    podcastUuids: rules.allPodcasts ? "" : (ids?.join(",") ?? original?.podcastUuids ?? ""),
+    audioVideo: original?.audioVideo ?? 0,
+    downloaded: original?.downloaded ?? true,
+    notDownloaded: original?.notDownloaded ?? true,
+    unplayed: rules.unplayed ?? original?.unplayed ?? true,
+    partiallyPlayed: rules.partiallyPlayed ?? original?.partiallyPlayed ?? false,
+    finished: rules.finished ?? original?.finished ?? false,
+    starred: rules.starred ?? original?.starred ?? false,
+    showArchived: rules.showArchived ?? original?.showArchived ?? false,
+    filterHours: days === undefined ? (original?.filterHours ?? 0) : days * 24,
+    filterDuration: original?.filterDuration ?? false,
+    longerThan: original?.longerThan,
+    shorterThan: original?.shorterThan,
+  };
+}
+
+function confirmsSmartPlaylist(actual: Playlist, expected: PlaylistRecord) {
+  return (
+    !actual.manual &&
+    actual.title === expected.title &&
+    playlistPodcasts(actual.podcastUuids).join(",") === (expected.podcastUuids ?? "") &&
+    (actual.allPodcasts ?? true) === expected.allPodcasts &&
+    (actual.filterHours ?? 0) === expected.filterHours &&
+    Boolean(actual.unplayed) === expected.unplayed &&
+    Boolean(actual.partiallyPlayed) === expected.partiallyPlayed &&
+    Boolean(actual.finished) === expected.finished &&
+    Boolean(actual.starred) === expected.starred &&
+    Boolean(actual.showArchived) === expected.showArchived
+  );
+}
+
+async function writeSmartPlaylists(token: string, records: PlaylistRecord[]) {
+  if (!records.length) return [];
+  await sync(
+    token,
+    await syncCursor(token),
+    ...records.map((value): SyncRecord => ({ record: { case: "playlist", value } })),
+  );
+  const current = new Map(
+    (await playlists(token)).map((item) => [playlistId(item).toLowerCase(), item]),
+  );
+  return records.map((record) => {
+    const confirmed = current.get(record.uuid!.toLowerCase());
+    if (!confirmed || !confirmsSmartPlaylist(confirmed, record))
+      throw new ApiError(502, "Pocket Casts did not confirm the Smart Playlist update.");
+    return confirmed;
+  });
+}
+
+export async function syncFolderPlaylists(credentials?: string) {
+  const token = await login({ POCKETS_CAST_CREDENTIALS: credentials });
+  const [collection, current] = await Promise.all([library(token), playlists(token)]);
+  const managed = new Map(
+    current.filter((p) => !p.manual).map((p) => [playlistId(p).toLowerCase(), p]),
+  );
+  const updates: PlaylistRecord[] = [];
+  for (const folder of collection.folders) {
+    const id = await folderPlaylistId(folder.folderUuid);
+    const original = managed.get(id);
+    if (!original) continue;
+    const podcastUuids = folderMembers(collection, folder.folderUuid.toLowerCase());
+    if (
+      podcastUuids.length &&
+      (original.allPodcasts ||
+        playlistPodcasts(original.podcastUuids).join(",") !== podcastUuids.join(","))
+    )
+      updates.push(smartPlaylistRecord(id, original.title, original, { podcastUuids }));
+  }
+  await writeSmartPlaylists(token, updates);
+}
+
+async function smartPlaylistRequest(
+  token: string,
+  input: PlaylistInput,
+  current: Playlist[],
+  original?: Playlist,
+) {
+  if (input.episodeUuids !== undefined)
+    throw new ApiError(400, "Smart Playlists use rules instead of episode UUIDs.");
+  let target = original;
+  let folderTitle: string | undefined;
+  let id = original ? playlistId(original) : crypto.randomUUID();
+  let rules = { ...input.smartRules };
+  if (input.folderUuid !== undefined) {
+    if (original) throw new ApiError(400, "Set the folder when creating the Smart Playlist.");
+    if (!uuidPattern.test(input.folderUuid)) throw new ApiError(400, "Invalid folder UUID.");
+    const folderUuid = input.folderUuid.toLowerCase();
+    const collection = await library(token);
+    const folder = collection.folders.find((item) => item.folderUuid?.toLowerCase() === folderUuid);
+    if (!folder) throw new ApiError(404, "Folder not found.");
+    const podcastUuids = folderMembers(collection, folderUuid);
+    if (!podcastUuids.length) throw new ApiError(409, "The folder is empty.");
+    if (rules.podcastUuids !== undefined || rules.allPodcasts !== undefined)
+      throw new ApiError(400, "The folder determines which podcasts to include.");
+    id = await folderPlaylistId(folderUuid);
+    target = current.find((item) => playlistId(item).toLowerCase() === id);
+    if (target?.manual) throw new ApiError(409, "The folder playlist ID is already in use.");
+    folderTitle = folder.name + " · Neu";
+    rules = { releaseDays: target ? undefined : 14, ...rules, podcastUuids };
+  } else if (original && (rules.podcastUuids !== undefined || rules.allPodcasts !== undefined)) {
+    const collection = await library(token);
+    const ids = await Promise.all(
+      collection.folders.map(({ folderUuid }) => folderPlaylistId(folderUuid)),
+    );
+    if (ids.includes(id.toLowerCase()))
+      throw new ApiError(409, "Change podcast membership in the linked folder.");
+  }
+  const title = titleInput(input.title ?? target?.title ?? folderTitle);
+  const position = Math.max(0, ...current.map((item) => item.sortPosition ?? 0)) + 1;
+  const record = smartPlaylistRecord(id, title, target, rules, position);
+  if (target && confirmsSmartPlaylist(target, record)) return playlistView(target);
+  const [updated] = await writeSmartPlaylists(token, [record]);
+  return playlistView(updated);
+}
+
 function playlistView(playlist: Playlist) {
   const { title, manual, sortPosition, episodeOrder } = playlist;
   return {
@@ -1165,6 +1355,20 @@ function playlistView(playlist: Playlist) {
     manual: Boolean(manual),
     sortPosition,
     episodeUuids: episodeOrder,
+    ...(manual
+      ? {}
+      : {
+          smartRules: {
+            allPodcasts: playlist.allPodcasts ?? true,
+            podcastUuids: playlistPodcasts(playlist.podcastUuids),
+            releaseDays: (playlist.filterHours ?? 0) / 24,
+            unplayed: Boolean(playlist.unplayed),
+            partiallyPlayed: Boolean(playlist.partiallyPlayed),
+            finished: Boolean(playlist.finished),
+            starred: Boolean(playlist.starred),
+            showArchived: Boolean(playlist.showArchived),
+          },
+        }),
   };
 }
 
@@ -1189,9 +1393,24 @@ async function playlistRequest(token: string, url: URL, init: RequestInit) {
     throw new ApiError(404, "Playlist not found.");
   }
   if (original && init.method === "GET") return playlistView(original);
-  if (original && !original.manual)
-    throw new ApiError(409, "Editing is supported for manual playlists.");
-  const input = JSON.parse(String(init.body ?? "{}"));
+  const input = JSON.parse(String(init.body ?? "{}")) as PlaylistInput;
+  if (original && !original.manual && deleting) {
+    const uuid = playlistId(original);
+    const value = { ...smartPlaylistRecord(uuid, original.title, original, {}), isDeleted: true };
+    await sync(token, await syncCursor(token), { record: { case: "playlist", value } });
+    if (
+      (await playlists(token)).some((item) => playlistId(item).toLowerCase() === uuid.toLowerCase())
+    )
+      throw new ApiError(502, "Pocket Casts did not confirm the Smart Playlist deletion.");
+    return { playlistUuid: uuid, deleted: true };
+  }
+  if (original?.manual && input.smartRules !== undefined)
+    throw new ApiError(400, "Create a Smart Playlist to use rules.");
+  if (
+    (original && !original.manual) ||
+    (creating && (input.smartRules !== undefined || input.folderUuid !== undefined))
+  )
+    return smartPlaylistRequest(token, input, current, original);
   const uuid = original ? playlistId(original) : crypto.randomUUID();
   const title = creating || input.title !== undefined ? titleInput(input.title) : original!.title;
   const previous = original?.episodeOrder ?? [];

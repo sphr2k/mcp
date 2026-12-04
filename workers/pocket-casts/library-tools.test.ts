@@ -436,3 +436,81 @@ test("generated collection tools round trip native stars, bookmarks and manual p
     globalThis.fetch = fetchBefore;
   }
 });
+
+test("playlist tools manage Smart Playlist rules and reconcile folder membership", async () => {
+  const fetchBefore = globalThis.fetch;
+  const items = new Map<string, PlaylistSyncResponse>();
+  let members = [memberUuid];
+  let writes = 0;
+  globalThis.fetch = Object.assign(async (input: string | URL | Request, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    if (path === "/user/login_pocket_casts") return Response.json({ accessToken: "fixture" });
+    if (path === "/user/last_sync_at") return Response.json({ lastSyncAt: "2026-12-03T10:00:00Z" });
+    if (path === "/user/podcast/list")
+      return new Response(
+        toBinary(
+          UserPodcastListResponseSchema,
+          create(UserPodcastListResponseSchema, {
+            folders: [{ folderUuid, name: "Medical" }],
+            podcasts: members.map((uuid) => ({ uuid, folderUuid })),
+          }),
+        ),
+      );
+    if (path === "/user/playlist/list")
+      return new Response(
+        toBinary(
+          UserPlaylistListResponseSchema,
+          create(UserPlaylistListResponseSchema, { playlists: [...items.values()] }),
+        ),
+      );
+    if (path === "/user/sync/update") {
+      const request = fromBinary(SyncUpdateRequestSchema, init?.body as Uint8Array);
+      for (const { record } of request.records) {
+        if (record.case !== "playlist") throw new Error("Missing playlist write");
+        const { $typeName: _type, ...value } = record.value;
+        writes++;
+        if (value.isDeleted) items.delete(value.uuid);
+        else items.set(value.uuid, create(PlaylistSyncResponseSchema, value));
+      }
+      return new Response(toBinary(SyncUpdateResponseSchema, create(SyncUpdateResponseSchema)));
+    }
+    throw new Error("Unexpected request " + path);
+  }, fetchBefore);
+  try {
+    const created = (await call("create_playlist", { requestBody: { folderUuid } })).result
+      .structuredContent;
+    expect(created).toMatchObject({
+      title: "Medical · Neu",
+      manual: false,
+      smartRules: { podcastUuids: [memberUuid], releaseDays: 14, unplayed: true },
+    });
+    const { playlistUuid } = created;
+    expect(
+      (await call("create_playlist", { requestBody: { folderUuid } })).result.structuredContent
+        .playlistUuid,
+    ).toBe(playlistUuid);
+    expect(writes).toBe(1);
+    expect(
+      (
+        await call("edit_playlist", {
+          playlistUuid,
+          requestBody: { title: "Medical · Woche", smartRules: { releaseDays: 7 } },
+        })
+      ).result.structuredContent.smartRules.releaseDays,
+    ).toBe(7);
+    members = [memberUuid, newUuid];
+    const { syncFolderPlaylists } = await import("./src/api");
+    await syncFolderPlaylists(env.POCKETS_CAST_CREDENTIALS);
+    const updated = (await call("get_playlist", { playlistUuid })).result.structuredContent;
+    expect(updated).toMatchObject({
+      title: "Medical · Woche",
+      smartRules: { podcastUuids: [newUuid, memberUuid].sort(), releaseDays: 7 },
+    });
+    expect((await call("delete_playlist", { playlistUuid })).result.structuredContent.deleted).toBe(
+      true,
+    );
+    expect(items.size).toBe(0);
+  } finally {
+    globalThis.fetch = fetchBefore;
+  }
+});
