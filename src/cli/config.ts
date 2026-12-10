@@ -143,8 +143,16 @@ export const schema = z
         workerAccessApplicationId: z.uuid().optional(),
         workerAccessServiceTokenId: z.uuid().optional(),
         oauth: z
-          .object({ provider: z.literal("cloudflare-access") })
-          .default({ provider: "cloudflare-access" }),
+          .object({
+            provider: z.literal("cloudflare-access"),
+            // Client redirect URIs the Portal accepts for dynamic client registration.
+            redirectUris: z
+              .array(z.url({ protocol: /^https$/ }))
+              .refine((uris) => new Set(uris).size === uris.length, "Duplicate redirect URI")
+              .default([]),
+          })
+          .strict()
+          .default({ provider: "cloudflare-access", redirectUris: [] }),
       })
       .strict(),
     servers: z.array(z.discriminatedUnion("deployment", [external, worker])),
