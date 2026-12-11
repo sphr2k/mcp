@@ -1,0 +1,79 @@
+openapi: 3.0.3
+info:
+  title: Gmail Filters
+  version: 1.0.0
+  description: Manage native Gmail filters for the authorized account only.
+servers:
+  - url: https://gmail.googleapis.com/gmail/v1
+paths:
+  /users/me/settings/filters:
+    get:
+      operationId: list_gmail_filters
+      summary: List Gmail filters without reading email messages.
+      x-mcp-tool-annotations:
+        readOnlyHint: true
+      responses:
+        "200":
+          description: The current filters.
+    post:
+      operationId: create_gmail_filter
+      summary: Create a Gmail filter for incoming messages. No forwarding or trash.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [criteria, action]
+              properties:
+                criteria:
+                  type: object
+                  additionalProperties: false
+                  minProperties: 1
+                  properties:
+                    from: { type: string }
+                    to: { type: string }
+                    subject: { type: string }
+                    query: { type: string }
+                    negatedQuery: { type: string }
+                    hasAttachment: { type: boolean }
+                    excludeChats: { type: boolean }
+                    size: { type: integer, minimum: 0 }
+                    sizeComparison: { type: string, enum: [larger, smaller] }
+                action:
+                  type: object
+                  additionalProperties: false
+                  minProperties: 1
+                  properties:
+                    addLabelIds:
+                      type: array
+                      items: { type: string }
+                    removeLabelIds:
+                      type: array
+                      items: { type: string }
+      responses:
+        "200":
+          description: The created filter.
+  /users/me/settings/filters/{id}:
+    parameters:
+      - name: id
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+    get:
+      operationId: get_gmail_filter
+      summary: Read one Gmail filter by exact ID.
+      x-mcp-tool-annotations:
+        readOnlyHint: true
+      responses:
+        "200":
+          description: The requested filter.
+    delete:
+      operationId: delete_gmail_filter
+      summary: Permanently remove the specified filter, not its messages. For replacement, verify the newly created filter first.
+      x-mcp-tool-annotations:
+        destructiveHint: true
+      responses:
+        "204":
+          description: The filter was removed.
