@@ -131,7 +131,7 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
         { name: "limit", in: "query" },
       ],
       requestBodyContentType: undefined,
-      securityRequirements: [{ "DHL-API-Key": [] }],
+      securityRequirements: [{ DHL: [] }],
       tags: [],
       deprecated: false,
       annotations: { readOnlyHint: true, openWorldHint: true },

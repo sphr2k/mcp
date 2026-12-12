@@ -1,0 +1,15 @@
+overlay: 1.0.0
+info: { title: DHL security scheme name, version: 1.0.0 }
+actions:
+  - target: "$.paths.*[get,post,put,delete].security"
+    description: The scheme name sets the Worker secret, DHL_API_KEY (scheme DHL plus the generator's _API_KEY suffix).
+    remove: true
+  - target: "$.paths.*[get,post,put,delete]"
+    update:
+      security: [{ DHL: [] }]
+  - target: "$.components.securitySchemes"
+    remove: true
+  - target: "$.components"
+    update:
+      securitySchemes:
+        DHL: { type: apiKey, in: header, name: DHL-API-Key }

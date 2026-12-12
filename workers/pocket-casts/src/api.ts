@@ -70,7 +70,7 @@ async function upstream(url: string | URL, init: RequestInit = {}) {
 async function login(env: Env) {
   let profile: { username?: string; email?: string; password?: string } | undefined;
   try {
-    profile = JSON.parse(env.POCKETS_CAST_CREDENTIALS ?? "{}");
+    profile = JSON.parse(env.POCKET_CASTS_CREDENTIALS ?? "{}");
   } catch {
     throw new ApiError(503, "Pocket Casts credentials are unavailable.");
   }
@@ -123,7 +123,7 @@ async function library(token: string, withTitles = false) {
 }
 
 export async function transcriptScope(credentials?: string) {
-  const token = await login({ POCKETS_CAST_CREDENTIALS: credentials });
+  const token = await login({ POCKET_CASTS_CREDENTIALS: credentials });
   const { podcasts, metadata } = await library(token, true);
   return podcasts.map(({ uuid }) => ({ uuid, title: metadata.get(uuid)?.title }));
 }
@@ -1282,7 +1282,7 @@ async function writeSmartPlaylists(token: string, records: PlaylistRecord[]) {
 }
 
 export async function syncFolderPlaylists(credentials?: string) {
-  const token = await login({ POCKETS_CAST_CREDENTIALS: credentials });
+  const token = await login({ POCKET_CASTS_CREDENTIALS: credentials });
   const [collection, current] = await Promise.all([library(token), playlists(token)]);
   const managed = new Map(
     current.filter((p) => !p.manual).map((p) => [playlistId(p).toLowerCase(), p]),

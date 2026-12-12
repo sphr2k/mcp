@@ -20,7 +20,7 @@ export const SECURITY_SCHEMES: Record<
     clientCredentials?: boolean;
   }
 > = {
-  "DHL-API-Key": {
+  DHL: {
     type: "apiKey",
     in: "header",
     name: "DHL-API-Key",

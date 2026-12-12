@@ -14,7 +14,7 @@ const podcastUuid = "d60c6ad4-f31b-404b-8905-6d3ed925ca52";
 const folderUuid = "3d046018-20aa-49c0-af8d-3253f64d891f";
 
 test("generated Pocket Casts tools guard access and move a podcast through Protobuf sync", async () => {
-  const env = { POCKETS_CAST_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}' };
+  const env = { POCKET_CASTS_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}' };
   const makeRequest = (method: string, params: object) =>
     new Request("https://worker.example/mcp", {
       method: "POST",
@@ -163,7 +163,7 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
       accessKeyId: "fixture-access",
       secretAccessKey: "fixture-secret",
     }),
-    POCKETS_CAST_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}',
+    POCKET_CASTS_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}',
   };
   const makeRequest = (name: string, args: object = {}) =>
     new Request("https://worker.example/mcp", {
@@ -371,7 +371,7 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
 }, 15_000);
 
 test("folder colors round-trip through generated create and update tools", async () => {
-  const env = { POCKETS_CAST_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}' };
+  const env = { POCKET_CASTS_CREDENTIALS: '{"email":"example@example.com","password":"dummy"}' };
   const originalFetch = globalThis.fetch;
   let folder:
     | {

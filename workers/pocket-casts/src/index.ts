@@ -15,7 +15,7 @@ const reply = (status: number, error: string) =>
   new Response(JSON.stringify({ error }), { status, headers: jsonHeaders });
 type AccessContext = { access?: unknown; exports?: { TranscriptIndex?: DurableObjectNamespace } };
 type Env = {
-  POCKETS_CAST_CREDENTIALS?: string;
+  POCKET_CASTS_CREDENTIALS?: string;
   POCKET_CASTS_EXPORT_SIGNER?: string;
   HISTORY?: R2Bucket;
   HISTORY_EXPORTS?: R2Bucket;
@@ -37,7 +37,7 @@ export default {
         return await indexRequest(
           index,
           scope ? "/scope" : "/import",
-          scope ? await transcriptScope(env.POCKETS_CAST_CREDENTIALS) : await request.json(),
+          scope ? await transcriptScope(env.POCKET_CASTS_CREDENTIALS) : await request.json(),
         );
       } catch {
         return Response.json({ error: "Transcript import failed." }, { status: 502 });
@@ -48,7 +48,7 @@ export default {
       request,
       {},
       {
-        POCKETS_CAST_CREDENTIALS: env.POCKETS_CAST_CREDENTIALS,
+        POCKET_CASTS_CREDENTIALS: env.POCKET_CASTS_CREDENTIALS,
         [historyBinding]: env.HISTORY,
         [transcriptIndexBinding]: index,
         POCKET_CASTS_EXPORT_SIGNER: env.POCKET_CASTS_EXPORT_SIGNER,
@@ -60,12 +60,12 @@ export default {
     const index = ctx?.exports?.TranscriptIndex;
     await Promise.all([
       weeklyHistory(
-        { POCKETS_CAST_CREDENTIALS: env.POCKETS_CAST_CREDENTIALS, [historyBinding]: env.HISTORY },
+        { POCKET_CASTS_CREDENTIALS: env.POCKET_CASTS_CREDENTIALS, [historyBinding]: env.HISTORY },
         controller.scheduledTime,
       ),
-      syncFolderPlaylists(env.POCKETS_CAST_CREDENTIALS),
+      syncFolderPlaylists(env.POCKET_CASTS_CREDENTIALS),
       index &&
-        transcriptScope(env.POCKETS_CAST_CREDENTIALS).then(async (shows) => {
+        transcriptScope(env.POCKET_CASTS_CREDENTIALS).then(async (shows) => {
           const result = await indexRequest(index, "/sync", shows);
           if (!result.ok) throw new Error("Could not schedule transcript sync.");
         }),

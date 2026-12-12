@@ -23,7 +23,7 @@ const memberUuid = "3d046018-20aa-49c0-af8d-3253f64d891f";
 const newUuid = "1afa4280-7a28-013e-555a-0afffd5db61b";
 const episodeUuid = "5a7e165a-f11e-4dde-81a6-c1946110e5ff";
 const homeUuid = "973df93c-e4dc-41fb-879e-0c7b532ebb70";
-const env = { POCKETS_CAST_CREDENTIALS: '{"email":"example@example.com","password":"fixture"}' };
+const env = { POCKET_CASTS_CREDENTIALS: '{"email":"example@example.com","password":"fixture"}' };
 
 async function call(name: string, args: object = {}) {
   const request = new Request("https://worker.example/mcp", {
@@ -500,7 +500,7 @@ test("playlist tools manage Smart Playlist rules and reconcile folder membership
     ).toBe(7);
     members = [memberUuid, newUuid];
     const { syncFolderPlaylists } = await import("./src/api");
-    await syncFolderPlaylists(env.POCKETS_CAST_CREDENTIALS);
+    await syncFolderPlaylists(env.POCKET_CASTS_CREDENTIALS);
     const updated = (await call("get_playlist", { playlistUuid })).result.structuredContent;
     expect(updated).toMatchObject({
       title: "Medical · Woche",
