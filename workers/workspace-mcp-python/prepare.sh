@@ -19,4 +19,3 @@ uvx --from workers-py pywrangler sync
 # keep only the ones the enabled tools use (Workers limit: 64 MiB uncompressed).
 docs=python_modules/googleapiclient/discovery_cache/documents
 find "$docs" -name '*.json' ! -name 'gmail.v1.json' -delete
-npm install --no-audit --no-fund --save-exact wrangler@4.173.1

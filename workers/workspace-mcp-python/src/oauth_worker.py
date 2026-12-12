@@ -21,6 +21,9 @@ class Default(WorkerEntrypoint):
                     'GOOGLE_OAUTH_CLIENT_ID': 'local-probe.apps.googleusercontent.com',
                     'GOOGLE_OAUTH_CLIENT_SECRET': 'fixture-only',
                 })
+                # Before any upstream import: no sockets under workerd, only fetch.
+                import workers_transport
+                workers_transport.install()
                 from auth.scopes import set_enabled_tools
                 set_enabled_tools(['gmail'])
                 import gmail.gmail_tools
