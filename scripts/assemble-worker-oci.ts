@@ -20,6 +20,7 @@ import {
   buildOriginSchema,
   ociDigestSchema,
   stagedBuildSchema,
+  workerCacheScope,
   workerSourceRevision,
 } from "./worker-build-origin";
 
@@ -195,7 +196,7 @@ export async function assembleWorkerOci(
       const layer = describe(readFileSync(join(scratch, layerFile)), layerType);
       const candidate = prior?.workers[id];
       if (
-        reused &&
+        (reused || stagedBuild.cacheScope !== workerCacheScope(true)) &&
         previous &&
         prior?.cacheScope === stagedBuild.cacheScope &&
         candidate?.buildKey === buildKey &&
