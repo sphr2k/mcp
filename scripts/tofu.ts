@@ -64,6 +64,7 @@ async function run(): Promise<number> {
   const gateway = gatewaySchema.parse(
     JSON.parse(readFileSync(join(tofuDir, "cloudflare.json"), "utf8")),
   );
+  console.error("Checking Cloudflare and Doppler logins…");
   const cloudflare = await cloudflareCredentials(root);
   if (cloudflare.accountId !== gateway.account_id)
     throw new Error("Cloudflare login does not match the Gateway account");
@@ -95,7 +96,11 @@ async function run(): Promise<number> {
   const artifactsDir = mkdtempSync(join(tmpdir(), "mcp-tofu-artifacts-"));
   try {
     const artifactFile = join(artifactsDir, "workers.tfvars.json");
-    const worker_artifacts = await buildWorkers(root);
+    // MCP_TOFU_REBUILD=1 ignores cached Worker builds.
+    const worker_artifacts = await buildWorkers(root, {
+      cacheDir: process.env.MCP_TOFU_REBUILD ? undefined : join(stateDir, "worker-artifacts"),
+      log: (line) => console.error(line),
+    });
     writeFileSync(artifactFile, JSON.stringify({ worker_artifacts }), { mode: 0o600 });
     return await runTofu([args[0], "-var-file=" + artifactFile, ...args.slice(1)]);
   } finally {
