@@ -7,7 +7,7 @@
     "@modelcontextprotocol/server": "2.4.0",
     "agents": "0.32.0",
     "yaml": "2.9.1",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "2.0.0-beta.v.9",
