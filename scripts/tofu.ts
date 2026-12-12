@@ -5,6 +5,7 @@ import { execa } from "execa";
 import { z } from "zod";
 import { cloudflareCredentials } from "../src/cli/cloudflare-auth";
 import { buildWorkers } from "./build-workers";
+import { storeRelease } from "./release-worker";
 
 const gatewaySchema = z.object({
   account_id: z.string().regex(/^[a-f0-9]{32}$/),
@@ -58,6 +59,8 @@ async function run(): Promise<number> {
     "mcp-gateway",
   );
   const overlay = join(stateDir, "cloudflare-overlay/tofu.tfrc");
+  // A saved plan names release digests; apply reads their code from here.
+  const releaseStore = join(stateDir, "worker-releases");
   if (!existsSync(overlay))
     throw new Error("Install the Gateway Cloudflare provider overlay first");
 
@@ -101,7 +104,14 @@ async function run(): Promise<number> {
       cacheDir: process.env.MCP_TOFU_REBUILD ? undefined : join(stateDir, "worker-artifacts"),
       log: (line) => console.error(line),
     });
-    writeFileSync(artifactFile, JSON.stringify({ worker_artifacts }), { mode: 0o600 });
+    // Only digests and binding settings enter OpenTofu; the code stays in the release store.
+    const worker_releases = Object.fromEntries(
+      Object.entries(worker_artifacts).map(([name, { bindings, secret_names, ...release }]) => [
+        name,
+        { digest: storeRelease(releaseStore, release), bindings, secret_names },
+      ]),
+    );
+    writeFileSync(artifactFile, JSON.stringify({ worker_releases }), { mode: 0o600 });
     return await runTofu([args[0], "-var-file=" + artifactFile, ...args.slice(1)]);
   } finally {
     rmSync(artifactsDir, { recursive: true, force: true });
@@ -144,6 +154,7 @@ async function run(): Promise<number> {
           TF_WORKSPACE: "default",
           TF_VAR_adopt_portal_and_tokens: "true",
           TF_VAR_credential_upstreams: JSON.stringify(upstreams),
+          MCP_WORKER_RELEASES: releaseStore,
         },
       },
     );
