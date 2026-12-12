@@ -85,7 +85,7 @@ test("a standalone build keeps its own entrypoint without the Access gate", () =
 
 test("a Python standalone Worker is declared and size-checked", async () => {
   const { config } = loadConfig("config/portal.yaml");
-  const workspace = config.workers.find(({ id }) => id === "workspace");
+  const workspace = config.workers.find(({ id }) => id === "google-workspace-mcp");
   expect(workspace?.runtime).toBe("python");
   expect(config.workers.find(({ id }) => id === "gmail-filters")?.runtime).toBe("js");
   const { assertWorkerSize, WORKER_SIZE_LIMIT } = await import("../scripts/build-workers");
