@@ -83,10 +83,21 @@ test("a standalone build keeps its own entrypoint without the Access gate", () =
   }
 });
 
-test("a Python standalone Worker is declared and size-checked", async () => {
+test("a Python standalone Worker parses and Workers are size-checked", async () => {
+  const python = schema.safeParse({
+    version: 2,
+    portal,
+    servers: [],
+    workers: [
+      {
+        ...standalone,
+        runtime: "python",
+        worker: { ...standalone.worker, entrypoint: "src/worker.py" },
+      },
+    ],
+  });
+  expect(python.success && python.data.workers[0]?.runtime).toBe("python");
   const { config } = loadConfig("config/portal.yaml");
-  const workspace = config.workers.find(({ id }) => id === "google-workspace-mcp");
-  expect(workspace?.runtime).toBe("python");
   expect(config.workers.find(({ id }) => id === "gmail-filters")?.runtime).toBe("js");
   const { assertWorkerSize, WORKER_SIZE_LIMIT } = await import("../scripts/build-workers");
   const module = (bytes: number) => ({
