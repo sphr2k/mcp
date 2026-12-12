@@ -8,14 +8,8 @@ from compat.ha import HomeAssistant, ConfigEntry
 
 async def markets(retailer: str, postcode: str):
     if retailer == "edeka":
-        from vendor.edeka.api import EdekaAPIClient
-        rows = EdekaAPIClient().market_search(postcode)
-        return [
-            {"id": str(m["id"]), "name": m.get("name", "EDEKA"),
-             "postalCode": m.get("zipCode_keyword", ""),
-             "address": m.get("address_searchable", "")}
-            for m in rows if m.get("id")
-        ]
+        from compat.edeka_markets import markets as edeka_markets
+        return await edeka_markets(postcode)
 
     if retailer == "lidl":
         from vendor.lidl.api import LidlAPIClient

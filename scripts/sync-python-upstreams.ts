@@ -11,12 +11,15 @@ import { join, relative, resolve } from "node:path";
 const root = resolve(import.meta.dir, "..");
 const python = join(root, "workers/offers-python");
 const out = join(python, "src/vendor");
+// Only the client, coordinator and their plain-Python helpers are staged;
+// Home Assistant platform files (sensor, config_flow, ...) are not.
+const shared = ["api.py", "coordinator.py", "const.py"];
 const integrations = [
-  { repo: "ha-edeka", module: "edeka" },
-  { repo: "ha-lidl", module: "lidl" },
-  { repo: "ha-aldi", module: "aldi" },
-  { repo: "ha-rewe", module: "rewe" },
-  { repo: "ha-grocery-deals", module: "grocery_deals" },
+  { repo: "ha-edeka", module: "edeka", files: shared },
+  { repo: "ha-lidl", module: "lidl", files: [...shared, "coupons.py"] },
+  { repo: "ha-aldi", module: "aldi", files: [...shared, "nord_parser.py"] },
+  { repo: "ha-rewe", module: "rewe", files: shared },
+  { repo: "ha-grocery-deals", module: "grocery_deals", files: shared },
 ];
 
 execFileSync(
@@ -67,7 +70,7 @@ for (const item of integrations) {
   // The upstream package __init__.py is Home Assistant's app registration hook.
   writeFileSync(join(dest, "__init__.py"), "");
   const source = join(python, "upstreams", item.repo, "custom_components", item.module);
-  for (const filename of ["api.py", "coordinator.py", "const.py"]) {
+  for (const filename of item.files) {
     const file = join(source, filename);
     if (existsSync(file)) cpSync(file, join(dest, filename));
   }

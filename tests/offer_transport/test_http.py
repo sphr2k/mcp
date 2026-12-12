@@ -91,6 +91,107 @@ class HttpTransportTests(unittest.TestCase):
         response = http.request("GET", "https://stores.lidlplus.com/x")
         self.assertEqual(response.status_code, 200)
         self.assertNotIn("redirect", self.calls[0][1])
+        self.assertNotIn("method", self.calls[0][1])
+        self.assertNotIn("body", self.calls[0][1])
+
+    def test_post_sends_a_form_body_without_following_redirects(self):
+        http.request(
+            "POST", "https://b2b-login.api.edeka/token",
+            data={"grant_type": "client_credentials", "client_id": "app",
+                  "client_secret": "s3cret"},
+        )
+        url, options = self.calls[0]
+        self.assertEqual(url, "https://b2b-login.api.edeka/token")
+        self.assertEqual(options["method"], "POST")
+        self.assertEqual(
+            options["body"],
+            "grant_type=client_credentials&client_id=app&client_secret=s3cret",
+        )
+        self.assertEqual(
+            options["headers"]["Content-Type"], "application/x-www-form-urlencoded"
+        )
+        self.assertEqual(options["redirect"], "manual")
+
+    def test_post_sends_a_json_body(self):
+        http.request("POST", "https://b2c-gw.api.edeka/x", json={"query": "milk"})
+        options = self.calls[0][1]
+        self.assertEqual(options["body"], '{"query": "milk"}')
+        self.assertEqual(options["headers"]["Content-Type"], "application/json")
+        self.assertNotIn("redirect", options)
+
+    def test_body_credentials_refuse_a_redirect(self):
+        self.status = 302
+        with self.assertRaises(RuntimeError) as raised:
+            http.request(
+                "POST", "https://b2b-login.api.edeka/token",
+                data={"grant_type": "password", "password": "s3cret"},
+            )
+        self.assertNotIn("s3cret", str(raised.exception))
+        self.assertEqual(self.calls[0][1]["redirect"], "manual")
+
+    def test_body_credential_detection(self):
+        credentialed = [
+            {"client_secret": "x"},
+            {"grant_type": "client_credentials"},
+            {"user": {"password": "x"}},
+            [("refresh_token", "x")],
+            '{"login": {"Password": "x"}}',
+            "username=a&password=b",
+            b"client_secret=x",
+            b"\xff\xfe",  # opaque: may carry anything
+            "not a form",
+        ]
+        for body in credentialed:
+            with self.subTest(body=body):
+                self.assertTrue(http._authenticated({}, None, body))
+        public = [None, {"query": "milk", "page": 1}, '{"items": [1, 2]}', "q=milk"]
+        for body in public:
+            with self.subTest(body=body):
+                self.assertFalse(http._authenticated({}, None, body))
+
+    def test_get_with_a_body_is_refused(self):
+        with self.assertRaises(ValueError):
+            http.request("GET", "https://b2c-gw.api.edeka/x", data={"a": "b"})
+        self.assertEqual(self.calls, [])
+
+    def test_only_get_and_post_are_supported(self):
+        for method in ("PUT", "DELETE", "PATCH"):
+            with self.subTest(method=method), self.assertRaises(NotImplementedError):
+                http.request(method, "https://b2c-gw.api.edeka/x")
+        self.assertEqual(self.calls, [])
+
+    def test_allowed_hosts(self):
+        for url in (
+            "https://www.edeka.de/x",
+            "https://b2b-login.api.edeka/x",
+            "https://b2c-gw.api.edeka/x",
+            "https://stores.lidlplus.com/x",
+            "https://offers.lidlplus.com/x",
+            "https://mobile-clients-api.rewe.de/x",
+        ):
+            with self.subTest(url=url):
+                self.assertEqual(http.request("GET", url).status_code, 200)
+
+    def test_other_hosts_are_refused(self):
+        for url in (
+            "https://api.edeka/x",
+            "https://evil.api.edeka/x",
+            "https://b2c-gw.api.edeka.example.com/x",
+            "https://accounts.lidl.com/x",
+            "http://b2c-gw.api.edeka/x",
+        ):
+            with self.subTest(url=url), self.assertRaises(ValueError):
+                http.request("POST", url, data={"client_secret": "x"})
+        self.assertEqual(self.calls, [])
+
+    def test_installed_module_offers_get_and_post(self):
+        http.install()
+        from curl_cffi import requests
+
+        requests.post("https://b2c-gw.api.edeka/x", data={"q": "1"})
+        requests.get("https://b2c-gw.api.edeka/y")
+        methods = [options.get("method", "GET") for _, options in self.calls]
+        self.assertEqual(methods, ["POST", "GET"])
 
 
 if __name__ == "__main__":
