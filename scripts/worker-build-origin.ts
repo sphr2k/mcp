@@ -31,8 +31,8 @@ export const stagedBuildSchema = z.strictObject({
   workers: z.record(z.string(), stagedWorkerSchema),
 });
 
-export function workerCacheScope() {
-  return `${process.platform}/${process.arch}/bun-${Bun.version}`;
+export function workerCacheScope(frozen?: true) {
+  return `${process.platform}/${process.arch}/bun-${Bun.version}${frozen ? "/frozen-v1" : ""}`;
 }
 
 export function workerSourceRevision(root: string) {

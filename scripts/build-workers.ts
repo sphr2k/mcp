@@ -60,7 +60,11 @@ const controllerFiles = [
 export function artifactCache(root: string, options: BuildOptions) {
   const controller = createHash("sha256");
   if (options.portable) controller.update("portable-worker-v1\0");
-  if (options.frozenWorkerDependencies) controller.update("frozen-worker-dependencies-v1\0");
+  if (options.frozenWorkerDependencies) {
+    controller.update("frozen-worker-dependencies-v1\0");
+    for (const file of ["scripts/build-oci-packages", "scripts/package-worker-set.ts"])
+      controller.update(file).update(readFileSync(join(root, file)));
+  }
   for (const file of controllerFiles)
     controller.update(file).update(readFileSync(join(root, file)));
   const digest = controller.digest("hex");

@@ -116,10 +116,10 @@ export async function packageWorkerSet(
   if (existsSync(destination)) throw new Error("Worker set output already exists");
   const origin = workerBuildOrigin(root);
   if (previous && !origin) throw new Error("Reuse requires a clean Git checkout");
-  if (previous && frozenWorkerDependencies)
-    throw new Error("The frozen Worker build only supports a cold build");
+  if (previous && frozenWorkerDependencies && !origin?.signer)
+    throw new Error("Frozen Worker reuse requires a pinned hosted build invocation");
   const prior = previous && readPrevious(previous);
-  const cacheScope = workerCacheScope() + (frozenWorkerDependencies ? "/frozen-v1" : "");
+  const cacheScope = workerCacheScope(frozenWorkerDependencies);
   const priorWorkers = prior?.cacheScope === cacheScope ? Object.entries(prior.workers) : [];
   const byKey = new Map(priorWorkers.map(([name, worker]) => [worker.buildKey, { name, worker }]));
   if (byKey.size !== priorWorkers.length) throw new Error("Duplicate previous Worker build key");
