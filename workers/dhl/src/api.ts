@@ -1,4 +1,4 @@
-import { toolDefinitionMap } from "./tools.js";
+import { toolDefinitionMap } from "./generated/tools.js";
 
 /**
  * The DHL production tracking API: the generated server's base URL

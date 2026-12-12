@@ -106,14 +106,22 @@ function createServer() {
   return server;
 }
 
+const jsonHeaders = {
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+};
+const reply = (status: number, error: string) =>
+  new Response(JSON.stringify({ error }), { status, headers: jsonHeaders });
+
 export default {
   async fetch(
     request: Request,
     env: object,
     ctx: Parameters<ReturnType<typeof createMcpHandler>>[2],
   ) {
-    if (new URL(request.url).pathname !== "/mcp") return new Response("Not found", { status: 404 });
-    if (!ctx.access) return new Response("Unauthorized", { status: 401 });
+    if (new URL(request.url).pathname !== "/mcp") return reply(404, "not_found");
+    if (!ctx.access) return reply(401, "unauthorized");
     return createMcpHandler(createServer)(request, env, ctx);
   },
 };

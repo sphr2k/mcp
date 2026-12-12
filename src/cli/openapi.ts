@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "no
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { parse } from "yaml";
+import { ADAPTER_SOURCE, stripPlayground } from "../../scripts/openapi-adapter.ts";
 
 export function isSafeApiBaseUrl(value: string): boolean {
   try {
@@ -167,9 +168,13 @@ export function generateOpenApiWorker(id: string, spec: string, baseUrl?: string
           !["MCP_AUTH_TOKEN", "MCP_AUTH_TOKENS", "MCP_ALLOW_MISSING_CREDENTIALS"].includes(name) &&
           !name.endsWith("_TOKEN_URL"),
       );
+    const index = join(output, "src/index.ts");
+    writeFileSync(index, stripPlayground(readFileSync(index, "utf8")));
+    rmSync(join(output, "src/playground.ts"), { force: true });
+    writeFileSync(join(output, "src/adapter.ts"), ADAPTER_SOURCE);
     writeFileSync(
       join(output, "src/gateway.ts"),
-      `import worker from "./index";\nexport default {\n  fetch(request: Request, env: Record<string, string>, ctx: { access?: unknown }) {\n    if (!ctx.access) return new Response(JSON.stringify({ error: "unauthorized" }), { status: 401, headers: { "Cache-Control": "no-store", "Content-Type": "application/json" } });\n    const ephemeral = crypto.randomUUID() + crypto.randomUUID();\n    const headers = new Headers(request.headers);\n    headers.set("Authorization", "Bearer " + ephemeral);\n    return worker.fetch(new Request(request, { headers }), { ...env, MCP_AUTH_TOKEN: ephemeral, MCP_AUTH_TOKENS: undefined, MCP_PLAYGROUND: "off" });\n  },\n};\n`,
+      `import { serveGenerated } from "./adapter";\nconst headers = { "Cache-Control": "no-store", "Content-Type": "application/json", "X-Content-Type-Options": "nosniff" };\nconst reply = (status: number, error: string) => new Response(JSON.stringify({ error }), { status, headers });\nexport default {\n  fetch(request: Request, env: Record<string, string>, ctx: { access?: unknown }) {\n    if (!ctx.access) return reply(401, "unauthorized");\n    if (new URL(request.url).pathname !== "/mcp") return reply(404, "not_found");\n    return serveGenerated(request, env);\n  },\n};\n`,
     );
     execFileSync("bun", ["install", "--ignore-scripts"], {
       cwd: output,

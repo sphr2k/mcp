@@ -298,7 +298,10 @@ export default {
     ctx: Parameters<ReturnType<typeof createMcpHandler>>[2],
   ): Promise<Response> {
     if (new URL(request.url).pathname !== "/mcp")
-      return new Response("Not found", { status: 404, headers });
+      return new Response('{"error":"not_found"}', {
+        status: 404,
+        headers: { ...headers, "Content-Type": "application/json" },
+      });
     // Access is the sole ingress identity authority.
     if (!ctx.access)
       return new Response('{"error":"unauthorized"}', {

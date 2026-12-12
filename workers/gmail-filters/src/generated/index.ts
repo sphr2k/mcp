@@ -13,7 +13,6 @@ import {
 import { Validator, type OutputUnit } from "@cfworker/json-schema";
 import { toolDefinitionMap, type McpToolDefinition } from "./tools.js";
 import { applyAuth, describeMissingCredentials, requiresCredentials } from "./upstream-auth.js";
-import { PLAYGROUND_FILES, PLAYGROUND_HEADERS } from "./playground.js";
 
 const SERVER_NAME = "gmail-filters";
 const SERVER_VERSION = "1.0.0";
@@ -300,15 +299,6 @@ async function handleMcp(request: Request, env: Env): Promise<Response> {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    // Browser playground at / (the same page as https://mcp.pidata.tech/playground).
-    if (request.method === "GET" && (env.MCP_PLAYGROUND ?? "").toLowerCase() !== "off") {
-      const asset = PLAYGROUND_FILES[url.pathname];
-      if (asset) {
-        return new Response(asset.body, {
-          headers: { "content-type": asset.type, ...PLAYGROUND_HEADERS },
-        });
-      }
-    }
     if (url.pathname !== MCP_ROUTE) {
       return new Response("Not found", { status: 404 });
     }

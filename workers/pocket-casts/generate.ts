@@ -1,43 +1,18 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { generateOpenApiServer } from "../../scripts/generate-openapi-worker.ts";
 
 const root = import.meta.dir;
+const generated = generateOpenApiServer({
+  workerDir: root,
+  serverName: "pocket-casts",
+  envInterface: "HistoryEnv",
+  dispatchModule: "../api.js",
+});
 const scratch = mkdtempSync(join(tmpdir(), "pocket-casts-"));
 try {
-  const output = join(scratch, "mcp");
-  execFileSync(
-    "bun",
-    [
-      join(root, "../../node_modules/openapi-mcp-generator/bin/openapi-mcp-generator.js"),
-      "--input",
-      join(root, "openapi.yaml"),
-      "--output",
-      output,
-      "--transport",
-      "cloudflare-worker",
-      "--inbound-auth",
-      "bearer",
-    ],
-    { stdio: "inherit" },
-  );
-  const generated = join(root, "src/generated");
-  mkdirSync(generated, { recursive: true });
-  for (const file of ["index.ts", "tools.ts", "upstream-auth.ts", "playground.ts"]) {
-    let source = readFileSync(join(output, "src", file), "utf8");
-    if (file === "index.ts") {
-      const outbound = "const response = await fetch(url.toString(), {";
-      if (source.split(outbound).length !== 2) throw new Error("Generator fetch hook changed");
-      source =
-        'import { dispatch, type HistoryEnv } from "../api.js";\n' +
-        source
-          .replace("export interface Env {", "export interface Env extends HistoryEnv {")
-          .replace(outbound, "const response = await dispatch(env, url, {");
-    }
-    writeFileSync(join(generated, file), source);
-  }
-
   const revision = "96e4f160df6b35129888e15aa0803c3384cfe318";
   const schema = await fetch(
     `https://raw.githubusercontent.com/Automattic/pocket-casts-android/${revision}/modules/services/protobuf/src/main/proto/sync_api.proto`,

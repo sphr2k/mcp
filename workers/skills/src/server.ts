@@ -55,11 +55,18 @@ export function createSkillsWorker(files: Readonly<Record<string, string>>) {
     return server;
   });
 
+  const headers = {
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  };
+  const reply = (status: number, error: string) =>
+    new Response(JSON.stringify({ error }), { status, headers });
+
   return {
     async fetch(request: Request, env: object, ctx: Parameters<typeof handler>[2]) {
-      if (new URL(request.url).pathname !== "/mcp")
-        return new Response("Not found", { status: 404 });
-      if (!ctx.access) return new Response("Unauthorized", { status: 401 });
+      if (new URL(request.url).pathname !== "/mcp") return reply(404, "not_found");
+      if (!ctx.access) return reply(401, "unauthorized");
       return handler(request, env, ctx);
     },
   };

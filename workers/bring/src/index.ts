@@ -15,7 +15,10 @@ export default {
   async fetch(request: Request, env: Env, ctx: { access?: unknown }): Promise<Response> {
     const url = new URL(request.url);
     if (url.pathname !== "/mcp") {
-      return new Response("Not found", { status: 404, headers: responseHeaders });
+      return new Response(JSON.stringify({ error: "not_found" }), {
+        status: 404,
+        headers: { ...responseHeaders, "Content-Type": "application/json" },
+      });
     }
     // Cloudflare Access Service Auth runs before the Worker; the runtime
     // context is authoritative. Caller-controlled headers are not identities.

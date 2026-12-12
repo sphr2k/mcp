@@ -1,27 +1,21 @@
-import worker from "./index";
+import { serveGenerated } from "./generated/adapter";
 
-/** Access supplies an authenticated runtime context after Service Auth.
- * The generated OpenAPI transport expects an inbound Bearer, so adapt its
- * verification using a fresh request-scoped ephemeral value. Never accept
- * caller-supplied Authorization or persistent gateway bearer secrets.
+/** Access supplies an authenticated runtime context after Service Auth; the
+ * generated server only ever sees a request-scoped ephemeral bearer.
  */
 type AccessContext = { access?: unknown };
+const headers = {
+  "Content-Type": "application/json",
+  "Cache-Control": "no-store",
+  "X-Content-Type-Options": "nosniff",
+};
+const reply = (status: number, error: string) =>
+  new Response(JSON.stringify({ error }), { status, headers });
+
 export default {
   fetch(request: Request, env: Record<string, string>, ctx: AccessContext) {
-    if (!ctx.access) {
-      return new Response(JSON.stringify({ error: "unauthorized" }), {
-        status: 401,
-        headers: { "Content-Type": "application/json", "Cache-Control": "no-store" },
-      });
-    }
-    const ephemeral = crypto.randomUUID() + crypto.randomUUID();
-    const headers = new Headers(request.headers);
-    headers.set("Authorization", "Bearer " + ephemeral);
-    return worker.fetch(new Request(request, { headers }), {
-      ...env,
-      MCP_AUTH_TOKEN: ephemeral,
-      MCP_AUTH_TOKENS: undefined,
-      MCP_PLAYGROUND: "off",
-    });
+    if (!ctx.access) return reply(401, "unauthorized");
+    if (new URL(request.url).pathname !== "/mcp") return reply(404, "not_found");
+    return serveGenerated(request, env);
   },
 };
