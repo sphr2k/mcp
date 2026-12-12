@@ -16,6 +16,20 @@ const systemLabels = new Set([
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
+/**
+ * Workers' fetch does not support `redirect: "error"`, so requests use `manual` and a
+ * redirect fails here instead of being followed with our credentials.
+ */
+export function withoutRedirects(fetcher: Fetch): Fetch {
+  return async (url, init) => {
+    const response = await fetcher(url, { ...init, redirect: "manual" });
+    if (response.status >= 300 && response.status < 400) {
+      throw new Error("Unexpected redirect from " + new URL(url).host);
+    }
+    return response;
+  };
+}
+
 export function validateLabels(body: unknown): void {
   // The tool validates the full OpenAPI input before calling this boundary.
   const action = (body as { action: Record<string, string[]> }).action;
@@ -57,7 +71,6 @@ export function createGmailClient(fetcher: Fetch = fetch) {
           ...(body === undefined ? {} : { "content-type": "application/json" }),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
-        redirect: "error",
         signal: AbortSignal.timeout(10_000),
       });
     } catch {

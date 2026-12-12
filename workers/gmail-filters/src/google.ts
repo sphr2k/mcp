@@ -56,10 +56,14 @@ async function tokenRequest(fetcher: Fetch, body: Record<string, string>): Promi
     response = await fetcher(tokenUrl, {
       method: "POST",
       body: new URLSearchParams(body),
-      redirect: "error",
       signal: AbortSignal.timeout(10_000),
     });
-  } catch {
+  } catch (error) {
+    // The name and message of a network error carry no request data.
+    console.error(
+      "Google token request failed",
+      error instanceof Error ? error.name + ": " + error.message : "",
+    );
     throw new Error("Google could not be reached.");
   }
   const result = (await response.json().catch(() => ({}))) as Record<string, unknown>;
@@ -120,7 +124,6 @@ export function refreshGoogleToken(
 export async function googleEmail(fetcher: Fetch, accessToken: string): Promise<string> {
   const response = await fetcher(userinfoUrl, {
     headers: { authorization: "Bearer " + accessToken, accept: "application/json" },
-    redirect: "error",
     signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error("Google did not return the signed-in account.");
@@ -136,7 +139,6 @@ export async function revokeGoogleToken(fetcher: Fetch, token: string): Promise<
     await fetcher(revokeUrl, {
       method: "POST",
       body: new URLSearchParams({ token }),
-      redirect: "error",
       signal: AbortSignal.timeout(10_000),
     });
   } catch {

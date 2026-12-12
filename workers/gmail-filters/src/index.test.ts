@@ -60,7 +60,7 @@ function fakeGoogle(google: Google) {
       auth: new Headers(init?.headers).get("authorization"),
       body,
     });
-    expect(init?.redirect).toBe("error");
+    expect(init?.redirect).toBe("manual");
     if (url === "https://oauth2.googleapis.com/token") {
       const params = init?.body as URLSearchParams;
       expect(params.get("client_secret")).toBe("google-secret");
@@ -318,4 +318,12 @@ test("filter writes keep the existing guardrails", async () => {
   );
   expect(await trash.text()).toContain('"isError":true');
   expect(flow.seen.some((s) => s.url === filtersUrl && s.method === "POST")).toBe(false);
+});
+
+test("a redirect from Google is refused instead of followed", async () => {
+  const { withoutRedirects } = await import("./gmail");
+  const fetcher = withoutRedirects(
+    async () => new Response(null, { status: 302, headers: { location: "https://evil.example" } }),
+  );
+  expect(fetcher("https://oauth2.googleapis.com/token")).rejects.toThrow("Unexpected redirect");
 });

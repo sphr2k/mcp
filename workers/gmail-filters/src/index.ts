@@ -9,7 +9,7 @@ import {
   type OAuthHelpers,
   type TokenExchangeCallbackOptions,
 } from "@cloudflare/workers-oauth-provider";
-import { createGmailClient, type Fetch } from "./gmail";
+import { createGmailClient, withoutRedirects, type Fetch } from "./gmail";
 import {
   GoogleGrantError,
   exchangeGoogleCode,
@@ -76,7 +76,8 @@ function ttlFor(expiresAt: number): number {
   return Math.max(60, Math.floor((expiresAt - Date.now()) / 1000) - 120);
 }
 
-export function createWorker(fetcher: Fetch = (url, init) => fetch(url, init)) {
+export function createWorker(unsafeFetch: Fetch = (url, init) => fetch(url, init)) {
+  const fetcher = withoutRedirects(unsafeFetch);
   const gmail = createGmailClient(fetcher);
 
   async function authorize(request: Request, env: Env): Promise<Response> {
