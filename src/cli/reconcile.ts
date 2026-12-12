@@ -3,7 +3,7 @@ import { join, dirname, relative } from "node:path";
 import { execFileSync } from "node:child_process";
 import { readDopplerSecret } from "./secrets";
 import type { Plan, Prepared } from "@sphr2k/clackcli";
-import type { GatewayConfig, WorkerServer, Server } from "./config";
+import type { BuildTarget, GatewayConfig, WorkerServer, Server } from "./config";
 import { workerEndpoint, resolveWithin } from "./config";
 import type { Cloudflare, PortalRemote, ServerRemote } from "./cloudflare";
 import { prepareSource, type PreparedSource } from "./source";
@@ -299,10 +299,10 @@ export async function prepareGateway(
     throw error;
   }
 }
-export function prepareBuild(server: WorkerServer, source: PreparedSource) {
+export function prepareBuild(server: BuildTarget, source: PreparedSource) {
   const root = source.path;
   let entrypoint = server.worker.entrypoint;
-  if (server.adapter.mode === "codex") {
+  if ("adapter" in server && server.adapter.mode === "codex") {
     const adapter = generateAdapter(server, root, source.fingerprint, undefined, (candidate) =>
       verifyAdapter(server, root, candidate, source.fingerprint),
     );
@@ -322,6 +322,8 @@ export function prepareBuild(server: WorkerServer, source: PreparedSource) {
     vite: "8.3.5",
   };
   writeFileSync(packagePath, JSON.stringify(pkg, null, 2));
+  // A standalone Worker is a public OAuth server; its own code authorizes every request.
+  if (server.auth.type === "oauth") return installDependencies(root, entrypoint);
   // Every native entrypoint gets an independent, controller-owned Access gate.
   // Source code from a foreign repository must never be trusted to enforce auth.
   const protectedEntrypoint = "src/__mcp_gateway__/entrypoint.ts";
@@ -346,7 +348,9 @@ export function prepareBuild(server: WorkerServer, source: PreparedSource) {
       `}, ...(typeof upstream.scheduled === "function" ? { scheduled: upstream.scheduled.bind(upstream) } : {}) };\n`,
     { flag: "wx" },
   );
-  entrypoint = protectedEntrypoint;
+  return installDependencies(root, protectedEntrypoint);
+}
+function installDependencies(root: string, entrypoint: string) {
   // Build from a sanitized source snapshot; dependency lifecycle scripts are forbidden.
   execFileSync("bun", ["install", "--ignore-scripts", "--no-save"], {
     cwd: root,

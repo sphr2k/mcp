@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { readBuildOutput } from "@cloudflare/build-output-utils";
 import { CloudflareBuild } from "../src/cli/cloudflare-build";
-import { loadConfig, resolveWithin } from "../src/cli/config";
+import { type BuildTarget, loadConfig, resolveWithin } from "../src/cli/config";
 import { prepareBuild } from "../src/cli/reconcile";
 import { prepareSource } from "../src/cli/source";
 import { workerFingerprint } from "../src/cli/worker-fingerprint";
@@ -12,8 +12,11 @@ export async function buildWorkers(root: string) {
   const { config, baseDir } = loadConfig(join(root, "config/portal.yaml"));
   const cloudflare = new CloudflareBuild(root);
   const artifacts = [];
-  for (const server of config.servers) {
-    if (server.deployment !== "managed") continue;
+  const targets: BuildTarget[] = [
+    ...config.servers.filter((server) => server.deployment === "managed"),
+    ...config.workers,
+  ];
+  for (const server of targets) {
     const source = prepareSource(server, baseDir);
     try {
       const worker = server.worker;
@@ -46,6 +49,12 @@ export async function buildWorkers(root: string) {
           name,
           type: "r2_bucket",
           bucket_name: target.bucket,
+        })),
+        // OpenTofu replaces the namespace title with the ID of the namespace it manages.
+        ...Object.entries(worker.kv ?? {}).map(([name, target]) => ({
+          name,
+          type: "kv_namespace",
+          namespace_id: target.namespace,
         })),
       ].sort((a, b) => a.name.localeCompare(b.name));
 

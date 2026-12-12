@@ -60,6 +60,36 @@ const common = z.object({
   enabled: z.boolean().default(true),
   onBehalf: z.literal(false).default(false),
 });
+const workerSettings = z
+  .object({
+    name: id,
+    entrypoint: nonEmpty,
+    compatibilityDate: z.string().regex(/^\d{4}-\d\d-\d\d$/),
+    compatibilityFlags: z.array(nonEmpty).default(["nodejs_compat"]),
+    path: z.string().default("/mcp"),
+    // Internal Worker-to-Worker RPC, not an HTTP URL or a secret.
+    services: z
+      .record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.object({ worker: id }).strict())
+      .optional(),
+    durableObjects: z.array(z.string().regex(/^[A-Za-z_$][A-Za-z0-9_$]*$/)).optional(),
+    r2: z
+      .record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.object({ bucket: id }).strict())
+      .optional(),
+    // Each binding names a KV namespace title that OpenTofu creates and binds.
+    kv: z
+      .record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.object({ namespace: id }).strict())
+      .optional(),
+    vars: z.record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.string().max(4096)).optional(),
+    // Reference secret values by environment variable, never YAML plaintext.
+    secrets: z
+      .record(
+        z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
+        z.object({ env: z.string().regex(/^[A-Z_][A-Z0-9_]*$/) }).strict(),
+      )
+      .default({}),
+    // Cloudflare workers.dev URL is derived from portal.workersDevSubdomain.
+  })
+  .strict();
 // Deployment lifecycle and upstream authentication are independent concerns.
 const external = common
   .extend({
@@ -88,32 +118,7 @@ const worker = common
   .extend({
     deployment: z.literal("managed"),
     source,
-    worker: z
-      .object({
-        name: id,
-        entrypoint: nonEmpty,
-        compatibilityDate: z.string().regex(/^\d{4}-\d\d-\d\d$/),
-        compatibilityFlags: z.array(nonEmpty).default(["nodejs_compat"]),
-        path: z.string().default("/mcp"),
-        // Internal Worker-to-Worker RPC, not an HTTP URL or a secret.
-        services: z
-          .record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.object({ worker: id }).strict())
-          .optional(),
-        durableObjects: z.array(z.string().regex(/^[A-Za-z_$][A-Za-z0-9_$]*$/)).optional(),
-        r2: z
-          .record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.object({ bucket: id }).strict())
-          .optional(),
-        vars: z.record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.string().max(4096)).optional(),
-        // Reference secret values by environment variable, never YAML plaintext.
-        secrets: z
-          .record(
-            z.string().regex(/^[A-Z_][A-Z0-9_]*$/),
-            z.object({ env: z.string().regex(/^[A-Z_][A-Z0-9_]*$/) }).strict(),
-          )
-          .default({}),
-        // Cloudflare workers.dev URL is derived from portal.workersDevSubdomain.
-      })
-      .strict(),
+    worker: workerSettings,
     adapter: z
       .object({
         mode: z.enum(["native", "codex"]).default("native"),
@@ -126,6 +131,106 @@ const worker = common
         model: adapter.model ?? (adapter.mode === "codex" ? "gpt-6.1-terra" : "gpt-6-terra"),
       })),
     auth: accessServiceAuth,
+  })
+  .strict();
+type WorkerSettings = z.infer<typeof workerSettings>;
+type Issue = Parameters<Parameters<z.ZodType["superRefine"]>[0]>[1]["addIssue"];
+
+/** Binding and naming rules shared by Portal-managed and standalone Workers. */
+function checkWorker(
+  worker: WorkerSettings,
+  path: (string | number)[],
+  workerNames: Set<string>,
+  issue: Issue,
+) {
+  if ("MCP_DEPLOY_FINGERPRINT" in worker.secrets)
+    issue({
+      code: "custom",
+      path: [...path, "secrets", "MCP_DEPLOY_FINGERPRINT"],
+      message: "MCP_DEPLOY_FINGERPRINT is managed by the controller",
+    });
+  const serviceBindings = Object.keys(worker.services ?? {});
+  const r2Bindings = Object.keys(worker.r2 ?? {});
+  const secretBindings = Object.keys(worker.secrets);
+  const kvBindings = Object.keys(worker.kv ?? {});
+  for (const name of r2Bindings) {
+    if (
+      name === "MCP_DEPLOY_FINGERPRINT" ||
+      serviceBindings.includes(name) ||
+      name in (worker.vars ?? {}) ||
+      secretBindings.includes(name)
+    )
+      issue({
+        code: "custom",
+        path: [...path, "r2", name],
+        message: "R2 binding conflicts with an existing binding",
+      });
+  }
+  for (const name of serviceBindings) {
+    if (
+      name === "MCP_DEPLOY_FINGERPRINT" ||
+      name in (worker.vars ?? {}) ||
+      secretBindings.includes(name) ||
+      r2Bindings.includes(name)
+    )
+      issue({
+        code: "custom",
+        path: [...path, "services", name],
+        message: "Service binding conflicts with an existing binding",
+      });
+  }
+  for (const name of Object.keys(worker.vars ?? {})) {
+    if (name === "MCP_DEPLOY_FINGERPRINT")
+      issue({
+        code: "custom",
+        path: [...path, "vars", name],
+        message: "Controller-managed binding",
+      });
+    if (/(?:SECRET|PASSWORD|TOKEN|API_KEY|PRIVATE_KEY)/.test(name) || name in worker.secrets)
+      issue({
+        code: "custom",
+        path: [...path, "vars", name],
+        message: "Variable conflicts with a secret binding",
+      });
+  }
+  for (const name of kvBindings) {
+    if (
+      name === "MCP_DEPLOY_FINGERPRINT" ||
+      name in (worker.vars ?? {}) ||
+      secretBindings.includes(name) ||
+      r2Bindings.includes(name) ||
+      serviceBindings.includes(name)
+    )
+      issue({
+        code: "custom",
+        path: [...path, "kv", name],
+        message: "KV binding conflicts with an existing binding",
+      });
+  }
+  if (workerNames.has(worker.name))
+    issue({
+      code: "custom",
+      path: [...path, "name"],
+      message: "Duplicate Worker name",
+    });
+  workerNames.add(worker.name);
+  if (!worker.path.startsWith("/") || worker.path.includes(".."))
+    issue({
+      code: "custom",
+      path: [...path, "path"],
+      message: "Expected absolute URL pathname",
+    });
+}
+// A standalone Worker is its own public MCP server: OpenTofu deploys it, but it is not
+// a Portal upstream and gets no controller-owned Access gate. Its code owns authorization.
+const standalone = z
+  .object({
+    id,
+    name: nonEmpty,
+    description: z.string().optional(),
+    source,
+    worker: workerSettings,
+    auth: z.object({ type: z.literal("oauth") }).strict(),
   })
   .strict();
 export const schema = z
@@ -156,6 +261,7 @@ export const schema = z
       })
       .strict(),
     servers: z.array(z.discriminatedUnion("deployment", [external, worker])),
+    workers: z.array(standalone).default([]),
   })
   .strict()
   .superRefine((v, ctx) => {
@@ -197,79 +303,27 @@ export const schema = z
           message: "Duplicate server id",
         });
       ids.add(s.id);
-      if (s.deployment === "managed") {
-        if ("MCP_DEPLOY_FINGERPRINT" in s.worker.secrets)
-          ctx.addIssue({
-            code: "custom",
-            path: ["servers", i, "worker", "secrets", "MCP_DEPLOY_FINGERPRINT"],
-            message: "MCP_DEPLOY_FINGERPRINT is managed by the controller",
-          });
-        const serviceBindings = Object.keys(s.worker.services ?? {});
-        const r2Bindings = Object.keys(s.worker.r2 ?? {});
-        const secretBindings = Object.keys(s.worker.secrets);
-        for (const name of r2Bindings) {
-          if (
-            name === "MCP_DEPLOY_FINGERPRINT" ||
-            serviceBindings.includes(name) ||
-            name in (s.worker.vars ?? {}) ||
-            secretBindings.includes(name)
-          )
-            ctx.addIssue({
-              code: "custom",
-              path: ["servers", i, "worker", "r2", name],
-              message: "R2 binding conflicts with an existing binding",
-            });
-        }
-        for (const name of serviceBindings) {
-          if (
-            name === "MCP_DEPLOY_FINGERPRINT" ||
-            name in (s.worker.vars ?? {}) ||
-            secretBindings.includes(name) ||
-            r2Bindings.includes(name)
-          )
-            ctx.addIssue({
-              code: "custom",
-              path: ["servers", i, "worker", "services", name],
-              message: "Service binding conflicts with an existing binding",
-            });
-        }
-        for (const name of Object.keys(s.worker.vars ?? {})) {
-          if (name === "MCP_DEPLOY_FINGERPRINT")
-            ctx.addIssue({
-              code: "custom",
-              path: ["servers", i, "worker", "vars", name],
-              message: "Controller-managed binding",
-            });
-          if (
-            /(?:SECRET|PASSWORD|TOKEN|API_KEY|PRIVATE_KEY)/.test(name) ||
-            name in s.worker.secrets
-          )
-            ctx.addIssue({
-              code: "custom",
-              path: ["servers", i, "worker", "vars", name],
-              message: "Variable conflicts with a secret binding",
-            });
-        }
-        if (workerNames.has(s.worker.name))
-          ctx.addIssue({
-            code: "custom",
-            path: ["servers", i, "worker", "name"],
-            message: "Duplicate Worker name",
-          });
-        workerNames.add(s.worker.name);
-        if (!s.worker.path.startsWith("/") || s.worker.path.includes(".."))
-          ctx.addIssue({
-            code: "custom",
-            path: ["servers", i, "worker", "path"],
-            message: "Expected absolute URL pathname",
-          });
-      }
+      if (s.deployment === "managed")
+        checkWorker(s.worker, ["servers", i, "worker"], workerNames, (i) => ctx.addIssue(i));
+    }
+    for (const [i, w] of v.workers.entries()) {
+      if (ids.has(w.id))
+        ctx.addIssue({
+          code: "custom",
+          path: ["workers", i, "id"],
+          message: "Duplicate server id",
+        });
+      ids.add(w.id);
+      checkWorker(w.worker, ["workers", i, "worker"], workerNames, (i) => ctx.addIssue(i));
     }
   });
 export type GatewayConfig = z.infer<typeof schema>;
 export type Server = GatewayConfig["servers"][number];
 export type WorkerServer = Extract<Server, { deployment: "managed" }>;
 export type ExternalServer = Extract<Server, { deployment: "external" }>;
+export type StandaloneWorker = GatewayConfig["workers"][number];
+/** Anything OpenTofu builds from a pinned source. */
+export type BuildTarget = WorkerServer | StandaloneWorker;
 
 export function loadConfig(file: string): { config: GatewayConfig; baseDir: string } {
   const full = realpathSync(resolve(file));

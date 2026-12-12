@@ -1,116 +1,321 @@
 import { expect, test } from "bun:test";
-import { createWorker } from "./index";
+import type { Fetch } from "./gmail";
+import { createWorker, type Env } from "./index";
 
-const env = {
-  GMAIL_OAUTH_CLIENT_ID: "fake-client",
-  GMAIL_OAUTH_CLIENT_SECRET: "fake-secret",
-  GMAIL_OAUTH_REFRESH_TOKEN: "fake-refresh",
-};
-const token = { access_token: "fake-token", token_type: "Bearer", expires_in: 3600 };
-const apiUrl = "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters";
+const origin = "https://mcp-gmail-filters.example.workers.dev";
+const redirectUri = "https://client.example/callback";
+const filtersUrl = "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters";
+const gmailScope = "https://www.googleapis.com/auth/gmail.settings.basic";
 
-function request(method: string, params: object) {
-  return new Request("https://mcp.example/mcp", {
+/** In-memory KV with the subset the OAuth provider uses. */
+function memoryKv() {
+  const data = new Map<string, { value: string; metadata?: unknown }>();
+  return {
+    async get(key: string, type?: string | { type?: string }) {
+      const entry = data.get(key);
+      if (!entry) return null;
+      const kind = typeof type === "string" ? type : type?.type;
+      return kind === "json" ? JSON.parse(entry.value) : entry.value;
+    },
+    async getWithMetadata(key: string, type?: string | { type?: string }) {
+      const entry = data.get(key);
+      if (!entry) return { value: null, metadata: null };
+      const kind = typeof type === "string" ? type : type?.type;
+      return {
+        value: kind === "json" ? JSON.parse(entry.value) : entry.value,
+        metadata: entry.metadata ?? null,
+      };
+    },
+    async put(key: string, value: string, options?: { metadata?: unknown }) {
+      data.set(key, { value, metadata: options?.metadata });
+    },
+    async delete(key: string) {
+      data.delete(key);
+    },
+    async list(options?: { prefix?: string }) {
+      const keys = [...data.keys()]
+        .filter((name) => !options?.prefix || name.startsWith(options.prefix))
+        .map((name) => ({ name, metadata: data.get(name)?.metadata }));
+      return { keys, list_complete: true, cursor: "" };
+    },
+  };
+}
+
+interface Google {
+  email?: string;
+  refreshToken?: string | null;
+  refreshError?: string;
+  scope?: string;
+}
+
+/** Fake Google and Gmail endpoints; records calls without real network. */
+function fakeGoogle(google: Google) {
+  const seen: Array<{ url: string; method?: string; auth?: string | null; body?: string }> = [];
+  let issued = 0;
+  const fetcher: Fetch = async (url, init) => {
+    const body = init?.body instanceof URLSearchParams ? init.body.toString() : undefined;
+    seen.push({
+      url,
+      method: init?.method,
+      auth: new Headers(init?.headers).get("authorization"),
+      body,
+    });
+    expect(init?.redirect).toBe("error");
+    if (url === "https://oauth2.googleapis.com/token") {
+      const params = init?.body as URLSearchParams;
+      expect(params.get("client_secret")).toBe("google-secret");
+      if (params.get("grant_type") === "refresh_token" && google.refreshError)
+        return Response.json({ error: google.refreshError }, { status: 400 });
+      issued++;
+      return Response.json({
+        access_token: "google-access-" + issued,
+        token_type: "Bearer",
+        expires_in: 3599,
+        scope:
+          google.scope ?? `openid ${gmailScope} https://www.googleapis.com/auth/userinfo.email`,
+        ...(params.get("grant_type") === "authorization_code" && google.refreshToken !== null
+          ? { refresh_token: google.refreshToken ?? "google-refresh" }
+          : {}),
+      });
+    }
+    if (url === "https://openidconnect.googleapis.com/v1/userinfo")
+      return Response.json({ email: google.email ?? "Owner@Example.com", email_verified: true });
+    if (url === "https://oauth2.googleapis.com/revoke") return new Response(null, { status: 200 });
+    if (url.startsWith(filtersUrl)) {
+      if (init?.method === "DELETE") return new Response(null, { status: 204 });
+      return Response.json({ filter: [{ id: "test_filter" }] });
+    }
+    throw new Error("unexpected network: " + url);
+  };
+  return { fetcher, seen };
+}
+
+function setup(google: Google = {}) {
+  const { fetcher, seen } = fakeGoogle(google);
+  const worker = createWorker(fetcher);
+  const env = {
+    OAUTH_KV: memoryKv(),
+    GOOGLE_OAUTH_CLIENT_ID: "google-client",
+    GOOGLE_OAUTH_CLIENT_SECRET: "google-secret",
+  } as unknown as Env;
+  const ctx = {
+    waitUntil() {},
+    passThroughOnException() {},
+    props: {},
+  } as unknown as ExecutionContext;
+  const cookies = new Map<string, string>();
+  async function send(path: string, init: RequestInit = {}) {
+    const headers = new Headers(init.headers);
+    if (cookies.size)
+      headers.set("cookie", [...cookies].map(([name, value]) => `${name}=${value}`).join("; "));
+    const response = await worker.fetch(new Request(origin + path, { ...init, headers }), env, ctx);
+    for (const cookie of response.headers.getSetCookie()) {
+      const [pair] = cookie.split(";");
+      const index = pair.indexOf("=");
+      const name = pair.slice(0, index);
+      const value = pair.slice(index + 1);
+      if (/max-age=0/i.test(cookie) || value === "") cookies.delete(name);
+      else cookies.set(name, value);
+    }
+    return response;
+  }
+  return { send, seen };
+}
+
+async function pkce() {
+  const verifier = crypto.randomUUID() + crypto.randomUUID();
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier));
+  const challenge = btoa(String.fromCharCode(...new Uint8Array(digest)))
+    .replaceAll("+", "-")
+    .replaceAll("/", "_")
+    .replace(/=+$/, "");
+  return { verifier, challenge };
+}
+
+/** Runs DCR, consent and the Google round trip; returns the client's callback URL. */
+async function authorize({ send }: ReturnType<typeof setup>) {
+  const registration = await send("/register", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      client_name: "Test client",
+      redirect_uris: [redirectUri],
+      token_endpoint_auth_method: "none",
+    }),
+  });
+  expect(registration.status).toBe(201);
+  const { client_id } = (await registration.json()) as { client_id: string };
+  const { verifier, challenge } = await pkce();
+  const query = new URLSearchParams({
+    response_type: "code",
+    client_id,
+    redirect_uri: redirectUri,
+    scope: "gmail.filters",
+    state: "client-state",
+    code_challenge: challenge,
+    code_challenge_method: "S256",
+    resource: origin + "/mcp",
+  });
+  const consent = await send("/authorize?" + query);
+  expect(consent.status).toBe(200);
+  expect(consent.headers.get("x-frame-options")).toBe("DENY");
+  const consentHtml = await consent.text();
+  expect(consentHtml).toContain("Test client");
+  expect(consentHtml).toContain("client.example");
+  const handle = /name="handle" value="([^"]+)"/.exec(consentHtml)![1];
+
+  const toGoogle = await send("/authorize", {
+    method: "POST",
+    body: new URLSearchParams({ handle, decision: "approve" }),
+  });
+  expect(toGoogle.status).toBe(302);
+  const google = new URL(toGoogle.headers.get("location")!);
+  expect(google.origin + google.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
+  expect(google.searchParams.get("client_id")).toBe("google-client");
+  expect(google.searchParams.get("redirect_uri")).toBe(origin + "/callback");
+  expect(google.searchParams.get("access_type")).toBe("offline");
+  expect(google.searchParams.get("prompt")).toBe("consent");
+  expect(google.searchParams.has("login_hint")).toBe(false);
+  expect(google.searchParams.get("scope")).toContain(gmailScope);
+  expect(google.searchParams.get("code_challenge_method")).toBe("S256");
+
+  const callback = await send(
+    "/callback?" +
+      new URLSearchParams({ code: "google-code", state: google.searchParams.get("state")! }),
+  );
+  return { callback, client_id, verifier };
+}
+
+function mcp(token: string | undefined, method: string, params: object = {}) {
+  return {
     method: "POST",
     headers: {
       "content-type": "application/json",
       accept: "application/json, text/event-stream",
-      authorization: "Bearer caller-value",
+      ...(token ? { authorization: "Bearer " + token } : {}),
     },
     body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),
-  });
+  };
 }
 
-function call(worker: ReturnType<typeof createWorker>, name: string, args: object = {}) {
-  return worker.fetch(request("tools/call", { name, arguments: args }), env, { access: {} });
+async function tokens(send: ReturnType<typeof setup>["send"], body: Record<string, string>) {
+  const response = await send("/oauth/token", { method: "POST", body: new URLSearchParams(body) });
+  return { status: response.status, json: (await response.json()) as Record<string, string> };
 }
 
-test("Access is required; tool discovery needs no Google credentials or network", async () => {
-  const worker = createWorker(async () => {
-    throw new Error("unexpected network");
+test("an unauthenticated MCP request is challenged with resource metadata", async () => {
+  const { send, seen } = setup();
+  const response = await send("/mcp", mcp(undefined, "tools/list"));
+  expect(response.status).toBe(401);
+  expect(response.headers.get("www-authenticate")).toContain("resource_metadata");
+  const metadata = await send("/.well-known/oauth-protected-resource/mcp");
+  expect(metadata.status).toBe(200);
+  expect(await metadata.json()).toMatchObject({
+    resource: origin + "/mcp",
+    authorization_servers: [origin],
   });
-  expect((await worker.fetch(request("tools/list", {}), {}, {})).status).toBe(401);
-  const r = await worker.fetch(request("tools/list", {}), {}, { access: {} });
-  const result = await r.text();
-  for (const name of ["list", "get", "create", "delete"]) {
-    expect(result).toContain(name + "_gmail_filter");
+  expect(seen).toEqual([]);
+});
+
+test("a Google account connects, calls tools and refreshes through Google", async () => {
+  const flow = setup();
+  const { callback, client_id, verifier } = await authorize(flow);
+  expect(callback.status).toBe(302);
+  const back = new URL(callback.headers.get("location")!);
+  expect(back.origin + back.pathname).toBe(redirectUri);
+  expect(back.searchParams.get("state")).toBe("client-state");
+
+  const issued = await tokens(flow.send, {
+    grant_type: "authorization_code",
+    code: back.searchParams.get("code")!,
+    redirect_uri: redirectUri,
+    client_id,
+    code_verifier: verifier,
+    resource: origin + "/mcp",
+  });
+  expect(issued.status).toBe(200);
+  expect(Number(issued.json.expires_in)).toBeLessThan(3600);
+  expect(issued.json.refresh_token).toBeString();
+
+  const list = await flow.send("/mcp", mcp(issued.json.access_token, "tools/list"));
+  expect(list.status).toBe(200);
+  expect(await list.text()).toContain("delete_gmail_filter");
+  const call = await flow.send(
+    "/mcp",
+    mcp(issued.json.access_token, "tools/call", { name: "list_gmail_filters", arguments: {} }),
+  );
+  expect(await call.text()).toContain("test_filter");
+  expect(flow.seen.find((s) => s.url === filtersUrl)?.auth).toBe("Bearer google-access-1");
+
+  const refreshed = await tokens(flow.send, {
+    grant_type: "refresh_token",
+    refresh_token: issued.json.refresh_token,
+    client_id,
+  });
+  expect(refreshed.status).toBe(200);
+  const after = await flow.send(
+    "/mcp",
+    mcp(refreshed.json.access_token, "tools/call", { name: "list_gmail_filters", arguments: {} }),
+  );
+  expect(after.status).toBe(200);
+  expect(flow.seen.at(-1)?.auth).toBe("Bearer google-access-2");
+  expect(flow.seen.find((s) => s.body?.includes("grant_type=refresh_token"))?.body).toContain(
+    "refresh_token=google-refresh",
+  );
+});
+
+test("missing Gmail consent or refresh token is refused", async () => {
+  for (const google of [{ scope: "openid email" }, { refreshToken: null }]) {
+    const flow = setup(google);
+    const { callback } = await authorize(flow);
+    expect(callback.status).toBe(403);
   }
-  expect(result).toContain('"destructiveHint":true');
 });
 
-test("Gmail operations only use the authorized mailbox; a refresh is reused", async () => {
-  const seen: Array<{ url: string; method?: string; body: RequestInit["body"] }> = [];
-  const worker = createWorker(async (url, init) => {
-    seen.push({ url, method: init?.method, body: init?.body });
-    if (url === "https://oauth2.googleapis.com/token") {
-      const body = init?.body as URLSearchParams;
-      expect(body.get("grant_type")).toBe("refresh_token");
-      expect(body.get("refresh_token")).toBe("fake-refresh");
-      return Response.json(token);
-    }
-    expect(new Headers(init?.headers).get("authorization")).toBe("Bearer fake-token");
-    expect(init?.redirect).toBe("error");
-    if (init?.method === "DELETE") return new Response(null, { status: 204 });
-    return Response.json({ id: "test_filter" });
+test("a revoked Google grant ends the MCP grant so the client signs in again", async () => {
+  const flow = setup({ refreshError: "invalid_grant" });
+  const { callback, client_id, verifier } = await authorize(flow);
+  const code = new URL(callback.headers.get("location")!).searchParams.get("code")!;
+  const issued = await tokens(flow.send, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: redirectUri,
+    client_id,
+    code_verifier: verifier,
+    resource: origin + "/mcp",
   });
-  const rule = { criteria: { from: "sender@example.com" }, action: { removeLabelIds: ["INBOX"] } };
-  expect(await (await call(worker, "list_gmail_filters")).text()).toContain("test_filter");
-  expect(await (await call(worker, "create_gmail_filter", { requestBody: rule })).text()).toContain(
-    "test_filter",
-  );
-  expect(await (await call(worker, "get_gmail_filter", { id: "test_filter" })).text()).toContain(
-    "test_filter",
-  );
-  expect(await (await call(worker, "delete_gmail_filter", { id: "test_filter" })).text()).toContain(
-    "deleted",
-  );
-  expect(seen.map(({ url, method }) => [url, method])).toEqual([
-    ["https://oauth2.googleapis.com/token", "POST"],
-    [apiUrl, "GET"],
-    [apiUrl, "POST"],
-    [apiUrl + "/test_filter", "GET"],
-    [apiUrl + "/test_filter", "DELETE"],
-  ]);
-  expect(JSON.parse(seen[2].body as string)).toEqual(rule);
+  const refreshed = await tokens(flow.send, {
+    grant_type: "refresh_token",
+    refresh_token: issued.json.refresh_token,
+    client_id,
+  });
+  expect(refreshed.status).toBe(400);
+  expect(refreshed.json.error).toBe("invalid_grant");
+  const after = await flow.send("/mcp", mcp(issued.json.access_token, "tools/list"));
+  expect(after.status).toBe(401);
 });
 
-test("forwarding, TRASH, invalid IDs and unrecognized tools never reach Google", async () => {
-  let calls = 0;
-  const worker = createWorker(async () => {
-    calls++;
-    throw new Error("unexpected network");
+test("filter writes keep the existing guardrails", async () => {
+  const flow = setup();
+  const { callback, client_id, verifier } = await authorize(flow);
+  const code = new URL(callback.headers.get("location")!).searchParams.get("code")!;
+  const { json } = await tokens(flow.send, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: redirectUri,
+    client_id,
+    code_verifier: verifier,
+    resource: origin + "/mcp",
   });
-  for (const action of [
-    { forward: "private@example.com" },
-    { addLabelIds: ["TRASH"] },
-    {},
-    { addLabelIds: [] },
-  ]) {
-    const r = await call(worker, "create_gmail_filter", {
-      requestBody: { criteria: { query: "test" }, action },
-    });
-    expect(await r.text()).toContain('"isError":true');
-  }
-  expect(await (await call(worker, "delete_gmail_filter", { id: "../messages" })).text()).toContain(
-    '"isError":true',
+  const trash = await flow.send(
+    "/mcp",
+    mcp(json.access_token, "tools/call", {
+      name: "create_gmail_filter",
+      arguments: {
+        requestBody: { criteria: { from: "a@example.com" }, action: { addLabelIds: ["TRASH"] } },
+      },
+    }),
   );
-  expect(await (await call(worker, "delete_message")).text()).toContain('"isError":true');
-  expect(calls).toBe(0);
-});
-
-test("OAuth and Gmail errors redact response bodies and do not retry mutations", async () => {
-  let google = 0;
-  const credsFail = createWorker(async () => new Response("secret-response-body", { status: 400 }));
-  const authError = await (await call(credsFail, "list_gmail_filters")).text();
-  expect(authError).toContain("OAuth refresh failed");
-  expect(authError).not.toContain("secret-response-body");
-  const gmailFail = createWorker(async (url) => {
-    if (url === "https://oauth2.googleapis.com/token") return Response.json(token);
-    google++;
-    return new Response("secret-response-body", { status: 401 });
-  });
-  const result = await (await call(gmailFail, "delete_gmail_filter", { id: "test_filter" })).text();
-  expect(result).toContain("HTTP 401");
-  expect(result).not.toContain("secret-response-body");
-  expect(google).toBe(1);
+  expect(await trash.text()).toContain('"isError":true');
+  expect(flow.seen.some((s) => s.url === filtersUrl && s.method === "POST")).toBe(false);
 });

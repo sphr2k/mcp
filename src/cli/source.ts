@@ -12,7 +12,7 @@ import { join, resolve, isAbsolute } from "node:path";
 import { tmpdir } from "node:os";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import type { WorkerServer } from "./config.ts";
+import type { BuildTarget } from "./config.ts";
 import { resolveWithin } from "./config.ts";
 
 const omit = new Set([
@@ -83,7 +83,7 @@ export interface PreparedSource {
   fingerprint: string;
   cleanup(): void;
 }
-export function prepareSource(server: WorkerServer, baseDir: string): PreparedSource {
+export function prepareSource(server: BuildTarget, baseDir: string): PreparedSource {
   const parent = mkdtempSync(join(tmpdir(), "mcp-source-"));
   const target = join(parent, "source");
   try {
@@ -114,7 +114,7 @@ export function prepareSource(server: WorkerServer, baseDir: string): PreparedSo
     // Check source-based Wrangler entrypoint path is bounded.
     const entrypoint = resolveWithin(target, server.worker.entrypoint);
     if (!existsSync(entrypoint)) {
-      if (server.adapter.mode !== "codex")
+      if (!("adapter" in server) || server.adapter.mode !== "codex")
         throw new Error("Worker entrypoint missing: " + server.worker.entrypoint);
     }
     return {
