@@ -27,11 +27,14 @@ _origin = None
 
 
 def _configure(env, origin: str):
+    import workers_ssrf
     import workers_transport
     from app import build_app
     from kv_store import JsKV
 
     workers_transport.install()
+    # CIMD client documents (claude.ai) are fetched through Workers fetch.
+    workers_ssrf.install()
     return build_app(
         origin=origin,
         client_id=str(env.GOOGLE_OAUTH_CLIENT_ID),
