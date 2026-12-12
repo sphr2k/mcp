@@ -200,6 +200,7 @@ async def authorize(client):
                 assert params["client_id"] == [GOOGLE_CLIENT_ID]
                 assert "offline" in params.get("access_type", [""]), "no refresh token would be issued"
                 callback = urlsplit(params["redirect_uri"][0])
+                assert params["redirect_uri"] == [ORIGIN + "/callback"], params["redirect_uri"]
                 response = await client.get(callback.path + "?" + urlencode({"code": "google-code", "state": params["state"][0]}))
                 continue
             if location.startswith(CLIENT_REDIRECT):

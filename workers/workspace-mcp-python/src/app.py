@@ -15,6 +15,8 @@ def build_app(*, origin: str, client_id: str, client_secret: str, jwt_signing_ke
             # The upstream encrypts its disk store; kv_store replaces the disk.
             "WORKSPACE_MCP_OAUTH_PROXY_STORAGE_BACKEND": "disk",
             "WORKSPACE_EXTERNAL_URL": origin,
+            # Registered in the Google OAuth client; the upstream default is /oauth2callback.
+            "GOOGLE_OAUTH_REDIRECT_URI": origin + "/callback",
             "GOOGLE_OAUTH_CLIENT_ID": client_id,
             "GOOGLE_OAUTH_CLIENT_SECRET": client_secret,
             "FASTMCP_SERVER_AUTH_GOOGLE_JWT_SIGNING_KEY": jwt_signing_key,
