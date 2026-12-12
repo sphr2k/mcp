@@ -21,11 +21,13 @@ export type Artifact = {
   compatibility_date: string;
   compatibility_flags: string[];
   bindings: Record<string, string>[];
-  exports?: Record<string, { type: string; storage: string }>;
+  exports?: Record<string, { type: "durable-object"; storage: "sqlite" }>;
   secret_names: Record<string, string>;
 };
 
 export interface BuildOptions {
+  /** Build a code-only set using logical IDs and omitting deployment bindings. */
+  portable?: true;
   /** Reuse artifacts whose inputs are unchanged. Omit to always build. */
   cacheDir?: string;
   /** Progress lines without build output, which may contain secrets. */
@@ -55,6 +57,7 @@ const controllerFiles = [
 
 export function artifactCache(root: string, options: BuildOptions) {
   const controller = createHash("sha256");
+  if (options.portable) controller.update("portable-worker-v1\0");
   for (const file of controllerFiles)
     controller.update(file).update(readFileSync(join(root, file)));
   const digest = controller.digest("hex");
@@ -103,11 +106,14 @@ async function step<T>(
 }
 
 export async function buildWorkers(root: string, options: BuildOptions = {}) {
-  const { config, baseDir } = loadConfig(join(root, "config/portal.yaml"));
-  assertInternalWorkersPrivate(
-    config,
-    JSON.parse(readFileSync(join(root, "tofu/cloudflare.json"), "utf8")).workers,
+  const { config, baseDir } = loadConfig(
+    join(root, options.portable ? "config/build.yaml" : "config/portal.yaml"),
   );
+  if (!options.portable)
+    assertInternalWorkersPrivate(
+      config,
+      JSON.parse(readFileSync(join(root, "tofu/cloudflare.json"), "utf8")).workers,
+    );
   const cloudflare = new CloudflareBuild(root);
   const cache = artifactCache(root, options);
   const artifacts: (readonly [string, Artifact])[] = [];
@@ -115,7 +121,8 @@ export async function buildWorkers(root: string, options: BuildOptions = {}) {
     ...config.servers.filter((server) => server.deployment === "managed"),
     ...config.workers,
   ];
-  for (const server of targets) {
+  for (const target of targets) {
+    const server = options.portable ? portableBuildTarget(target) : target;
     const worker = server.worker;
     if ("runtime" in server && server.runtime === "python") {
       const artifact = await step(options.log, worker.name, () =>
@@ -146,7 +153,7 @@ export async function buildWorkers(root: string, options: BuildOptions = {}) {
         if (hasAssets) throw new Error("Static Worker assets must be declared in OpenTofu");
         const artifact = workerArtifact(
           worker,
-          fingerprint,
+          options.portable ? undefined : fingerprint,
           manifest.mainModule,
           terraformModules(bundleDir, manifest),
         );
@@ -168,6 +175,22 @@ export async function buildWorkers(root: string, options: BuildOptions = {}) {
 
 type WorkerSettings = BuildTarget["worker"];
 export type Cache = ReturnType<typeof artifactCache>;
+
+function portableBuildTarget<T extends BuildTarget>(target: T): T {
+  const { entrypoint, compatibilityDate, compatibilityFlags, durableObjects } = target.worker;
+  return {
+    ...target,
+    worker: {
+      name: target.id,
+      entrypoint,
+      compatibilityDate,
+      compatibilityFlags,
+      path: "/mcp",
+      durableObjects,
+      secrets: {},
+    },
+  };
+}
 
 export function workerArtifact(
   worker: WorkerSettings,
@@ -339,7 +362,7 @@ export async function buildPythonWorker(
 type WorkerOutput = Awaited<ReturnType<typeof readBuildOutput>>["workers"]["default"];
 type Manifest = NonNullable<WorkerOutput["config"]["manifest"]>;
 
-const contentTypes: Partial<Record<Manifest["modules"][string]["type"], string>> = {
+export const contentTypes: Partial<Record<Manifest["modules"][string]["type"], string>> = {
   esm: "application/javascript+module",
   python: "text/x-python",
   data: "application/octet-stream",
