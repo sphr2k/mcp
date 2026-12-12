@@ -17,7 +17,10 @@ _ZIP = os.path.join(os.path.dirname(__file__), "python_modules.zip")
 if os.path.exists(_ZIP) and _ZIP not in sys.path:
     sys.path.insert(0, _ZIP)
 
-from workers import Response, WorkerEntrypoint, asgi
+from workers import DurableObject, Response, WorkerEntrypoint, asgi
+
+# No heavy imports at global scope: rich (via httpx and FastMCP) creates a
+# Random() on import, and workerd forbids randomness while a Worker starts.
 
 _app = None
 _origin = None
@@ -38,7 +41,13 @@ def _configure(env, origin: str):
     )
 
 
-class Default(WorkerEntrypoint):
+class WorkspaceApp(DurableObject):
+    """Holds the configured upstream app across requests (one instance for all users).
+
+    Durable Object invocations get their own CPU budget and keep module state
+    warm, so the upstream is configured once per instance, not per request.
+    """
+
     async def fetch(self, request):
         global _app, _origin
         parts = urlsplit(request.url)
@@ -57,3 +66,11 @@ class Default(WorkerEntrypoint):
             where = f"{frame[0].filename}:{frame[0].lineno}" if frame else "?"
             print(f"workspace-mcp error {type(error).__name__} at {where}")
             return Response("Internal error", status=500)
+
+
+class Default(WorkerEntrypoint):
+    async def fetch(self, request):
+        # A wrangler binding in local dev, the Worker's own export in production.
+        namespace = getattr(self.env, "WORKSPACE_APP", None) or self.ctx.exports.WorkspaceApp
+        stub = namespace.get(namespace.idFromName("singleton"))
+        return await stub.fetch(request.js_object)
