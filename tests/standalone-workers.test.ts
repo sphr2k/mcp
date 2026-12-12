@@ -82,3 +82,20 @@ test("a standalone build keeps its own entrypoint without the Access gate", () =
     rmSync(path, { recursive: true, force: true });
   }
 });
+
+test("a Python standalone Worker is declared and size-checked", async () => {
+  const { config } = loadConfig("config/portal.yaml");
+  const workspace = config.workers.find(({ id }) => id === "workspace");
+  expect(workspace?.runtime).toBe("python");
+  expect(config.workers.find(({ id }) => id === "gmail-filters")?.runtime).toBe("js");
+  const { assertWorkerSize, WORKER_SIZE_LIMIT } = await import("../scripts/build-workers");
+  const module = (bytes: number) => ({
+    name: "m",
+    content_type: "application/octet-stream",
+    content_base64: Buffer.alloc(bytes).toString("base64"),
+  });
+  expect(() => assertWorkerSize("ok", [module(WORKER_SIZE_LIMIT)])).not.toThrow();
+  expect(() => assertWorkerSize("big", [module(WORKER_SIZE_LIMIT), module(1)])).toThrow(
+    "over the 64 MiB Worker limit",
+  );
+});

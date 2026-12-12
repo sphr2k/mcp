@@ -229,6 +229,8 @@ const standalone = z
     name: nonEmpty,
     description: z.string().optional(),
     source,
+    // A Python Worker builds in place: prepare.sh (if present), pywrangler, Build Output.
+    runtime: z.enum(["js", "python"]).default("js"),
     worker: workerSettings,
     auth: z.object({ type: z.literal("oauth") }).strict(),
   })

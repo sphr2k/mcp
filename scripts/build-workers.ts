@@ -1,10 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { join, relative } from "node:path";
 import { readBuildOutput } from "@cloudflare/build-output-utils";
 import { CloudflareBuild } from "../src/cli/cloudflare-build";
-import { type BuildTarget, loadConfig, resolveWithin } from "../src/cli/config";
+import {
+  type BuildTarget,
+  loadConfig,
+  resolveWithin,
+  type StandaloneWorker,
+} from "../src/cli/config";
 import { prepareBuild } from "../src/cli/reconcile";
 import { prepareSource } from "../src/cli/source";
 import { workerFingerprint } from "../src/cli/worker-fingerprint";
@@ -39,7 +44,7 @@ const controllerFiles = [
   "bun.lock",
 ];
 
-function artifactCache(root: string, options: BuildOptions) {
+export function artifactCache(root: string, options: BuildOptions) {
   const controller = createHash("sha256");
   for (const file of controllerFiles)
     controller.update(file).update(readFileSync(join(root, file)));
@@ -68,7 +73,11 @@ function artifactCache(root: string, options: BuildOptions) {
   };
 }
 
-async function step<T>(log: BuildOptions["log"], name: string, run: () => Promise<[T, boolean]>) {
+async function step<T>(
+  log: BuildOptions["log"],
+  name: string,
+  run: () => Promise<readonly [T, boolean]>,
+) {
   const started = performance.now();
   log?.(`Building ${name}…`);
   const [result, cached] = await run();
@@ -88,6 +97,13 @@ export async function buildWorkers(root: string, options: BuildOptions = {}) {
   ];
   for (const server of targets) {
     const worker = server.worker;
+    if ("runtime" in server && server.runtime === "python") {
+      const artifact = await step(options.log, worker.name, () =>
+        buildPythonWorker(root, baseDir, server, cache),
+      );
+      artifacts.push([worker.name, artifact] as const);
+      continue;
+    }
     const artifact = await step(options.log, worker.name, async () => {
       const source = prepareSource(server, baseDir);
       try {
@@ -108,46 +124,12 @@ export async function buildWorkers(root: string, options: BuildOptions = {}) {
           fingerprint,
         });
         if (hasAssets) throw new Error("Static Worker assets must be declared in OpenTofu");
-        const modules = terraformModules(bundleDir, manifest);
-        const bindings = [
-          ...Object.entries({ ...worker.vars, MCP_DEPLOY_FINGERPRINT: fingerprint }).map(
-            ([name, text]) => ({ name, type: "plain_text", text }),
-          ),
-          ...Object.entries(worker.services ?? {}).map(([name, target]) => ({
-            name,
-            type: "service",
-            service: target.worker,
-            environment: "production",
-          })),
-          ...Object.entries(worker.r2 ?? {}).map(([name, target]) => ({
-            name,
-            type: "r2_bucket",
-            bucket_name: target.bucket,
-          })),
-          // OpenTofu replaces the namespace title with the ID of the namespace it manages.
-          ...Object.entries(worker.kv ?? {}).map(([name, target]) => ({
-            name,
-            type: "kv_namespace",
-            namespace_id: target.namespace,
-          })),
-        ].sort((a, b) => a.name.localeCompare(b.name));
-
-        const artifact: Artifact = {
-          main_module: manifest.mainModule,
-          modules,
-          compatibility_date: worker.compatibilityDate,
-          compatibility_flags: worker.compatibilityFlags,
-          bindings,
-          exports: Object.fromEntries(
-            [...new Set(worker.durableObjects ?? [])].map((className) => [
-              className,
-              { type: "durable-object", storage: "sqlite" },
-            ]),
-          ),
-          secret_names: Object.fromEntries(
-            Object.entries(worker.secrets).map(([name, reference]) => [name, reference.env]),
-          ),
-        };
+        const artifact = workerArtifact(
+          worker,
+          fingerprint,
+          manifest.mainModule,
+          terraformModules(bundleDir, manifest),
+        );
         cache.set(fingerprint, artifact);
         return [artifact, false] as const;
       } catch (error) {
@@ -170,6 +152,149 @@ export async function buildWorkers(root: string, options: BuildOptions = {}) {
     return [artifact, false] as const;
   });
   return { ...Object.fromEntries(artifacts), "mcp-offers-python": offers };
+}
+
+type WorkerSettings = BuildTarget["worker"];
+export type Cache = ReturnType<typeof artifactCache>;
+
+function workerArtifact(
+  worker: WorkerSettings,
+  fingerprint: string,
+  mainModule: string,
+  modules: Artifact["modules"],
+): Artifact {
+  const bindings = [
+    ...Object.entries({ ...worker.vars, MCP_DEPLOY_FINGERPRINT: fingerprint }).map(
+      ([name, text]) => ({ name, type: "plain_text", text }),
+    ),
+    ...Object.entries(worker.services ?? {}).map(([name, target]) => ({
+      name,
+      type: "service",
+      service: target.worker,
+      environment: "production",
+    })),
+    ...Object.entries(worker.r2 ?? {}).map(([name, target]) => ({
+      name,
+      type: "r2_bucket",
+      bucket_name: target.bucket,
+    })),
+    // OpenTofu replaces the namespace title with the ID of the namespace it manages.
+    ...Object.entries(worker.kv ?? {}).map(([name, target]) => ({
+      name,
+      type: "kv_namespace",
+      namespace_id: target.namespace,
+    })),
+  ].sort((a, b) => a.name.localeCompare(b.name));
+  return {
+    main_module: mainModule,
+    modules,
+    compatibility_date: worker.compatibilityDate,
+    compatibility_flags: worker.compatibilityFlags,
+    bindings,
+    exports: Object.fromEntries(
+      [...new Set(worker.durableObjects ?? [])].map((className) => [
+        className,
+        { type: "durable-object", storage: "sqlite" },
+      ]),
+    ),
+    secret_names: Object.fromEntries(
+      Object.entries(worker.secrets).map(([name, reference]) => [name, reference.env]),
+    ),
+  };
+}
+
+/** Cloudflare's Worker size limit, checked on the uncompressed modules. */
+export const WORKER_SIZE_LIMIT = 64 * 1024 * 1024;
+
+export function assertWorkerSize(name: string, modules: Artifact["modules"]) {
+  const bytes = modules.reduce(
+    (total, module) => total + Buffer.byteLength(module.content_base64, "base64"),
+    0,
+  );
+  if (bytes > WORKER_SIZE_LIMIT)
+    throw new Error(
+      `${name} is ${(bytes / 1048576).toFixed(1)} MiB uncompressed, over the 64 MiB Worker limit`,
+    );
+}
+
+/** Committed tree of a path; undefined when it has local changes (then never cached). */
+function committedTree(root: string, path: string): string | undefined {
+  try {
+    const status = execFileSync("git", ["status", "--porcelain", "--", path], {
+      cwd: root,
+      encoding: "utf8",
+    });
+    if (status.trim()) return undefined;
+    return execFileSync("git", ["rev-parse", "HEAD:" + path], {
+      cwd: root,
+      encoding: "utf8",
+    }).trim();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * A standalone Python Worker builds in its local source directory: prepare.sh
+ * fetches pinned sources and syncs the locked Pyodide packages, then
+ * build-python-worker.ts writes Build Output. No Access gate is added.
+ */
+export async function buildPythonWorker(
+  root: string,
+  baseDir: string,
+  server: StandaloneWorker,
+  cache: Cache,
+): Promise<readonly [Artifact, boolean]> {
+  const { worker } = server;
+  if (server.source.type !== "local")
+    throw new Error(`${worker.name}: Python Workers build from a local source`);
+  const dir = join(baseDir, server.source.path);
+  const relativeDir = relative(root, dir);
+  if (relativeDir.startsWith(".."))
+    throw new Error(`${worker.name}: source outside the repository`);
+  const tree = committedTree(root, relativeDir);
+  const fingerprint = createHash("sha256")
+    .update(tree ?? "uncommitted")
+    .update(JSON.stringify({ worker, runtime: server.runtime }))
+    .digest("hex");
+  const cached = tree ? cache.get("python:" + fingerprint) : undefined;
+  if (cached) return [cached, true] as const;
+  const entry = worker.entrypoint.replace(/^src\//, "");
+  const options = { timeout: 600_000, stdio: "pipe" as const };
+  try {
+    if (existsSync(join(dir, "prepare.sh")))
+      execFileSync("sh", ["prepare.sh"], { ...options, cwd: dir });
+    execFileSync(
+      "bun",
+      [
+        "scripts/build-python-worker.ts",
+        relativeDir,
+        worker.name,
+        entry,
+        worker.compatibilityDate,
+        worker.compatibilityFlags.join(","),
+      ],
+      { ...options, cwd: root },
+    );
+  } catch {
+    // Build output can contain secrets; report only which Worker failed.
+    throw new Error(`Unable to build the Python Worker ${worker.name} for OpenTofu`);
+  }
+  const {
+    workers: { default: output },
+  } = await readBuildOutput(dir);
+  if (
+    !output.config.manifest ||
+    !output.bundleDir ||
+    output.assetsDir ||
+    output.config.name !== worker.name
+  )
+    throw new Error(`Invalid Build Output for ${worker.name}`);
+  const modules = terraformModules(output.bundleDir, output.config.manifest);
+  assertWorkerSize(worker.name, modules);
+  const artifact = workerArtifact(worker, fingerprint, output.config.manifest.mainModule, modules);
+  if (tree) cache.set("python:" + fingerprint, artifact);
+  return [artifact, false] as const;
 }
 
 /**

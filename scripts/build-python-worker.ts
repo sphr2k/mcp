@@ -5,11 +5,15 @@ import { readBuildOutput } from "@cloudflare/build-output-utils";
 
 const root = resolve(process.argv[2] ?? "workers/offers-python");
 const name = process.argv[3] ?? "mcp-offers-python";
+const entry = process.argv[4] ?? "index.py";
+const compatibilityDate = process.argv[5] ?? "2026-11-08";
+const compatibilityFlags = process.argv[6]?.split(",") ?? ["python_workers"];
 const src = join(root, "src");
 const runtime = join(root, "python_modules");
 const output = join(root, ".cloudflare/output/v0");
 const bundle = join(output, "workers/default/bundle");
-if (!existsSync(join(src, "index.py"))) throw new Error("Python entrypoint missing");
+if (!/^[A-Za-z0-9_]+\.py$/.test(entry) || !existsSync(join(src, entry)))
+  throw new Error("Python entrypoint missing");
 if (!existsSync(join(runtime, "workers/__init__.py")))
   throw new Error("Python runtime not synced; run uv run pywrangler dev first");
 
@@ -41,7 +45,7 @@ const walk = (base: string, dir: string) => {
 };
 walk(src, src);
 walk(runtime, runtime);
-modules["index.py"] = { type: "python" };
+modules[entry] = { type: "python" };
 mkdirSync(output, { recursive: true });
 writeFileSync(
   join(output, "config.json"),
@@ -51,10 +55,10 @@ writeFileSync(
   join(output, "workers/default/worker.config.json"),
   JSON.stringify({
     name,
-    compatibilityDate: "2026-11-08",
-    compatibilityFlags: ["python_workers"],
+    compatibilityDate,
+    compatibilityFlags,
     workersDev: false,
-    manifest: { type: "complete", mainModule: "index.py", modules },
+    manifest: { type: "complete", mainModule: entry, modules },
   }),
 );
 const parsed = await readBuildOutput(root);
