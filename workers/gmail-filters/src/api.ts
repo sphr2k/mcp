@@ -1,4 +1,5 @@
 import { createGmailClient, withoutRedirects } from "./gmail";
+import { toolDefinitionMap } from "./generated/tools";
 import { replaceFilter } from "./replace";
 
 export interface GmailEnv {
@@ -7,29 +8,30 @@ export interface GmailEnv {
 }
 
 const filters = "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters";
-const script = "https://script.googleapis.com/v1";
 const driveFiles = "https://www.googleapis.com/drive/v3/files";
 const send = withoutRedirects((input, options) => fetch(input, options));
 
-const id = "[A-Za-z0-9_-]+";
-/** Every upstream call the generated server may make; anything else is refused. */
-const routes: Array<{ methods: string[]; path: RegExp; query?: string[] }> = [
-  { methods: ["GET", "POST"], path: new RegExp(`^${filters}$`) },
-  { methods: ["GET", "PUT", "DELETE"], path: new RegExp(`^${filters}/${id}$`) },
-  { methods: ["POST"], path: new RegExp(`^${script}/projects$`) },
-  { methods: ["GET"], path: new RegExp(`^${script}/projects/${id}$`) },
-  { methods: ["GET", "PUT"], path: new RegExp(`^${script}/projects/${id}/content$`) },
-  { methods: ["POST"], path: new RegExp(`^${script}/projects/${id}/versions$`) },
-  { methods: ["GET", "POST"], path: new RegExp(`^${script}/projects/${id}/deployments$`) },
-  { methods: ["PUT"], path: new RegExp(`^${script}/projects/${id}/deployments/${id}$`) },
-  { methods: ["POST"], path: new RegExp(`^${script}/scripts/${id}:run$`) },
-  {
-    methods: ["GET"],
-    path: new RegExp(`^${script}/processes:listScriptProcesses$`),
-    query: ["scriptId", "pageSize"],
-  },
-  { methods: ["GET"], path: new RegExp(`^${driveFiles}$`) },
-];
+const gmailBase = "https://gmail.googleapis.com/gmail/v1"; // the spec's root server
+const segment = "[A-Za-z0-9_-]+"; // every path parameter in openapi.yaml has this pattern
+const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/**
+ * The calls the generated server may make, derived from its tool definitions
+ * (so from openapi.yaml): method, server and path template, and the declared
+ * query parameters. Anything else is refused.
+ */
+const routes = [...toolDefinitionMap.values()].map((tool) => ({
+  method: tool.method.toUpperCase(),
+  path: new RegExp(
+    "^" +
+      escapeRegExp((tool.serverUrl ?? gmailBase) + tool.pathTemplate).replace(
+        /\\\{[^}]+\\\}/g,
+        segment,
+      ) +
+      "$",
+  ),
+  query: tool.executionParameters.filter((p) => p.in === "query").map((p) => p.name),
+}));
 
 function unsupported(): Response {
   return new Response("Unsupported Google API operation.", { status: 400 });
@@ -46,9 +48,9 @@ function unsupported(): Response {
 export async function dispatch(_env: GmailEnv, url: URL, init: RequestInit): Promise<Response> {
   const path = url.origin + url.pathname.replaceAll("%3A", ":");
   const method = (init.method ?? "GET").toUpperCase();
-  const route = routes.find((r) => r.path.test(path) && r.methods.includes(method));
+  const route = routes.find((r) => r.path.test(path) && r.method === method);
   if (!route) return unsupported();
-  if ([...url.searchParams.keys()].some((key) => !route.query?.includes(key))) return unsupported();
+  if ([...url.searchParams.keys()].some((key) => !route.query.includes(key))) return unsupported();
 
   if (path === driveFiles) {
     const list = new URL(driveFiles);
