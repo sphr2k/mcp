@@ -9,7 +9,8 @@ import {
   type OAuthHelpers,
   type TokenExchangeCallbackOptions,
 } from "@cloudflare/workers-oauth-provider";
-import { createGmailClient, withoutRedirects, type Fetch } from "./gmail";
+import mcpServer from "./generated/index";
+import { withoutRedirects, type Fetch } from "./gmail";
 import {
   GoogleGrantError,
   exchangeGoogleCode,
@@ -20,7 +21,6 @@ import {
   revokeGoogleToken,
   s256,
 } from "./google";
-import { handleMcp } from "./mcp";
 
 export interface Env {
   OAUTH_KV: KVNamespace;
@@ -78,7 +78,6 @@ function ttlFor(expiresAt: number): number {
 
 export function createWorker(unsafeFetch: Fetch = (url, init) => fetch(url, init)) {
   const fetcher = withoutRedirects(unsafeFetch);
-  const gmail = createGmailClient(fetcher);
 
   async function authorize(request: Request, env: Env): Promise<Response> {
     const oauth = env.OAUTH_PROVIDER;
@@ -234,9 +233,22 @@ export function createWorker(unsafeFetch: Fetch = (url, init) => fetch(url, init
   };
 
   const apiHandler = {
-    fetch(request: Request, _env: Env, ctx: ExecutionContext) {
+    async fetch(request: Request, _env: Env, ctx: ExecutionContext) {
       const { googleAccessToken } = ctx.props as TokenProps;
-      return handleMcp(request, gmail, googleAccessToken);
+      // The generated server expects its own inbound bearer. OAuth already verified the
+      // caller, so hand it a fresh per-request value instead of the client's token.
+      const ephemeral = crypto.randomUUID() + crypto.randomUUID();
+      const headers = new Headers(request.headers);
+      headers.set("Authorization", "Bearer " + ephemeral);
+      const response = await mcpServer.fetch(new Request(request, { headers }), {
+        GOOGLE_TOKEN: googleAccessToken,
+        MCP_AUTH_TOKEN: ephemeral,
+        MCP_AUTH_TOKENS: undefined,
+        MCP_PLAYGROUND: "off",
+      });
+      const result = new Response(response.body, response);
+      result.headers.set("Cache-Control", "no-store");
+      return result;
     },
   };
 

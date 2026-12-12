@@ -83,6 +83,8 @@ function fakeGoogle(google: Google) {
     if (url === "https://oauth2.googleapis.com/revoke") return new Response(null, { status: 200 });
     if (url.startsWith(filtersUrl)) {
       if (init?.method === "DELETE") return new Response(null, { status: 204 });
+      if (init?.method === "POST") return Response.json({ id: "new_filter" });
+      if (url !== filtersUrl) return Response.json({ id: url.slice(filtersUrl.length + 1) });
       return Response.json({ filter: [{ id: "test_filter" }] });
     }
     throw new Error("unexpected network: " + url);
@@ -92,6 +94,9 @@ function fakeGoogle(google: Google) {
 
 function setup(google: Google = {}) {
   const { fetcher, seen } = fakeGoogle(google);
+  // The generated MCP server reaches Gmail through the global fetch.
+  globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
+    fetcher(String(url), init)) as typeof fetch;
   const worker = createWorker(fetcher);
   const env = {
     OAUTH_KV: memoryKv(),
@@ -239,7 +244,9 @@ test("a Google account connects, calls tools and refreshes through Google", asyn
 
   const list = await flow.send("/mcp", mcp(issued.json.access_token, "tools/list"));
   expect(list.status).toBe(200);
-  expect(await list.text()).toContain("delete_gmail_filter");
+  const tools = await list.text();
+  expect(tools).toContain("delete_gmail_filter");
+  expect(tools).toContain("replace_gmail_filter");
   const call = await flow.send(
     "/mcp",
     mcp(issued.json.access_token, "tools/call", { name: "list_gmail_filters", arguments: {} }),
@@ -326,4 +333,63 @@ test("a redirect from Google is refused instead of followed", async () => {
     async () => new Response(null, { status: 302, headers: { location: "https://evil.example" } }),
   );
   expect(fetcher("https://oauth2.googleapis.com/token")).rejects.toThrow("Unexpected redirect");
+});
+
+test("replace creates and reads back the new filter before deleting the old one", async () => {
+  const { replaceFilter } = await import("./replace");
+  const calls: string[] = [];
+  const gmail = (async (_token: string, method: string, id?: string) => {
+    calls.push(method + " " + (id ?? ""));
+    if (method === "POST") return { id: "new_filter" };
+    if (method === "DELETE") return { deleted: id };
+    return { id, criteria: {}, action: {} };
+  }) as Parameters<typeof replaceFilter>[0];
+  const rule = { criteria: { from: "a@example.com" }, action: { addLabelIds: ["STARRED"] } };
+  const result = await replaceFilter(gmail, "token", "old_filter", rule);
+  expect(calls).toEqual(["GET old_filter", "POST ", "GET new_filter", "DELETE old_filter"]);
+  expect(result).toMatchObject({ replaced: "old_filter", filter: { id: "new_filter" } });
+
+  const failing = (async (_token: string, method: string, id?: string) => {
+    if (method === "POST") return { id: "new_filter" };
+    if (method === "DELETE") throw new Error("HTTP 500");
+    return { id };
+  }) as Parameters<typeof replaceFilter>[0];
+  expect(replaceFilter(failing, "token", "old_filter", rule)).rejects.toThrow(
+    "Created filter new_filter, but deleting the old filter old_filter failed",
+  );
+
+  const missing = (async (_token: string, method: string) => {
+    calls.push("missing " + method);
+    throw new Error("HTTP 404");
+  }) as Parameters<typeof replaceFilter>[0];
+  expect(replaceFilter(missing, "token", "gone", rule)).rejects.toThrow("HTTP 404");
+});
+
+test("replace_gmail_filter runs through the generated server and dispatch", async () => {
+  const flow = setup();
+  const { callback, client_id, verifier } = await authorize(flow);
+  const code = new URL(callback.headers.get("location")!).searchParams.get("code")!;
+  const { json } = await tokens(flow.send, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: redirectUri,
+    client_id,
+    code_verifier: verifier,
+    resource: origin + "/mcp",
+  });
+  const rule = { criteria: { from: "a@example.com" }, action: { addLabelIds: ["STARRED"] } };
+  const response = await flow.send(
+    "/mcp",
+    mcp(json.access_token, "tools/call", {
+      name: "replace_gmail_filter",
+      arguments: { id: "old_filter", requestBody: rule },
+    }),
+  );
+  const text = await response.text();
+  expect(text).toContain("new_filter");
+  expect(text).not.toContain('"isError":true');
+  const gmailCalls = flow.seen
+    .filter((s) => s.url.startsWith(filtersUrl))
+    .map((s) => `${s.method ?? "GET"} ${s.url.slice(filtersUrl.length)}`);
+  expect(gmailCalls).toEqual(["GET /old_filter", "POST ", "GET /new_filter", "DELETE /old_filter"]);
 });

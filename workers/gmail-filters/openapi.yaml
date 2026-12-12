@@ -5,12 +5,15 @@ info:
   description: Manage native Gmail filters for the authorized account only.
 servers:
   - url: https://gmail.googleapis.com/gmail/v1
+# The Worker supplies the Google access token of the verified grant per request.
+security:
+  - google: []
 paths:
   /users/me/settings/filters:
     get:
       operationId: list_gmail_filters
       summary: List Gmail filters without reading email messages.
-      x-mcp-tool-annotations:
+      x-mcp-annotations:
         readOnlyHint: true
       responses:
         "200":
@@ -22,7 +25,8 @@ paths:
         required: true
         content:
           application/json:
-            schema:
+            # Shared with replace_gmail_filter through the YAML anchor.
+            schema: &filter
               type: object
               additionalProperties: false
               required: [criteria, action]
@@ -44,14 +48,30 @@ paths:
                 action:
                   type: object
                   additionalProperties: false
-                  minProperties: 1
+                  # At least one label change; forwarding and Trash are not offered.
+                  anyOf:
+                    - required: [addLabelIds]
+                    - required: [removeLabelIds]
                   properties:
-                    addLabelIds:
+                    addLabelIds: &labels
                       type: array
-                      items: { type: string }
-                    removeLabelIds:
-                      type: array
-                      items: { type: string }
+                      minItems: 1
+                      items:
+                        anyOf:
+                          - enum:
+                              - INBOX
+                              - UNREAD
+                              - STARRED
+                              - IMPORTANT
+                              - SPAM
+                              - CATEGORY_PERSONAL
+                              - CATEGORY_SOCIAL
+                              - CATEGORY_PROMOTIONS
+                              - CATEGORY_UPDATES
+                              - CATEGORY_FORUMS
+                          - type: string
+                            pattern: "^Label_[A-Za-z0-9_-]+$"
+                    removeLabelIds: *labels
       responses:
         "200":
           description: The created filter.
@@ -64,16 +84,35 @@ paths:
     get:
       operationId: get_gmail_filter
       summary: Read one Gmail filter by exact ID.
-      x-mcp-tool-annotations:
+      x-mcp-annotations:
         readOnlyHint: true
       responses:
         "200":
           description: The requested filter.
+    put:
+      operationId: replace_gmail_filter
+      summary: Change a Gmail filter. Gmail cannot update filters, so this creates the replacement, reads it back, and only then deletes the old filter. Not atomic; if the delete fails, both filters stay active and the error names both IDs. No forwarding or trash.
+      x-mcp-annotations:
+        destructiveHint: true
+        idempotentHint: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: *filter
+      responses:
+        "200":
+          description: The replaced filter ID and the new filter.
     delete:
       operationId: delete_gmail_filter
       summary: Permanently remove the specified filter, not its messages. For replacement, verify the newly created filter first.
-      x-mcp-tool-annotations:
+      x-mcp-annotations:
         destructiveHint: true
       responses:
         "204":
           description: The filter was removed.
+components:
+  securitySchemes:
+    google:
+      type: http
+      scheme: bearer

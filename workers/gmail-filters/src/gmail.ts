@@ -1,19 +1,6 @@
 const filtersUrl = "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters";
+// Label and filter rules are part of openapi.yaml; the generated server validates them.
 const filterId = /^[A-Za-z0-9_-]+$/;
-const customLabel = /^Label_[A-Za-z0-9_-]+$/;
-const systemLabels = new Set([
-  "INBOX",
-  "UNREAD",
-  "STARRED",
-  "IMPORTANT",
-  "SPAM",
-  "CATEGORY_PERSONAL",
-  "CATEGORY_SOCIAL",
-  "CATEGORY_PROMOTIONS",
-  "CATEGORY_UPDATES",
-  "CATEGORY_FORUMS",
-]);
-
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 
 /**
@@ -28,20 +15,6 @@ export function withoutRedirects(fetcher: Fetch): Fetch {
     }
     return response;
   };
-}
-
-export function validateLabels(body: unknown): void {
-  // The tool validates the full OpenAPI input before calling this boundary.
-  const action = (body as { action: Record<string, string[]> }).action;
-  const labels = [...(action.addLabelIds ?? []), ...(action.removeLabelIds ?? [])];
-  if (
-    !labels.length ||
-    labels.some((label) => !systemLabels.has(label) && !customLabel.test(label))
-  ) {
-    throw new Error(
-      "Provide at least one supported system or custom label ID. TRASH is not supported.",
-    );
-  }
 }
 
 export function createGmailClient(fetcher: Fetch = fetch) {
@@ -60,7 +33,6 @@ export function createGmailClient(fetcher: Fetch = fetch) {
     ) {
       throw new Error("Invalid Gmail filter operation.");
     }
-    if (method === "POST") validateLabels(body);
     let response: Response;
     try {
       response = await fetcher(id ? filtersUrl + "/" + encodeURIComponent(id) : filtersUrl, {
