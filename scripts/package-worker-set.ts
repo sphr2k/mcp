@@ -1,14 +1,30 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
   getWorkerBundleDir,
   getWorkerConfigPath,
+  readBuildOutput,
   writeRootConfig,
 } from "@cloudflare/build-output-utils";
 import { resolveWithin } from "../src/cli/config";
+import { type Previous, readPrevious, verifiedWorkerLayer } from "./assemble-worker-oci";
 import { type Artifact, assertWorkerSize, buildWorkers, contentTypes } from "./build-workers";
-import { buildOriginFile, workerBuildOrigin, workerSourceRevision } from "./worker-build-origin";
+import {
+  buildOriginFile,
+  type StagedWorker,
+  workerBuildOrigin,
+  workerCacheScope,
+  workerSourceRevision,
+} from "./worker-build-origin";
 
 const moduleTypes = new Map(
   Object.entries(contentTypes).map(([type, mediaType]) => [mediaType, type]),
@@ -58,9 +74,48 @@ function validatePrebuiltWorker(binary: string, cwd: string, name: string, home:
   }
 }
 
-async function packageWorkerSet(root: string, destination: string) {
+async function restoreWorker(layer: Buffer, target: string, name: string, scratch: string) {
+  const layerPath = join(scratch, "restored-worker.tar.gz");
+  writeFileSync(layerPath, layer);
+  try {
+    execFileSync(
+      "python3",
+      [join(import.meta.dir, "pack-worker-output.py"), "unpack", layerPath, name, target],
+      { stdio: "pipe", timeout: 120_000 },
+    );
+    const { config, bundleDir } = (await readBuildOutput(target)).workers.default;
+    if (!bundleDir || !config.manifest) throw new Error("Missing Worker modules");
+    const artifact: Artifact = {
+      main_module: config.manifest.mainModule,
+      modules: Object.entries(config.manifest.modules).map(([file, { type }]) => {
+        const contentType = contentTypes[type];
+        if (!contentType) throw new Error("Unsupported Worker module type");
+        return {
+          name: file,
+          content_type: contentType,
+          content_base64: readFileSync(resolveWithin(bundleDir, file)).toString("base64"),
+        };
+      }),
+      compatibility_date: config.compatibilityDate,
+      compatibility_flags: config.compatibilityFlags ?? [],
+      bindings: [],
+      secret_names: {},
+    };
+    return artifact;
+  } catch {
+    throw new Error(`${name}: cached layer is not valid portable Worker Build Output`);
+  }
+}
+
+export async function packageWorkerSet(root: string, destination: string, previous?: Previous) {
   if (existsSync(destination)) throw new Error("Worker set output already exists");
   const origin = workerBuildOrigin(root);
+  if (previous && !origin) throw new Error("Reuse requires a clean Git checkout");
+  const prior = previous && readPrevious(previous);
+  const cacheScope = workerCacheScope();
+  const priorWorkers = prior?.cacheScope === cacheScope ? Object.entries(prior.workers) : [];
+  const byKey = new Map(priorWorkers.map(([name, worker]) => [worker.buildKey, { name, worker }]));
+  if (byKey.size !== priorWorkers.length) throw new Error("Duplicate previous Worker build key");
   const scratch = mkdtempSync(join(dirname(destination), ".worker-set-"));
   try {
     const home = join(scratch, "home");
@@ -81,16 +136,53 @@ async function packageWorkerSet(root: string, destination: string) {
     process.env.HOME = home;
     process.env.CI = "true";
 
-    const workers = await buildWorkers(root, { portable: true, log: console.log });
+    const builds = new Map<Artifact, StagedWorker>();
+    const restoredNames = new Map<Artifact, string>();
+    const workers = await buildWorkers(root, {
+      portable: true,
+      // The build store calls get before the compiler. This adapter can only
+      // read a pinned local Build Output layout, never legacy release JSON.
+      remote: previous && {
+        async get(key) {
+          const hit = byKey.get(key);
+          if (!hit) return undefined;
+          const { name, worker } = hit;
+          const layer = verifiedWorkerLayer(previous.layout, worker.manifest, worker.layer);
+          const artifact = await restoreWorker(layer, join(output, name), name, scratch);
+          builds.set(artifact, {
+            buildKey: key,
+            build: worker.build,
+            reused: { manifestDigest: worker.manifest.digest, layerDigest: worker.layer.digest },
+          });
+          restoredNames.set(artifact, name);
+          return artifact;
+        },
+      },
+      onBuilt(buildKey, artifact) {
+        if (origin) builds.set(artifact, { buildKey, build: origin });
+      },
+      log: (line) => console.log(line.replace(/ \(from CI\)$/, " (verified local prebuilt)")),
+    });
     const binary = join(root, "node_modules/.bin/cf");
+    const stagedWorkers: Record<string, StagedWorker> = {};
     for (const [name, artifact] of Object.entries(workers)) {
       const target = join(output, name);
-      await writePrebuiltWorker(target, name, artifact);
+      const restored = restoredNames.get(artifact);
+      if (restored && restored !== name) throw new Error(`${name}: cached Worker identity differs`);
+      if (!restored) await writePrebuiltWorker(target, name, artifact);
       validatePrebuiltWorker(binary, target, name, home);
+      const build = builds.get(artifact);
+      if (origin && !build) throw new Error(`${name}: missing portable build key`);
+      if (build) stagedWorkers[name] = build;
     }
     if (origin && workerSourceRevision(root) !== origin.sourceRevision)
       throw new Error("Checkout revision changed during Worker build");
-    writeFileSync(join(output, buildOriginFile), JSON.stringify(origin), { flag: "wx" });
+    const staged = origin && {
+      sourceRevision: origin.sourceRevision,
+      cacheScope,
+      workers: stagedWorkers,
+    };
+    writeFileSync(join(output, buildOriginFile), JSON.stringify(staged), { flag: "wx" });
     renameSync(output, destination);
     console.log(`Validated ${Object.keys(workers).length} prebuilt Workers`);
   } finally {
@@ -99,11 +191,17 @@ async function packageWorkerSet(root: string, destination: string) {
 }
 
 if (import.meta.main) {
-  const [destination, ...rest] = process.argv.slice(2);
-  if (!destination || rest.length) {
-    console.error("Usage: bun run package:workers <new-output-directory>");
+  const [destination, previous, receiptDigest, ...rest] = process.argv.slice(2);
+  if (!destination || Boolean(previous) !== Boolean(receiptDigest) || rest.length) {
+    console.error(
+      "Usage: bun run package:workers <new-output-directory> [<previous-layout> <receipt-sha256>]",
+    );
     process.exitCode = 2;
   } else {
-    await packageWorkerSet(resolve(import.meta.dir, ".."), resolve(destination));
+    await packageWorkerSet(
+      resolve(import.meta.dir, ".."),
+      resolve(destination),
+      previous && receiptDigest ? { layout: resolve(previous), receiptDigest } : undefined,
+    );
   }
 }
