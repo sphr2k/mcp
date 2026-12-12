@@ -24,3 +24,12 @@ jobs:
           version: 1.3.4
       - run: bun install --frozen-lockfile
       - run: bun run check
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: sphr2k/ci
+          ref: c2eec47ebaa8abfc00405dd516c299a5bc18aa2f # sphr2k/ci main
+          path: .worker-release-ci
+          persist-credentials: false
+      - run: bun test tests/worker-release-record.test.ts
+        env:
+          WORKER_RELEASE_CI_CHECKOUT: ${{ github.workspace }}/.worker-release-ci
