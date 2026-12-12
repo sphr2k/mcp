@@ -6,7 +6,7 @@
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import Cloudflare from "cloudflare";
+import Cloudflare, { toFile } from "cloudflare";
 
 export interface Release {
   main_module: string;
@@ -57,7 +57,26 @@ type Binding = Record<string, unknown>;
 
 interface Api {
   createVersion(workerId: string, params: Record<string, unknown>): Promise<{ id: string }>;
+  /** Multipart upload with raw module bytes, for releases too large for a JSON body. */
+  uploadVersion(
+    scriptName: string,
+    metadata: Record<string, unknown>,
+    modules: Release["modules"],
+  ): Promise<{ id: string }>;
   deploy(scriptName: string, versionId: string, digest: string): Promise<unknown>;
+}
+
+/**
+ * The JSON version API carries modules base64-encoded; above this raw size the
+ * request exceeds Cloudflare's body limit ("multipart: message too large").
+ */
+export const JSON_UPLOAD_LIMIT = 32 * 1024 * 1024;
+
+function rawSize(modules: Release["modules"]): number {
+  return modules.reduce(
+    (total, module) => total + Buffer.byteLength(module.content_base64, "base64"),
+    0,
+  );
 }
 
 /** Uploads the release with its bindings as a new version, then sends all traffic to it. */
@@ -72,9 +91,8 @@ export async function releaseWorker(
   },
 ): Promise<string> {
   const { release } = input;
-  const version = await api.createVersion(input.workerId, {
+  const metadata = {
     main_module: release.main_module,
-    modules: release.modules,
     compatibility_date: release.compatibility_date,
     compatibility_flags: release.compatibility_flags,
     ...(release.exports ? { exports: release.exports } : {}),
@@ -83,7 +101,11 @@ export async function releaseWorker(
       Object.fromEntries(Object.entries(binding).filter(([, value]) => value !== null)),
     ),
     annotations: { "workers/message": "mcp-gateway release " + input.digest.slice(0, 12) },
-  });
+  };
+  const version =
+    rawSize(release.modules) > JSON_UPLOAD_LIMIT
+      ? await api.uploadVersion(input.workerName, metadata, release.modules)
+      : await api.createVersion(input.workerId, { ...metadata, modules: release.modules });
   await api.deploy(input.workerName, version.id, input.digest);
   return version.id;
 }
@@ -96,6 +118,22 @@ function cloudflareApi(accountId: string): Api {
         account_id: accountId,
         ...params,
       } as Parameters<typeof client.workers.beta.workers.versions.create>[1]);
+    },
+    async uploadVersion(scriptName, metadata, modules) {
+      const files = await Promise.all(
+        modules.map((module) =>
+          toFile(Buffer.from(module.content_base64, "base64"), module.name, {
+            type: module.content_type,
+          }),
+        ),
+      );
+      const version = await client.workers.scripts.versions.create(scriptName, {
+        account_id: accountId,
+        metadata,
+        files,
+      } as unknown as Parameters<typeof client.workers.scripts.versions.create>[1]);
+      if (!version.id) throw new Error("Cloudflare returned no version ID");
+      return { id: version.id };
     },
     deploy(scriptName, versionId, digest) {
       return client.workers.scripts.deployments.create(scriptName, {
@@ -114,16 +152,32 @@ function required(name: string): string {
   return value;
 }
 
+/** Cloudflare's error codes and messages, with every binding value redacted. */
+export function describeApiError(error: unknown, bindings: Binding[]): string {
+  if (!(error instanceof Cloudflare.APIError)) return "";
+  const secrets = bindings
+    .map((binding) => binding.text)
+    .filter((text): text is string => typeof text === "string" && text.length >= 4);
+  const redact = (text: string) =>
+    secrets.reduce((result, secret) => result.split(secret).join("[redacted]"), text);
+  const details = (error.errors ?? [])
+    .map((entry) => `${entry.code ?? "?"}: ${redact(String(entry.message ?? ""))}`)
+    .join("; ");
+  return details ? ": " + details : "";
+}
+
 if (import.meta.main) {
+  let bindings: Binding[] = [];
   try {
     const workerName = required("MCP_WORKER_NAME");
     const digest = required("MCP_RELEASE_DIGEST");
+    bindings = JSON.parse(required("MCP_WORKER_BINDINGS"));
     const versionId = await releaseWorker(cloudflareApi(required("MCP_ACCOUNT_ID")), {
       workerName,
       workerId: required("MCP_WORKER_ID"),
       digest,
       release: loadRelease(required("MCP_WORKER_RELEASES"), digest),
-      bindings: JSON.parse(required("MCP_WORKER_BINDINGS")),
+      bindings,
     });
     console.error(`Released ${workerName} as version ${versionId}`);
   } catch (error) {
@@ -136,7 +190,7 @@ if (import.meta.main) {
         : error instanceof Error
           ? error.message
           : "Release failed";
-    console.error(message + status);
+    console.error(message + status + describeApiError(error, bindings));
     process.exitCode = 1;
   }
 }
