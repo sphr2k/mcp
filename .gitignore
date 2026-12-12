@@ -21,3 +21,8 @@ __pycache__/
 *.tfstate.*
 *.tfplan
 crash.log
+
+# Generated from config/portal.yaml for pywrangler and cf
+/cloudflare.config.ts
+workers/*/cloudflare.config.ts
+workers/*/wrangler.jsonc

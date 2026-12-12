@@ -322,8 +322,10 @@ export function prepareBuild(server: BuildTarget, source: PreparedSource) {
     vite: "8.3.5",
   };
   writeFileSync(packagePath, JSON.stringify(pkg, null, 2));
-  // A standalone Worker is a public OAuth server; its own code authorizes every request.
-  if (server.auth.type === "oauth") return installDependencies(root, entrypoint);
+  // A standalone Worker is a public OAuth server or has no route at all (internal);
+  // either way it gets no controller Access gate.
+  if (server.auth.type === "oauth" || server.auth.type === "internal")
+    return installDependencies(root, entrypoint);
   // Every native entrypoint gets an independent, controller-owned Access gate.
   // Source code from a foreign repository must never be trusted to enforce auth.
   const protectedEntrypoint = "src/__mcp_gateway__/entrypoint.ts";

@@ -221,8 +221,10 @@ function checkWorker(
       message: "Expected absolute URL pathname",
     });
 }
-// A standalone Worker is its own public MCP server: OpenTofu deploys it, but it is not
-// a Portal upstream and gets no controller-owned Access gate. Its code owns authorization.
+// A standalone Worker is OpenTofu-deployed but not a Portal upstream and gets no
+// controller-owned Access gate. `oauth` makes it its own public MCP server whose code
+// owns authorization. `internal` has no route, Access application or OAuth at all: only
+// another Worker's service binding reaches it.
 const standalone = z
   .object({
     id,
@@ -232,7 +234,10 @@ const standalone = z
     // A Python Worker builds in place: prepare.sh (if present), pywrangler, Build Output.
     runtime: z.enum(["js", "python"]).default("js"),
     worker: workerSettings,
-    auth: z.object({ type: z.literal("oauth") }).strict(),
+    auth: z.discriminatedUnion("type", [
+      z.object({ type: z.literal("oauth") }).strict(),
+      z.object({ type: z.literal("internal") }).strict(),
+    ]),
   })
   .strict();
 export const schema = z
@@ -318,6 +323,30 @@ export const schema = z
       ids.add(w.id);
       checkWorker(w.worker, ["workers", i, "worker"], workerNames, (i) => ctx.addIssue(i));
     }
+    // An internal Worker is reachable only through a service binding and is never a
+    // Portal upstream, so neither an external server nor a missing binding is allowed.
+    const bound = new Set(
+      [
+        ...v.servers.flatMap((s) => (s.deployment === "managed" ? [s.worker] : [])),
+        ...v.workers.map((w) => w.worker),
+      ].flatMap((w) => Object.values(w.services ?? {}).map((target) => target.worker)),
+    );
+    for (const [i, w] of v.workers.entries()) {
+      if (w.auth.type !== "internal") continue;
+      if (!bound.has(w.worker.name))
+        ctx.addIssue({
+          code: "custom",
+          path: ["workers", i, "worker", "name"],
+          message: "Internal Worker must be reached through another Worker's service binding",
+        });
+      for (const [j, s] of v.servers.entries())
+        if (s.deployment === "external" && s.worker?.name === w.worker.name)
+          ctx.addIssue({
+            code: "custom",
+            path: ["servers", j, "worker"],
+            message: "Internal Worker cannot be a Portal upstream",
+          });
+    }
   });
 export type GatewayConfig = z.infer<typeof schema>;
 export type Server = GatewayConfig["servers"][number];
@@ -331,6 +360,23 @@ export function loadConfig(file: string): { config: GatewayConfig; baseDir: stri
   const full = realpathSync(resolve(file));
   const parsed = parse(readFileSync(full, "utf8"), { uniqueKeys: true });
   return { config: schema.parse(parsed), baseDir: dirname(full) };
+}
+/**
+ * OpenTofu settings own the Worker's public surface. An internal Worker must keep its
+ * workers.dev subdomain and preview URLs off, or it would gain a public route.
+ */
+export function assertInternalWorkersPrivate(
+  config: GatewayConfig,
+  tofuWorkers: Record<string, { subdomain_enabled?: boolean; previews_enabled?: boolean }>,
+): void {
+  for (const { worker, auth } of config.workers) {
+    if (auth.type !== "internal") continue;
+    const settings = tofuWorkers[worker.name];
+    if (!settings || settings.subdomain_enabled !== false || settings.previews_enabled !== false)
+      throw new Error(
+        `${worker.name} is internal: tofu/cloudflare.json must set subdomain_enabled and previews_enabled to false`,
+      );
+  }
 }
 export function workerEndpoint(config: GatewayConfig, server: WorkerServer): string {
   return `https://${server.worker.name}.${config.portal.workersDevSubdomain}.workers.dev${server.worker.path}`;

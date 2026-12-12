@@ -147,3 +147,135 @@ test("pure-Python packages are zipped; native and path-reading ones stay files",
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+const offersPython = {
+  id: "offers-python",
+  name: "Offers Python",
+  source: { type: "local", path: "../workers/offers-python" },
+  runtime: "python",
+  worker: {
+    name: "mcp-offers-python",
+    entrypoint: "src/index.py",
+    compatibilityDate: "2026-11-08",
+    compatibilityFlags: ["python_workers"],
+  },
+  auth: { type: "internal" },
+};
+const caller = {
+  id: "offers",
+  name: "Offers",
+  deployment: "managed",
+  source: { type: "local", path: "../workers/offers" },
+  worker: {
+    name: "mcp-offers",
+    entrypoint: "src/index.ts",
+    compatibilityDate: "2026-11-08",
+    services: { UPSTREAM: { worker: "mcp-offers-python" } },
+  },
+  auth: {
+    type: "access-service-token",
+    clientIdEnv: "MCP_ACCESS_CLIENT_ID",
+    clientSecretEnv: "MCP_ACCESS_CLIENT_SECRET",
+  },
+};
+const withAccess = {
+  ...portal,
+  workerAccessApplicationId: crypto.randomUUID(),
+  workerAccessServiceTokenId: crypto.randomUUID(),
+};
+const internalConfig = (overrides: Record<string, unknown> = {}, worker: object = offersPython) =>
+  schema.safeParse({
+    version: 2,
+    portal: withAccess,
+    servers: [caller],
+    workers: [worker],
+    ...overrides,
+  });
+
+test("the repository declares Offers Python as an internal Python Worker", () => {
+  const { config } = loadConfig("config/portal.yaml");
+  const worker = config.workers.find(({ id }) => id === "offers-python");
+  expect(worker?.auth.type).toBe("internal");
+  expect(worker?.runtime).toBe("python");
+  expect(config.servers.some(({ id }) => id === "offers-python")).toBe(false);
+});
+
+test("an internal Worker bound by another Worker is accepted", () => {
+  expect(internalConfig().success).toBe(true);
+});
+
+test("an internal Worker has no public route, Access or OAuth", () => {
+  // Unbound: nothing reaches it, so it is not a valid internal Worker.
+  const unbound = internalConfig({ servers: [] });
+  expect(unbound.error?.issues.map(({ message }) => message)).toContain(
+    "Internal Worker must be reached through another Worker's service binding",
+  );
+  // Access, OAuth and route settings cannot ride along with the internal type.
+  for (const extra of [
+    { clientIdEnv: "MCP_ACCESS_CLIENT_ID" },
+    { applicationId: crypto.randomUUID() },
+    { provider: "oauth" },
+  ])
+    expect(
+      internalConfig({}, { ...offersPython, auth: { type: "internal", ...extra } }).success,
+    ).toBe(false);
+  expect(
+    internalConfig({}, { ...offersPython, worker: { ...offersPython.worker, subdomain: true } })
+      .success,
+  ).toBe(false);
+  expect(
+    internalConfig({}, { ...offersPython, worker: { ...offersPython.worker, routes: ["x/*"] } })
+      .success,
+  ).toBe(false);
+  // Access Service Auth is a Portal-upstream concern, not a standalone Worker's.
+  expect(
+    internalConfig({}, { ...offersPython, auth: (caller as { auth: object }).auth }).success,
+  ).toBe(false);
+  // An internal Worker is never a Portal server.
+  expect(
+    internalConfig({
+      servers: [
+        caller,
+        {
+          id: "public-offers",
+          name: "Public",
+          deployment: "external",
+          url: "https://example.com/mcp",
+          worker: { name: "mcp-offers-python" },
+          auth: { type: "none" },
+        },
+      ],
+    }).error?.issues.map(({ message }) => message),
+  ).toContain("Internal Worker cannot be a Portal upstream");
+  expect(
+    schema.safeParse({
+      version: 2,
+      portal: withAccess,
+      servers: [{ ...caller, id: "x", auth: { type: "internal" } }],
+    }).success,
+  ).toBe(false);
+});
+
+test("an internal JavaScript Worker builds without the Access gate or an OAuth server", () => {
+  const path = mkdtempSync(join(tmpdir(), "internal-build-"));
+  try {
+    mkdirSync(join(path, "src"));
+    writeFileSync(join(path, "package.json"), '{"type":"module","private":true}');
+    writeFileSync(join(path, "src/index.ts"), "export default {};\n");
+    const parsed = internalConfig(
+      {},
+      {
+        ...offersPython,
+        runtime: "js",
+        worker: { ...offersPython.worker, entrypoint: "src/index.ts" },
+      },
+    );
+    expect(parsed.success).toBe(true);
+    const worker = parsed.data!.workers[0]!;
+    const build = prepareBuild(worker, { path, fingerprint: "fixture", cleanup() {} });
+    expect(build.entrypoint).toBe("src/index.ts");
+    expect(existsSync(join(path, "src/__mcp_gateway__"))).toBe(false);
+  } finally {
+    rmSync(path, { recursive: true, force: true });
+  }
+});

@@ -5,6 +5,7 @@ import { join, relative } from "node:path";
 import { readBuildOutput } from "@cloudflare/build-output-utils";
 import { CloudflareBuild } from "../src/cli/cloudflare-build";
 import {
+  assertInternalWorkersPrivate,
   type BuildTarget,
   loadConfig,
   resolveWithin,
@@ -103,6 +104,10 @@ async function step<T>(
 
 export async function buildWorkers(root: string, options: BuildOptions = {}) {
   const { config, baseDir } = loadConfig(join(root, "config/portal.yaml"));
+  assertInternalWorkersPrivate(
+    config,
+    JSON.parse(readFileSync(join(root, "tofu/cloudflare.json"), "utf8")).workers,
+  );
   const cloudflare = new CloudflareBuild(root);
   const cache = artifactCache(root, options);
   const artifacts: (readonly [string, Artifact])[] = [];
@@ -158,30 +163,24 @@ export async function buildWorkers(root: string, options: BuildOptions = {}) {
     });
     artifacts.push([worker.name, artifact] as const);
   }
-  const offers = await step(options.log, "mcp-offers-python", async () => {
-    const key = offersRuntimeKey(root);
-    const hit = key ? await cache.get(key) : undefined;
-    if (hit) return hit;
-    const artifact = await buildOffersRuntime(root);
-    if (key) cache.set(key, artifact);
-    return [artifact, false as const] as const;
-  });
-  return { ...Object.fromEntries(artifacts), "mcp-offers-python": offers };
+  return Object.fromEntries(artifacts);
 }
 
 type WorkerSettings = BuildTarget["worker"];
 export type Cache = ReturnType<typeof artifactCache>;
 
-function workerArtifact(
+export function workerArtifact(
   worker: WorkerSettings,
-  fingerprint: string,
+  fingerprint: string | undefined,
   mainModule: string,
   modules: Artifact["modules"],
 ): Artifact {
   const bindings = [
-    ...Object.entries({ ...worker.vars, MCP_DEPLOY_FINGERPRINT: fingerprint }).map(
-      ([name, text]) => ({ name, type: "plain_text", text }),
-    ),
+    // An internal Worker keeps exactly its declared bindings: no fingerprint variable.
+    ...Object.entries({
+      ...worker.vars,
+      ...(fingerprint ? { MCP_DEPLOY_FINGERPRINT: fingerprint } : {}),
+    }).map(([name, text]) => ({ name, type: "plain_text", text })),
     ...Object.entries(worker.services ?? {}).map(([name, target]) => ({
       name,
       type: "service",
@@ -249,6 +248,22 @@ function committedTree(root: string, path: string): string | undefined {
   }
 }
 
+/** The Wrangler settings pywrangler needs, derived from the Portal config. */
+export function pythonWranglerConfig(worker: WorkerSettings): string {
+  return (
+    JSON.stringify(
+      {
+        name: worker.name,
+        main: worker.entrypoint,
+        compatibility_date: worker.compatibilityDate,
+        compatibility_flags: worker.compatibilityFlags,
+      },
+      null,
+      2,
+    ) + "\n"
+  );
+}
+
 /**
  * A standalone Python Worker builds in its local source directory: prepare.sh
  * fetches pinned sources and syncs the locked Pyodide packages, then
@@ -277,6 +292,10 @@ export async function buildPythonWorker(
   const entry = worker.entrypoint.replace(/^src\//, "");
   const options = { timeout: 600_000, stdio: "pipe" as const };
   try {
+    // pywrangler reads the Worker settings from a Wrangler file. Generate it from
+    // config/portal.yaml (git-ignored) unless the directory commits its own.
+    if (!existsSync(join(dir, "wrangler.toml")) && !existsSync(join(dir, "wrangler.jsonc")))
+      writeFileSync(join(dir, "wrangler.jsonc"), pythonWranglerConfig(worker));
     if (existsSync(join(dir, "prepare.sh")))
       execFileSync("sh", ["prepare.sh"], { ...options, cwd: dir });
     execFileSync(
@@ -307,31 +326,14 @@ export async function buildPythonWorker(
     throw new Error(`Invalid Build Output for ${worker.name}`);
   const modules = terraformModules(output.bundleDir, output.config.manifest);
   assertWorkerSize(worker.name, modules);
-  const artifact = workerArtifact(worker, fingerprint, output.config.manifest.mainModule, modules);
+  const artifact = workerArtifact(
+    worker,
+    server.auth.type === "internal" ? undefined : fingerprint,
+    output.config.manifest.mainModule,
+    modules,
+  );
   if (tree) cache.set("python:" + fingerprint, artifact);
   return [artifact, false as const] as const;
-}
-
-/**
- * The committed tree of the Python runtime, including its submodule Gitlinks.
- * A dirty or untracked change makes the runtime uncacheable.
- */
-function offersRuntimeKey(root: string): string | undefined {
-  const path = "workers/offers-python";
-  try {
-    const status = execFileSync("git", ["status", "--porcelain", "--", path], {
-      cwd: root,
-      encoding: "utf8",
-    });
-    if (status.trim()) return undefined;
-    const tree = execFileSync("git", ["rev-parse", "HEAD:" + path], {
-      cwd: root,
-      encoding: "utf8",
-    }).trim();
-    return "offers-python:" + tree;
-  } catch {
-    return undefined;
-  }
 }
 
 type WorkerOutput = Awaited<ReturnType<typeof readBuildOutput>>["workers"]["default"];
@@ -358,41 +360,4 @@ function terraformModules(bundleDir: string, manifest: Manifest) {
         },
       ];
     });
-}
-
-async function buildOffersRuntime(root: string): Promise<Artifact> {
-  const relativePath = "workers/offers-python";
-  const runtime = join(root, relativePath);
-  const options = { timeout: 120_000, stdio: "pipe" as const };
-  try {
-    execFileSync("bun", ["scripts/sync-python-upstreams.ts"], { ...options, cwd: root });
-    execFileSync("uv", ["run", "--locked", "pywrangler", "sync"], { ...options, cwd: runtime });
-    execFileSync("bun", ["scripts/build-python-worker.ts", relativePath], {
-      ...options,
-      cwd: root,
-    });
-  } catch {
-    throw new Error("Unable to prepare the pinned Offers Python runtime for OpenTofu");
-  }
-  const {
-    workers: { default: worker },
-  } = await readBuildOutput(runtime);
-  const { name, manifest, compatibilityDate, compatibilityFlags } = worker.config;
-  if (
-    name !== "mcp-offers-python" ||
-    !manifest ||
-    !worker.bundleDir ||
-    !compatibilityDate ||
-    worker.assetsDir
-  )
-    throw new Error("Invalid Build Output for the private Offers runtime");
-
-  return {
-    main_module: manifest.mainModule,
-    modules: terraformModules(worker.bundleDir, manifest),
-    compatibility_date: compatibilityDate,
-    compatibility_flags: compatibilityFlags ?? [],
-    bindings: [],
-    secret_names: {},
-  };
 }

@@ -4,20 +4,22 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "vp check --deny-warnings && bun run check:versions && bun run typecheck && bun run test && bun run check:workers && cf deploy --dry-run",
+    "check": "vp check --deny-warnings && bun run check:versions && bun run typecheck && bun run test && bun run check:workers && bun run check:deploy",
     "check:versions": "bun scripts/check-versions.ts",
     "check:workers": "bun scripts/check-workers.ts",
-    "dev": "cf dev",
+    "check:deploy": "bun scripts/check-deploy.ts",
+    "dev-config": "bun scripts/dev-config.ts",
+    "dev": "bun scripts/dev-config.ts bring && cf dev",
     "auth": "bash scripts/auth.sh",
     "gateway": "bun src/cli/index.ts",
     "tofu": "bun scripts/tofu.ts",
     "typecheck": "cd /tmp && bun check -p \"$OLDPWD/workers/bring/vendor/bring-mcp-catalog/tsconfig.json\" && bun check -p \"$OLDPWD/tsconfig.cli.json\"",
-    "test": "bun test tests/reconcile.test.ts tests/cloudflare-api.test.ts tests/cloudflare-build.test.ts tests/cloudflare-auth.test.ts tests/worker-fingerprint.test.ts tests/static-json.test.mjs tests/adapter-smoke.test.mjs tests/openapi.test.ts tests/offers.test.ts tests/offers-aggregate.test.ts tests/offers-cache.test.ts tests/geo.test.ts tests/access-auth.test.ts tests/welo.test.ts tests/skills.test.ts tests/standalone-workers.test.ts tests/release-worker.test.ts tests/worker-registry.test.ts tests/bring-http.test.ts tests/openapi-adapter.test.ts && python3 -m unittest discover -s tests/offer_transport -p 'test_*.py'",
+    "test": "bun test tests/reconcile.test.ts tests/cloudflare-api.test.ts tests/cloudflare-build.test.ts tests/cloudflare-auth.test.ts tests/worker-fingerprint.test.ts tests/static-json.test.mjs tests/adapter-smoke.test.mjs tests/openapi.test.ts tests/offers.test.ts tests/offers-aggregate.test.ts tests/offers-cache.test.ts tests/geo.test.ts tests/access-auth.test.ts tests/welo.test.ts tests/skills.test.ts tests/standalone-workers.test.ts tests/dev-config.test.ts tests/release-worker.test.ts tests/worker-registry.test.ts tests/bring-http.test.ts tests/openapi-adapter.test.ts && python3 -m unittest discover -s tests/offer_transport -p 'test_*.py'",
     "lint": "vp lint --deny-warnings",
     "format": "vp fmt",
     "sync:offers-upstreams": "bun scripts/sync-python-upstreams.ts",
     "geo:maybe-update": "bun scripts/geo.ts",
-    "build:offers": "bun scripts/geo.ts && cd workers/offers && bunx cf build"
+    "build:offers": "bun scripts/geo.ts && bun scripts/dev-config.ts offers --in-source && cd workers/offers && bunx cf build"
   },
   "dependencies": {
     "@clack/prompts": "1.8.1",
