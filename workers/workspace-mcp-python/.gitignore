@@ -1,0 +1,9 @@
+.venv-workers/
+python_modules/
+node_modules/
+src/auth/
+src/core/
+src/gmail/
+.upstream/
+.wrangler/
+.cloudflare/
