@@ -5,6 +5,7 @@ import { execa } from "execa";
 import { z } from "zod";
 import { cloudflareCredentials } from "../src/cli/cloudflare-auth";
 import { buildWorkers } from "./build-workers";
+import { ghcrStore, githubToken } from "./worker-registry";
 import { storeRelease } from "./release-worker";
 
 const gatewaySchema = z.object({
@@ -102,6 +103,8 @@ async function run(): Promise<number> {
     // MCP_TOFU_REBUILD=1 ignores cached Worker builds.
     const worker_artifacts = await buildWorkers(root, {
       cacheDir: process.env.MCP_TOFU_REBUILD ? undefined : join(stateDir, "worker-artifacts"),
+      // Artifacts CI built from main; MCP_TOFU_REMOTE=0 builds everything locally.
+      remote: remoteStore(),
       log: (line) => console.error(line),
     });
     // Only digests and binding settings enter OpenTofu; the code stays in the release store.
@@ -169,4 +172,10 @@ if (import.meta.main) {
     console.error(error instanceof Error ? error.message : "Cannot start Gateway OpenTofu");
     process.exitCode = 1;
   }
+}
+
+function remoteStore() {
+  if (process.env.MCP_TOFU_REBUILD || process.env.MCP_TOFU_REMOTE === "0") return undefined;
+  const token = githubToken();
+  return token ? ghcrStore(token) : undefined;
 }
