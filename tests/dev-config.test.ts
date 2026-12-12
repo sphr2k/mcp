@@ -50,7 +50,7 @@ test("a Python Worker's Wrangler file is generated from the Portal config", () =
   expect(JSON.parse(pythonWranglerConfig(worker))).toEqual({
     name: "mcp-offers-python",
     main: "src/index.py",
-    compatibility_date: "2026-11-08",
+    compatibility_date: "2026-12-12",
     compatibility_flags: ["python_workers"],
   });
 });

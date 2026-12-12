@@ -19,6 +19,23 @@ import { loadConfig, schema } from "./config";
 import type { Discovery } from "./discovery";
 import { ignoreInputWhileWorking, runBackgroundTask, scanInBackground } from "./background-task";
 
+/**
+ * Every Worker shares one compatibility date (scripts/check-versions.ts), so a new
+ * Worker inherits it; only an empty configuration starts from today.
+ */
+export function sharedCompatibilityDate(config: {
+  servers: Array<{ deployment: string; worker?: unknown }>;
+  workers?: Array<{ worker: { compatibilityDate: string } }>;
+}): string {
+  const managed = config.servers.flatMap((s) =>
+    s.deployment === "managed"
+      ? [(s.worker as { compatibilityDate: string }).compatibilityDate]
+      : [],
+  );
+  const standalone = (config.workers ?? []).map((w) => w.worker.compatibilityDate);
+  return [...managed, ...standalone][0] ?? new Date().toISOString().slice(0, 10);
+}
+
 export function copyGeneratedWorker(source: string, target: string): void {
   mkdirSync(target);
   try {
@@ -287,7 +304,7 @@ export async function addServer(
       worker: {
         name: `${id.slice(0, 28).replace(/-+$/, "")}-mcp`,
         entrypoint: "src/gateway.ts",
-        compatibilityDate: new Date().toISOString().slice(0, 10),
+        compatibilityDate: sharedCompatibilityDate(config),
         compatibilityFlags: ["nodejs_compat"],
         path: "/mcp",
         vars: { API_BASE_URL: baseUrl },
@@ -452,7 +469,7 @@ export async function addServer(
       worker: {
         name: `${id.slice(0, 28).replace(/-+$/, "")}-mcp`,
         entrypoint,
-        compatibilityDate: new Date().toISOString().slice(0, 10),
+        compatibilityDate: sharedCompatibilityDate(config),
         compatibilityFlags: ["nodejs_compat"],
         path: "/mcp",
         secrets,

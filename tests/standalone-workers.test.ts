@@ -279,3 +279,19 @@ test("an internal JavaScript Worker builds without the Access gate or an OAuth s
     rmSync(path, { recursive: true, force: true });
   }
 });
+
+test("gateway add inherits the shared compatibility date", async () => {
+  const { sharedCompatibilityDate } = await import("../src/cli/add");
+  const { config } = loadConfig("config/portal.yaml");
+  const dates = new Set([
+    ...config.servers.flatMap((s) =>
+      s.deployment === "managed" ? [s.worker.compatibilityDate] : [],
+    ),
+    ...config.workers.map((w) => w.worker.compatibilityDate),
+  ]);
+  expect(dates.size).toBe(1);
+  expect(sharedCompatibilityDate(config)).toBe([...dates][0]);
+  expect(sharedCompatibilityDate({ servers: [], workers: [] })).toBe(
+    new Date().toISOString().slice(0, 10),
+  );
+});
