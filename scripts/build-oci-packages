@@ -1,0 +1,168 @@
+#!/usr/bin/env -S bun --no-env-file
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import {
+  copyFileSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+
+const builder = "sphr2k/ci/.github/workflows/build-oci-packages.yml";
+const tools = ["cf", "vite", "@cloudflare/vite-plugin"];
+const bun = process.execPath;
+const json = (file) => JSON.parse(readFileSync(file, "utf8"));
+const run = (binary, args, pair = {}) =>
+  execFileSync(binary, args, { stdio: "inherit", timeout: 600_000, ...pair });
+
+function installFrozen(cwd) {
+  run(bun, ["--no-env-file", "install", "--frozen-lockfile", "--ignore-scripts"], { cwd });
+}
+
+function prepareFrozenWorkers(root, targets) {
+  const rootModules = join(root, "node_modules");
+  const toolVersions = Object.fromEntries(tools.map((tool) => [
+    tool, json(join(rootModules, tool, "package.json")).version,
+  ]));
+  for (const { id, source, runtime } of targets) {
+    if (source.type !== "local") throw new Error(`${id}: a pinned local Worker source is required`);
+    if (runtime === "python") continue;
+    const directory = resolve(root, "config", source.path);
+    if (relative(root, directory).startsWith(".."))
+      throw new Error(`${id}: Worker source lies outside the checkout`);
+    installFrozen(directory);
+    const modules = join(directory, "node_modules");
+    for (const tool of tools) {
+      const target = join(modules, tool);
+      if (existsSync(target)) assert.equal(json(join(target, "package.json")).version, toolVersions[tool]);
+    }
+  }
+}
+
+async function buildPackages([output, policy, qualification, ci, ...rest]) {
+  if (rest.length || [output, policy, qualification, ci].some((path) => !path || !isAbsolute(path)))
+    throw new Error("Usage: ./scripts/build-oci-packages <absolute new output> <absolute policy.json> <absolute qualification.json> <absolute CI checkout>");
+  if (existsSync(output)) throw new Error("Build output already exists");
+  if (Bun.version !== "1.4.3") throw new Error("Bun 1.4.3 is required");
+
+  const root = realpathSync(process.cwd());
+  const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+  if (git("rev-parse", "--show-toplevel") !== root || git("status", "--porcelain"))
+    throw new Error("Build packages from a clean Git root");
+  const scratch = realpathSync(mkdtempSync(join(tmpdir(), "gateway-oci-build-")));
+  let finalDirectory;
+  try {
+    if (!relative(root, realpathSync(scratch)).startsWith(".."))
+      throw new Error("Build temporary files must be outside the source checkout");
+    const home = join(scratch, "home");
+    mkdirSync(home);
+    const keep = [
+      "PATH", "BUN_INSTALL_CACHE_DIR", "UV_CACHE_DIR", "UV_OFFLINE", "UV_PYTHON_INSTALL_DIR",
+      "GITHUB_ACTIONS", "GITHUB_REPOSITORY", "GITHUB_REF", "GITHUB_REF_PROTECTED", "GITHUB_SHA",
+      "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "OCI_BUILD_JOB_WORKFLOW_REF",
+      "OCI_BUILD_JOB_WORKFLOW_SHA",
+    ];
+    for (const key of Object.keys(process.env)) if (!keep.includes(key)) delete process.env[key];
+    Object.assign(process.env, {
+      HOME: home, TMPDIR: scratch, CI: "true", GIT_CONFIG_NOSYSTEM: "1",
+    });
+    process.env.WORKER_BUILD_JOB_WORKFLOW_REF = process.env.OCI_BUILD_JOB_WORKFLOW_REF ?? "";
+    process.env.WORKER_BUILD_JOB_WORKFLOW_SHA = process.env.OCI_BUILD_JOB_WORKFLOW_SHA ?? "";
+    if (!Bun.which("bunx")) {
+      const bin = join(scratch, "bin");
+      mkdirSync(bin);
+      symlinkSync(bun, join(bin, "bunx"));
+      process.env.PATH = bin + delimiter + process.env.PATH;
+    }
+
+    installFrozen(root);
+    const { loadConfig } = await import("./../src/cli/config.ts");
+    const { artifactType, assembleWorkerOci, verifiedWorkerLayer } = await import("./assemble-worker-oci.ts");
+    const { packageWorkerSpdx } = await import("./package-worker-spdx.ts");
+    const { prepareWorkerReleaseRecord } = await import("./prepare-worker-release-record.ts");
+    const { workerBuildOrigin } = await import("./worker-build-origin.ts");
+    const origin = workerBuildOrigin(root);
+    if (!origin?.signer || origin.signer.workflow !== builder)
+      throw new Error("Pinned shared build job identity is required");
+    const { config } = loadConfig(join(root, "config/build.yaml"));
+    const targets = [...config.servers.filter(({ deployment }) => deployment === "managed"), ...config.workers];
+    const names = targets.map(({ id }) => id).sort();
+    const { components } = json(policy);
+    assert.deepEqual(Object.keys(components).sort(), names);
+    for (const name of names) {
+      const component = components[name];
+      assert.equal(component.repository, `ghcr.io/sphr2k/mcp/${name}`);
+      assert.equal(component.kind, "oci");
+      assert.equal(component.artifactType, artifactType);
+      assert.deepEqual(component.buildTests, ["oci-package-build"]);
+      assert.deepEqual(component.qualificationTests, ["oci-inventory"]);
+      assert.deepEqual(component.reuseTests, ["oci-previous-release"]);
+    }
+    prepareFrozenWorkers(root, targets);
+    const staged = join(scratch, "staged");
+    run(bun, [
+      "--no-env-file", "scripts/package-worker-set.ts", staged, "--frozen-worker-dependencies",
+    ]);
+    const layout = join(scratch, "layout");
+    const { receipt, receiptDigest } = await assembleWorkerOci(staged, layout, names, origin.sourceRevision);
+    for (const name of names) {
+      assert.equal(receipt.workers[name].reused, false);
+      assert.deepEqual(receipt.workers[name].build, origin);
+    }
+    const checkoutName = basename(root);
+    const paths = [
+      root, scratch, basename(scratch), `${checkoutName}/workers/`, `${checkoutName}/node_modules/`,
+    ];
+    for (const target of targets) {
+      if (target.runtime === "python") continue;
+      const { manifest, layer } = receipt.workers[target.id];
+      const archive = new Bun.Archive(verifiedWorkerLayer(layout, manifest, layer));
+      for (const [name, file] of await archive.files()) {
+        if (!/\.[cm]?js$/.test(name)) continue;
+        const content = await file.text();
+        if (paths.some((path) => content.includes(path)))
+          throw new Error(`${target.id}: bundled JavaScript contains a local build path`);
+      }
+    }
+    const reports = join(scratch, "spdx");
+    const { generated } = packageWorkerSpdx(root, { layout, receiptDigest }, reports);
+    assert.deepEqual(Object.keys(generated).sort(), names);
+    const record = join(scratch, "record.json");
+    prepareWorkerReleaseRecord(root, { layout, receiptDigest }, policy, qualification, ci, record);
+
+    finalDirectory = mkdtempSync(join(dirname(output), ".worker-packages-"));
+    const finalLayout = join(finalDirectory, "layout");
+    mkdirSync(finalLayout);
+    for (const file of ["index.json", "oci-layout"])
+      copyFileSync(join(layout, file), join(finalLayout, file));
+    const blobPath = "blobs/sha256";
+    assert(readdirSync(join(layout, blobPath), { withFileTypes: true })
+      .every((entry) => entry.isFile() && /^[a-f0-9]{64}$/.test(entry.name)));
+    cpSync(join(layout, blobPath), join(finalLayout, blobPath), { recursive: true });
+    const finalSpdx = join(finalDirectory, "spdx");
+    mkdirSync(finalSpdx);
+    for (const name of names) {
+      const report = `${name}.spdx.json`;
+      copyFileSync(join(reports, report), join(finalSpdx, report));
+    }
+    copyFileSync(record, join(finalDirectory, "record.json"));
+    if (existsSync(output)) throw new Error("Build output already exists");
+    renameSync(finalDirectory, output);
+    console.log(`Prepared ${names.length} OCI packages and SPDX reports`);
+  } finally {
+    if (finalDirectory) rmSync(finalDirectory, { recursive: true, force: true });
+    rmSync(scratch, { recursive: true, force: true });
+  }
+}
+
+await buildPackages(process.argv.slice(2));
