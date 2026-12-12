@@ -1,0 +1,8 @@
+{
+  "inputs": [
+    { "inputFile": "build/gmail.json", "dispute": { "prefix": "Gmail" } },
+    { "inputFile": "build/script.json", "dispute": { "prefix": "Script" } },
+    { "inputFile": "build/drive.json", "dispute": { "prefix": "Drive" } }
+  ],
+  "output": "build/merged.json"
+}

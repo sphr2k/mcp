@@ -8,7 +8,6 @@ export interface GmailEnv {
 }
 
 const filters = "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters";
-const driveFiles = "https://www.googleapis.com/drive/v3/files";
 const send = withoutRedirects((input, options) => fetch(input, options));
 
 const gmailBase = "https://gmail.googleapis.com/gmail/v1"; // the spec's root server
@@ -40,10 +39,9 @@ function unsupported(): Response {
 /**
  * Outbound hook of the generated MCP server. The generated code has already
  * validated the arguments against openapi.yaml and added the Google bearer
- * token. Allowed operations pass through unchanged, except two that have no
- * single Google counterpart: `PUT /filters/{id}` runs the create, read-back
- * and delete sequence, and the Drive file list is fixed to Apps Script
- * metadata (no other files, no content).
+ * token. Allowed operations pass through unchanged, except `PUT /filters/{id}`,
+ * which has no Gmail counterpart and runs the create, read-back and delete
+ * sequence. The Drive file list is pinned to Apps Script metadata by the spec.
  */
 export async function dispatch(_env: GmailEnv, url: URL, init: RequestInit): Promise<Response> {
   const path = url.origin + url.pathname.replaceAll("%3A", ":");
@@ -52,16 +50,6 @@ export async function dispatch(_env: GmailEnv, url: URL, init: RequestInit): Pro
   if (!route) return unsupported();
   if ([...url.searchParams.keys()].some((key) => !route.query.includes(key))) return unsupported();
 
-  if (path === driveFiles) {
-    const list = new URL(driveFiles);
-    list.search = new URLSearchParams({
-      q: "mimeType='application/vnd.google-apps.script' and trashed=false",
-      fields: "files(id,name,modifiedTime),nextPageToken",
-      orderBy: "modifiedTime desc",
-      pageSize: "100",
-    }).toString();
-    return send(list.toString(), init);
-  }
   if (!path.startsWith(filters) || method !== "PUT") return send(path + url.search, init);
 
   try {

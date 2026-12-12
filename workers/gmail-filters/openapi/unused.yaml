@@ -1,0 +1,2 @@
+# Second openapi-format pass: drop components the overlays made unused.
+unusedComponents: [schemas, parameters, responses, requestBodies, securitySchemes]

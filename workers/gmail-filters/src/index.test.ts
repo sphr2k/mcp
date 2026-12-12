@@ -269,7 +269,10 @@ test("a Google account connects, calls tools and refreshes through Google", asyn
   expect(tools).toContain("replace_gmail_filter");
   const call = await flow.send(
     "/mcp",
-    mcp(issued.json.access_token, "tools/call", { name: "list_gmail_filters", arguments: {} }),
+    mcp(issued.json.access_token, "tools/call", {
+      name: "list_gmail_filters",
+      arguments: { userId: "me" },
+    }),
   );
   expect(await call.text()).toContain("test_filter");
   expect(flow.seen.find((s) => s.url === filtersUrl)?.auth).toBe("Bearer google-access-1");
@@ -282,7 +285,10 @@ test("a Google account connects, calls tools and refreshes through Google", asyn
   expect(refreshed.status).toBe(200);
   const after = await flow.send(
     "/mcp",
-    mcp(refreshed.json.access_token, "tools/call", { name: "list_gmail_filters", arguments: {} }),
+    mcp(refreshed.json.access_token, "tools/call", {
+      name: "list_gmail_filters",
+      arguments: { userId: "me" },
+    }),
   );
   expect(after.status).toBe(200);
   expect(flow.seen.at(-1)?.auth).toBe("Bearer google-access-2");
@@ -339,6 +345,7 @@ test("filter writes keep the existing guardrails", async () => {
     mcp(json.access_token, "tools/call", {
       name: "create_gmail_filter",
       arguments: {
+        userId: "me",
         requestBody: { criteria: { from: "a@example.com" }, action: { addLabelIds: ["TRASH"] } },
       },
     }),
@@ -402,7 +409,7 @@ test("replace_gmail_filter runs through the generated server and dispatch", asyn
     "/mcp",
     mcp(json.access_token, "tools/call", {
       name: "replace_gmail_filter",
-      arguments: { id: "old_filter", requestBody: rule },
+      arguments: { userId: "me", id: "old_filter", requestBody: rule },
     }),
   );
   const text = await response.text();
@@ -438,7 +445,12 @@ test("Apps Script tools reach only the Script API and Apps Script metadata in Dr
     expect(text).not.toContain('"isError":true');
     return flow.seen.at(-1)!;
   };
-  const listed = await call("list_apps_script_projects", {});
+  const pinned = {
+    q: "mimeType='application/vnd.google-apps.script' and trashed=false",
+    fields: "files(id,name,modifiedTime),nextPageToken",
+    orderBy: "modifiedTime desc",
+  };
+  const listed = await call("list_apps_script_projects", pinned);
   const list = new URL(listed.url);
   expect(list.origin + list.pathname).toBe("https://www.googleapis.com/drive/v3/files");
   expect(list.searchParams.get("q")).toBe(
@@ -484,6 +496,15 @@ test("Apps Script arguments are validated before any call", async () => {
     ["run_apps_script_function", { scriptId: "abc", requestBody: { function: "x(); evil" } }],
     ["update_apps_script_content", { scriptId: "../x", requestBody: { files: [] } }],
     ["get_apps_script_content", { scriptId: "a/b" }],
+    ["list_apps_script_projects", { q: "trashed=false", fields: "files(id)", orderBy: "name" }],
+    ["list_gmail_filters", { userId: "someone@example.com" }],
+    [
+      "create_gmail_filter",
+      {
+        userId: "me",
+        requestBody: { criteria: { from: "a@example.com" }, action: { forward: "x@example.com" } },
+      },
+    ],
   ] as const) {
     const text = await (
       await flow.send("/mcp", mcp(token, "tools/call", { name, arguments: args }))

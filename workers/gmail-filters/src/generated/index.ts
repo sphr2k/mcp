@@ -19,7 +19,7 @@ const SERVER_NAME = "gmail-filters";
 const SERVER_VERSION = "1.0.0";
 /** Instructions sent to clients, from the OpenAPI info.description. */
 const SERVER_INSTRUCTIONS =
-  "Manage native Gmail filters and Apps Script projects (Gmail rules beyond native filters) for the authorized account only.";
+  "The Gmail API lets you view and manage Gmail mailbox data like threads, messages, and labels.";
 const MCP_ROUTE = "/mcp";
 
 export interface Env extends GmailEnv {
@@ -319,7 +319,7 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-const DEFAULT_BASE_URL = "https://gmail.googleapis.com/gmail/v1";
+const DEFAULT_BASE_URL = "https://gmail.googleapis.com";
 
 /**
  * Expands one query or cookie parameter into name/value pairs following its

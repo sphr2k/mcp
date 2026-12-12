@@ -1,0 +1,18 @@
+overlay: 1.0.0
+info: { title: Shared MCP adjustments for converted Google APIs, version: 1.0.0 }
+actions:
+  - target: "$.paths.*.parameters"
+    description: Google's global query parameters (key, alt, access_token, ...) are not tool inputs.
+    remove: true
+  - target: "$.paths.*[get,post,put,delete].security"
+    description: The Worker supplies the Google token of the verified grant (GOOGLE_TOKEN).
+    remove: true
+  - target: "$.paths.*[get,post,put,delete]"
+    update:
+      security: [{ google: [] }]
+  - target: "$.components.securitySchemes"
+    remove: true
+  - target: "$.components"
+    update:
+      securitySchemes:
+        google: { type: http, scheme: bearer }

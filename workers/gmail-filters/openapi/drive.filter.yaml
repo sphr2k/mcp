@@ -1,0 +1,3 @@
+# Only the file list, pinned below to Apps Script metadata.
+inverseOperationIds:
+  - drive.files.list

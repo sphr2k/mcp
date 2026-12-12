@@ -1,0 +1,95 @@
+overlay: 1.0.0
+info: { title: Gmail filter rules for MCP, version: 1.0.0 }
+actions:
+  - target: "$.paths.*"
+    update:
+      servers: [{ url: "https://gmail.googleapis.com" }]
+  - target: "$.paths.*[get,post,put,delete].parameters[?(@.name == 'userId')]"
+    update:
+      description: Always the signed-in user.
+      schema: { type: string, enum: [me], default: me }
+  - target: "$.paths.*[get,post,put,delete].parameters[?(@.name == 'id')]"
+    update:
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+  - target: "$.paths['/gmail/v1/users/{userId}/settings/filters'].get"
+    update:
+      operationId: list_gmail_filters
+      summary: List Gmail filters without reading email messages.
+      x-mcp-annotations: { readOnlyHint: true }
+  - target: "$.paths['/gmail/v1/users/{userId}/settings/filters'].post"
+    update:
+      operationId: create_gmail_filter
+      summary: Create a Gmail filter for incoming messages. No forwarding or trash.
+      x-mcp-annotations: { idempotentHint: false }
+  - target: "$.paths['/gmail/v1/users/{userId}/settings/filters/{id}'].get"
+    update:
+      operationId: get_gmail_filter
+      summary: Read one Gmail filter by exact ID.
+      x-mcp-annotations: { readOnlyHint: true }
+  - target: "$.paths['/gmail/v1/users/{userId}/settings/filters/{id}'].delete"
+    update:
+      operationId: delete_gmail_filter
+      summary: Permanently remove the specified filter, not its messages. For replacement, verify the newly created filter first.
+      x-mcp-annotations: { destructiveHint: true }
+  # Gmail has no filter update. src/replace.ts implements this operation as
+  # create, read back, then delete; src/api.ts routes PUT there.
+  - target: "$.paths['/gmail/v1/users/{userId}/settings/filters/{id}']"
+    update:
+      put:
+        operationId: replace_gmail_filter
+        summary: Change a Gmail filter. Gmail cannot update filters, so this creates the replacement, reads it back, and only then deletes the old filter. Not atomic; if the delete fails, both filters stay active and the error names both IDs. No forwarding or trash.
+        x-mcp-annotations: { destructiveHint: true, idempotentHint: false }
+        security: [{ google: [] }]
+        parameters:
+          - {
+              name: userId,
+              in: path,
+              required: true,
+              description: Always the signed-in user.,
+              schema: { type: string, enum: [me], default: me },
+            }
+          - {
+              name: id,
+              in: path,
+              required: true,
+              schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" },
+            }
+        requestBody:
+          required: true
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Filter" }
+        responses:
+          "200": { description: The replaced filter ID and the new filter. }
+  # Request rules: label changes only (no forwarding, no Trash), known label IDs.
+  - target: "$.components.schemas.FilterAction.properties.forward"
+    remove: true
+  - target: "$.components.schemas.FilterAction"
+    update:
+      additionalProperties: false
+      anyOf: [{ required: [addLabelIds] }, { required: [removeLabelIds] }]
+  - target: "$.components.schemas.FilterAction.properties[addLabelIds,removeLabelIds]"
+    update:
+      minItems: 1
+      items:
+        anyOf:
+          - enum:
+              [
+                INBOX,
+                UNREAD,
+                STARRED,
+                IMPORTANT,
+                SPAM,
+                CATEGORY_PERSONAL,
+                CATEGORY_SOCIAL,
+                CATEGORY_PROMOTIONS,
+                CATEGORY_UPDATES,
+                CATEGORY_FORUMS,
+              ]
+          - { type: string, pattern: "^Label_[A-Za-z0-9_-]+$" }
+  - target: "$.components.schemas.FilterCriteria"
+    update: { additionalProperties: false, minProperties: 1 }
+  - target: "$.components.schemas.Filter.properties.id"
+    remove: true
+  - target: "$.components.schemas.Filter"
+    update: { additionalProperties: false, required: [criteria, action] }

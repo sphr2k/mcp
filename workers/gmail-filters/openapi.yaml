@@ -1,311 +1,216 @@
-openapi: 3.0.3
+openapi: 3.0.0
 info:
-  title: Gmail Filters
-  version: 1.0.0
-  description: Manage native Gmail filters and Apps Script projects (Gmail rules beyond native filters) for the authorized account only.
+  title: Gmail API
+  description: The Gmail API lets you view and manage Gmail mailbox data like threads, messages, and labels.
+  contact:
+    name: Google
+    url: https://google.com
+  version: v1
+  license:
+    name: Creative Commons Attribution 3.0
+    url: http://creativecommons.org/licenses/by/3.0/
+  termsOfService: https://developers.google.com/terms/
 servers:
-  - url: https://gmail.googleapis.com/gmail/v1
-# The Worker supplies the Google access token of the verified grant per request.
-security:
-  - google: []
+  - url: https://gmail.googleapis.com
+externalDocs:
+  url: https://developers.google.com/workspace/gmail/api/
+tags:
+  - name: users
+  - name: processes
+  - name: projects
+  - name: scripts
+  - name: about
+  - name: accessproposals
+  - name: approvals
+  - name: apps
+  - name: changes
+  - name: channels
+  - name: comments
+  - name: drives
+  - name: files
+  - name: operations
+  - name: permissions
+  - name: replies
+  - name: revisions
+  - name: teamdrives
 paths:
-  /users/me/settings/filters:
+  /gmail/v1/users/{userId}/settings/filters:
+    post:
+      description: "Creates a filter. Note: you can only create a maximum of 1,000 filters. For more information, see [Manage Gmail filters](https://developers.google.com/workspace/gmail/api/guides/filter_settings)."
+      operationId: create_gmail_filter
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Filter"
+      parameters:
+        - name: userId
+          in: path
+          description: Always the signed-in user.
+          required: true
+          schema:
+            type: string
+            default: me
+            enum:
+              - me
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Filter"
+      tags:
+        - users
+      security:
+        - google: []
+      summary: Create a Gmail filter for incoming messages. No forwarding or trash.
+      x-mcp-annotations:
+        idempotentHint: false
     get:
+      description: Lists the message filters of a Gmail user. For more information, see [Manage Gmail filters](https://developers.google.com/workspace/gmail/api/guides/filter_settings).
       operationId: list_gmail_filters
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ListFiltersResponse"
+      parameters:
+        - name: userId
+          in: path
+          description: Always the signed-in user.
+          required: true
+          schema:
+            type: string
+            default: me
+            enum:
+              - me
+      tags:
+        - users
+      security:
+        - google: []
       summary: List Gmail filters without reading email messages.
       x-mcp-annotations:
         readOnlyHint: true
+    servers:
+      - url: https://gmail.googleapis.com
+  /gmail/v1/users/{userId}/settings/filters/{id}:
+    delete:
+      description: Immediately and permanently deletes the specified filter. For more information, see [Manage Gmail filters](https://developers.google.com/workspace/gmail/api/guides/filter_settings).
+      operationId: delete_gmail_filter
       responses:
         "200":
-          description: The current filters.
-    post:
-      operationId: create_gmail_filter
-      summary: Create a Gmail filter for incoming messages. No forwarding or trash.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            # Shared with replace_gmail_filter through the YAML anchor.
-            schema: &filter
-              type: object
-              additionalProperties: false
-              required: [criteria, action]
-              properties:
-                criteria:
-                  type: object
-                  additionalProperties: false
-                  minProperties: 1
-                  properties:
-                    from: { type: string }
-                    to: { type: string }
-                    subject: { type: string }
-                    query: { type: string }
-                    negatedQuery: { type: string }
-                    hasAttachment: { type: boolean }
-                    excludeChats: { type: boolean }
-                    size: { type: integer, minimum: 0 }
-                    sizeComparison: { type: string, enum: [larger, smaller] }
-                action:
-                  type: object
-                  additionalProperties: false
-                  # At least one label change; forwarding and Trash are not offered.
-                  anyOf:
-                    - required: [addLabelIds]
-                    - required: [removeLabelIds]
-                  properties:
-                    addLabelIds: &labels
-                      type: array
-                      minItems: 1
-                      items:
-                        anyOf:
-                          - enum:
-                              - INBOX
-                              - UNREAD
-                              - STARRED
-                              - IMPORTANT
-                              - SPAM
-                              - CATEGORY_PERSONAL
-                              - CATEGORY_SOCIAL
-                              - CATEGORY_PROMOTIONS
-                              - CATEGORY_UPDATES
-                              - CATEGORY_FORUMS
-                          - type: string
-                            pattern: "^Label_[A-Za-z0-9_-]+$"
-                    removeLabelIds: *labels
-      responses:
-        "200":
-          description: The created filter.
-  /users/me/settings/filters/{id}:
-    parameters:
-      - name: id
-        in: path
-        required: true
-        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+          description: Successful response
+      parameters:
+        - name: userId
+          in: path
+          description: Always the signed-in user.
+          required: true
+          schema:
+            type: string
+            default: me
+            enum:
+              - me
+        - name: id
+          in: path
+          description: The ID of the filter to be deleted.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+      tags:
+        - users
+      security:
+        - google: []
+      summary: Permanently remove the specified filter, not its messages. For replacement, verify the newly created filter first.
+      x-mcp-annotations:
+        destructiveHint: true
     get:
+      description: Gets a filter. For more information, see [Manage Gmail filters](https://developers.google.com/workspace/gmail/api/guides/filter_settings).
       operationId: get_gmail_filter
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Filter"
+      parameters:
+        - name: userId
+          in: path
+          description: Always the signed-in user.
+          required: true
+          schema:
+            type: string
+            default: me
+            enum:
+              - me
+        - name: id
+          in: path
+          description: The ID of the filter to be fetched.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+      tags:
+        - users
+      security:
+        - google: []
       summary: Read one Gmail filter by exact ID.
       x-mcp-annotations:
         readOnlyHint: true
-      responses:
-        "200":
-          description: The requested filter.
+    servers:
+      - url: https://gmail.googleapis.com
     put:
       operationId: replace_gmail_filter
       summary: Change a Gmail filter. Gmail cannot update filters, so this creates the replacement, reads it back, and only then deletes the old filter. Not atomic; if the delete fails, both filters stay active and the error names both IDs. No forwarding or trash.
       x-mcp-annotations:
         destructiveHint: true
         idempotentHint: false
+      security:
+        - google: []
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          description: Always the signed-in user.
+          schema:
+            type: string
+            enum:
+              - me
+            default: me
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
       requestBody:
         required: true
         content:
           application/json:
-            schema: *filter
+            schema:
+              $ref: "#/components/schemas/Filter"
       responses:
         "200":
           description: The replaced filter ID and the new filter.
-    delete:
-      operationId: delete_gmail_filter
-      summary: Permanently remove the specified filter, not its messages. For replacement, verify the newly created filter first.
-      x-mcp-annotations:
-        destructiveHint: true
-      responses:
-        "204":
-          description: The filter was removed.
-  # Apps Script API: scripts run with the signed-in user's own rights (e.g. GmailApp).
-  /projects:
-    servers:
-      - url: https://script.googleapis.com/v1
-    post:
-      operationId: create_apps_script_project
-      summary: Create a standalone Apps Script project (for Gmail rules that native filters cannot express). Returns its scriptId.
-      x-mcp-annotations:
-        idempotentHint: false
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [title]
-              properties:
-                title: { type: string, minLength: 1, maxLength: 200 }
-      responses:
-        "200":
-          description: The created project.
-  /projects/{scriptId}:
-    servers:
-      - url: https://script.googleapis.com/v1
-    parameters:
-      - &scriptId
-        name: scriptId
-        in: path
-        required: true
-        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+  /v1/processes:listScriptProcesses:
     get:
-      operationId: get_apps_script_project
-      summary: Read an Apps Script project's metadata.
-      x-mcp-annotations:
-        readOnlyHint: true
-      responses:
-        "200":
-          description: The project.
-  /projects/{scriptId}/content:
-    servers:
-      - url: https://script.googleapis.com/v1
-    parameters:
-      - *scriptId
-    get:
-      operationId: get_apps_script_content
-      summary: Read all files (code and the appsscript manifest) of an Apps Script project.
-      x-mcp-annotations:
-        readOnlyHint: true
-      responses:
-        "200":
-          description: The project files.
-    put:
-      operationId: update_apps_script_content
-      summary: Replace ALL files of an Apps Script project. Include every file to keep, and the JSON manifest named appsscript. Read the current content first.
-      x-mcp-annotations:
-        destructiveHint: true
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [files]
-              properties:
-                files:
-                  type: array
-                  minItems: 1
-                  maxItems: 50
-                  items:
-                    type: object
-                    additionalProperties: false
-                    required: [name, type, source]
-                    properties:
-                      name: { type: string, pattern: "^[A-Za-z0-9_./ -]{1,100}$" }
-                      type: { type: string, enum: [SERVER_JS, HTML, JSON] }
-                      source: { type: string, maxLength: 200000 }
-      responses:
-        "200":
-          description: The new project content.
-  /projects/{scriptId}/versions:
-    servers:
-      - url: https://script.googleapis.com/v1
-    parameters:
-      - *scriptId
-    post:
-      operationId: create_apps_script_version
-      summary: Create an immutable version of the current Apps Script code, for a deployment.
-      x-mcp-annotations:
-        idempotentHint: false
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              properties:
-                description: { type: string, maxLength: 500 }
-      responses:
-        "200":
-          description: The created version.
-  /projects/{scriptId}/deployments:
-    servers:
-      - url: https://script.googleapis.com/v1
-    parameters:
-      - *scriptId
-    get:
-      operationId: list_apps_script_deployments
-      summary: List the deployments of an Apps Script project.
-      x-mcp-annotations:
-        readOnlyHint: true
-      responses:
-        "200":
-          description: The deployments.
-    post:
-      operationId: create_apps_script_deployment
-      summary: Deploy a version of an Apps Script project. run_apps_script_function needs an API executable deployment (executionApi in the manifest).
-      x-mcp-annotations:
-        idempotentHint: false
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: &deploymentConfig
-              type: object
-              additionalProperties: false
-              required: [versionNumber, manifestFileName]
-              properties:
-                versionNumber: { type: integer, minimum: 1 }
-                manifestFileName: { type: string, enum: [appsscript] }
-                description: { type: string, maxLength: 500 }
-      responses:
-        "200":
-          description: The created deployment.
-  /projects/{scriptId}/deployments/{deploymentId}:
-    servers:
-      - url: https://script.googleapis.com/v1
-    parameters:
-      - *scriptId
-      - name: deploymentId
-        in: path
-        required: true
-        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
-    put:
-      operationId: update_apps_script_deployment
-      summary: Point an existing Apps Script deployment at another version.
-      x-mcp-annotations:
-        destructiveHint: true
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [deploymentConfig]
-              properties:
-                deploymentConfig: *deploymentConfig
-      responses:
-        "200":
-          description: The updated deployment.
-  /scripts/{scriptId}:run:
-    servers:
-      - url: https://script.googleapis.com/v1
-    parameters:
-      - *scriptId
-    post:
-      operationId: run_apps_script_function
-      summary: Run a function of an Apps Script project with the user's own rights, e.g. to apply a Gmail rule once or to install its time-driven trigger. Needs an API executable deployment and a script in this connector's Google Cloud project. devMode runs the latest saved code.
-      x-mcp-annotations:
-        destructiveHint: true
-        idempotentHint: false
-        openWorldHint: true
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              additionalProperties: false
-              required: [function]
-              properties:
-                function: { type: string, pattern: "^[A-Za-z_$][A-Za-z0-9_$]{0,99}$" }
-                parameters: { type: array, maxItems: 20 }
-                devMode: { type: boolean }
-      responses:
-        "200":
-          description: The execution result or the script error.
-  /processes:listScriptProcesses:
-    servers:
-      - url: https://script.googleapis.com/v1
-    get:
+      description: List information about a script's executed processes, such as process type and current status.
       operationId: list_apps_script_executions
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ListScriptProcessesResponse"
+      tags:
+        - processes
+      security:
+        - google: []
       summary: List recent executions of an Apps Script project (function, status, start, duration), e.g. to check a Gmail rule's trigger runs.
       x-mcp-annotations:
         readOnlyHint: true
@@ -313,25 +218,1676 @@ paths:
         - name: scriptId
           in: query
           required: true
-          schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+          description: The script ID of the project whose processes are listed.
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
         - name: pageSize
           in: query
-          schema: { type: integer, minimum: 1, maximum: 50 }
+          description: Maximum number of processes to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+        - name: pageToken
+          in: query
+          description: nextPageToken from the previous page.
+          schema:
+            type: string
+    servers:
+      - url: https://script.googleapis.com
+  /v1/projects:
+    post:
+      description: Creates a new, empty script project with no script files and a base manifest file.
+      operationId: create_apps_script_project
       responses:
         "200":
-          description: The executions.
-  /files:
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Project"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProjectRequest"
+      tags:
+        - projects
+      security:
+        - google: []
+      summary: Create an Apps Script project (for Gmail rules that native filters cannot express). Returns its scriptId.
+      x-mcp-annotations:
+        idempotentHint: false
     servers:
-      - url: https://www.googleapis.com/drive/v3
+      - url: https://script.googleapis.com
+  /v1/projects/{scriptId}:
     get:
-      operationId: list_apps_script_projects
-      summary: List the user's Apps Script projects (name, scriptId, last change) from Drive metadata, without file content.
+      description: Gets a script project's metadata.
+      operationId: get_apps_script_project
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Project"
+      parameters:
+        - name: scriptId
+          in: path
+          description: The script project's Drive ID.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+      tags:
+        - projects
+      security:
+        - google: []
+      summary: Read an Apps Script project's metadata.
       x-mcp-annotations:
         readOnlyHint: true
+    servers:
+      - url: https://script.googleapis.com
+  /v1/projects/{scriptId}/content:
+    get:
+      description: Gets the content of the script project, including the code source and metadata for each script file.
+      operationId: get_apps_script_content
       responses:
         "200":
-          description: The projects.
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Content"
+      parameters:
+        - name: scriptId
+          in: path
+          description: The script project's Drive ID.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+      tags:
+        - projects
+      security:
+        - google: []
+      summary: Read all files (code and the appsscript manifest) of an Apps Script project.
+      x-mcp-annotations:
+        readOnlyHint: true
+    put:
+      description: Updates the content of the specified script project. This content is stored as the HEAD version, and is used when the script is executed as a trigger, in the script editor, in add-on preview mode, or as a web app or Apps Script API in development mode. This clears all the existing files in the project.
+      operationId: update_apps_script_content
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Content"
+      parameters:
+        - name: scriptId
+          in: path
+          description: The script project's Drive ID.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Content"
+      tags:
+        - projects
+      security:
+        - google: []
+      summary: Replace ALL files of an Apps Script project. Include every file to keep, and the JSON manifest named appsscript. Read the current content first.
+      x-mcp-annotations:
+        destructiveHint: true
+    servers:
+      - url: https://script.googleapis.com
+  /v1/projects/{scriptId}/deployments:
+    post:
+      description: Creates a deployment of an Apps Script project.
+      operationId: create_apps_script_deployment
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Deployment"
+      parameters:
+        - name: scriptId
+          in: path
+          description: The script project's Drive ID.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeploymentConfig"
+      tags:
+        - projects
+      security:
+        - google: []
+      summary: Deploy a version of an Apps Script project. run_apps_script_function needs an API executable deployment (executionApi in the manifest).
+      x-mcp-annotations:
+        idempotentHint: false
+    get:
+      description: Lists the deployments of an Apps Script project.
+      operationId: list_apps_script_deployments
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/ListDeploymentsResponse"
+      parameters:
+        - name: scriptId
+          in: path
+          description: The script project's Drive ID.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+        - name: pageSize
+          in: query
+          description: The maximum number of deployments on each returned page. Defaults to 50.
+          schema:
+            type: integer
+        - name: pageToken
+          in: query
+          description: The token for continuing a previous list request on the next page. This should be set to the value of `nextPageToken` from a previous response.
+          schema:
+            type: string
+      tags:
+        - projects
+      security:
+        - google: []
+      summary: List the deployments of an Apps Script project.
+      x-mcp-annotations:
+        readOnlyHint: true
+    servers:
+      - url: https://script.googleapis.com
+  /v1/projects/{scriptId}/deployments/{deploymentId}:
+    put:
+      description: Updates a deployment of an Apps Script project.
+      operationId: update_apps_script_deployment
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Deployment"
+      parameters:
+        - name: scriptId
+          in: path
+          description: The script project's Drive ID.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+        - name: deploymentId
+          in: path
+          description: The deployment ID for this deployment.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDeploymentRequest"
+      tags:
+        - projects
+      security:
+        - google: []
+      summary: Point an existing Apps Script deployment at another version.
+      x-mcp-annotations:
+        destructiveHint: true
+    servers:
+      - url: https://script.googleapis.com
+  /v1/projects/{scriptId}/versions:
+    post:
+      description: Creates a new immutable version using the current code, with a unique version number.
+      operationId: create_apps_script_version
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Version"
+      parameters:
+        - name: scriptId
+          in: path
+          description: The script project's Drive ID.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Version"
+      tags:
+        - projects
+      security:
+        - google: []
+      summary: Create an immutable version of the current Apps Script code, for a deployment.
+      x-mcp-annotations:
+        idempotentHint: false
+    servers:
+      - url: https://script.googleapis.com
+  /v1/scripts/{scriptId}:run:
+    post:
+      description: ""
+      operationId: run_apps_script_function
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/Operation"
+      parameters:
+        - name: scriptId
+          in: path
+          description: The script ID of the script to be executed. Find the script ID on the **Project settings** page under "IDs." As multiple executable APIs can be deployed in new IDE for same script, this field should be populated with DeploymentID generated while deploying in new IDE instead of script ID.
+          required: true
+          schema:
+            type: string
+            pattern: ^[A-Za-z0-9_-]+$
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ExecutionRequest"
+      tags:
+        - scripts
+      security:
+        - google: []
+      summary: Run a function of an Apps Script project with the user's own rights, e.g. to apply a Gmail rule once or to install its time-driven trigger. Needs an API executable deployment and a script in this connector's Google Cloud project. devMode runs the latest saved code.
+      x-mcp-annotations:
+        destructiveHint: true
+        idempotentHint: false
+        openWorldHint: true
+    servers:
+      - url: https://script.googleapis.com
+  /files:
+    get:
+      description: " Lists the user's files. For more information, see [Search for files and folders](https://developers.google.com/workspace/drive/api/guides/search-files). This method accepts the `q` parameter, which is a search query combining one or more search terms. This method returns *all* files by default, including trashed files. If you don't want trashed files to appear in the list, use the `trashed=false` query parameter to remove trashed files from the results."
+      operationId: list_apps_script_projects
+      responses:
+        "200":
+          description: Successful response
+          content:
+            "*/*":
+              schema:
+                $ref: "#/components/schemas/FileList"
+      tags:
+        - files
+      security:
+        - google: []
+      summary: List the user's Apps Script projects (name, scriptId, last change) from Drive metadata, without file content. Pass q, fields and orderBy exactly as given.
+      x-mcp-annotations:
+        readOnlyHint: true
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Fixed to Apps Script projects that are not in the trash.
+          schema:
+            type: string
+            enum:
+              - mimeType='application/vnd.google-apps.script' and trashed=false
+            default: mimeType='application/vnd.google-apps.script' and trashed=false
+        - name: fields
+          in: query
+          required: true
+          description: Returned fields; fixed to project metadata.
+          schema:
+            type: string
+            enum:
+              - files(id,name,modifiedTime),nextPageToken
+            default: files(id,name,modifiedTime),nextPageToken
+        - name: orderBy
+          in: query
+          required: true
+          description: Most recently changed first.
+          schema:
+            type: string
+            enum:
+              - modifiedTime desc
+            default: modifiedTime desc
+        - name: pageSize
+          in: query
+          description: Maximum number of projects to return.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        - name: pageToken
+          in: query
+          description: nextPageToken from the previous page.
+          schema:
+            type: string
+    servers:
+      - url: https://www.googleapis.com/drive/v3
 components:
+  schemas:
+    Filter:
+      description: Resource definition for Gmail filters. Filters apply to specific messages instead of an entire email thread.
+      properties:
+        action:
+          $ref: "#/components/schemas/FilterAction"
+        criteria:
+          $ref: "#/components/schemas/FilterCriteria"
+      type: object
+      additionalProperties: false
+      required:
+        - criteria
+        - action
+    FilterAction:
+      description: A set of actions to perform on a message.
+      properties:
+        addLabelIds:
+          description: List of labels to add to the message.
+          items:
+            type: string
+            anyOf:
+              - enum:
+                  - INBOX
+                  - UNREAD
+                  - STARRED
+                  - IMPORTANT
+                  - SPAM
+                  - CATEGORY_PERSONAL
+                  - CATEGORY_SOCIAL
+                  - CATEGORY_PROMOTIONS
+                  - CATEGORY_UPDATES
+                  - CATEGORY_FORUMS
+              - type: string
+                pattern: ^Label_[A-Za-z0-9_-]+$
+          type: array
+          minItems: 1
+        removeLabelIds:
+          description: List of labels to remove from the message.
+          items:
+            type: string
+            anyOf:
+              - enum:
+                  - INBOX
+                  - UNREAD
+                  - STARRED
+                  - IMPORTANT
+                  - SPAM
+                  - CATEGORY_PERSONAL
+                  - CATEGORY_SOCIAL
+                  - CATEGORY_PROMOTIONS
+                  - CATEGORY_UPDATES
+                  - CATEGORY_FORUMS
+              - type: string
+                pattern: ^Label_[A-Za-z0-9_-]+$
+          type: array
+          minItems: 1
+      type: object
+      additionalProperties: false
+      anyOf:
+        - required:
+            - addLabelIds
+        - required:
+            - removeLabelIds
+    FilterCriteria:
+      description: Message matching criteria.
+      properties:
+        excludeChats:
+          description: Whether the response should exclude chats.
+          type: boolean
+        from:
+          description: The sender's display name or email address.
+          type: string
+        hasAttachment:
+          description: Whether the message has any attachment.
+          type: boolean
+        negatedQuery:
+          description: 'Only return messages not matching the specified query. Supports the same query format as the Gmail search box. For example, `"from:someuser@example.com rfc822msgid: is:unread"`.'
+          type: string
+        query:
+          description: 'Only return messages matching the specified query. Supports the same query format as the Gmail search box. For example, `"from:someuser@example.com rfc822msgid: is:unread"`.'
+          type: string
+        size:
+          description: The size of the entire RFC822 message in bytes, including all headers and attachments.
+          format: int32
+          type: integer
+        sizeComparison:
+          description: How the message size in bytes should be in relation to the size field.
+          enum:
+            - unspecified
+            - smaller
+            - larger
+          type: string
+        subject:
+          description: Case-insensitive phrase found in the message's subject. Trailing and leading whitespace are be trimmed and adjacent spaces are collapsed.
+          type: string
+        to:
+          description: The recipient's display name or email address. Includes recipients in the "to", "cc", and "bcc" header fields. You can use simply the local part of the email address. For example, "example" and "example@" both match "example@gmail.com". This field is case-insensitive.
+          type: string
+      type: object
+      additionalProperties: false
+      minProperties: 1
+    ListFiltersResponse:
+      description: Response for the ListFilters method.
+      properties:
+        filter:
+          description: List of a user's filters.
+          items:
+            $ref: "#/components/schemas/Filter"
+          type: array
+      type: object
+    Content:
+      description: The Content resource.
+      properties:
+        files:
+          description: The list of script project files. One of the files is a script manifest; it must be named "appsscript", must have type of JSON, and include the manifest configurations for the project.
+          items:
+            $ref: "#/components/schemas/File"
+          type: array
+        scriptId:
+          description: The script project's Drive ID.
+          type: string
+      type: object
+    CreateProjectRequest:
+      description: Request to create a script project.
+      properties:
+        parentId:
+          description: The Drive ID of a parent file that the created script project is bound to. This is usually the ID of a Google Doc, Google Sheet, Google Form, or Google Slides file. If not set, a standalone script project is created.
+          type: string
+        title:
+          description: The title for the project.
+          type: string
+      type: object
+    Deployment:
+      description: Representation of a single script deployment.
+      properties:
+        deploymentConfig:
+          $ref: "#/components/schemas/DeploymentConfig"
+        deploymentId:
+          description: The deployment ID for this deployment.
+          type: string
+        entryPoints:
+          description: The deployment's entry points.
+          items:
+            $ref: "#/components/schemas/EntryPoint"
+          type: array
+        updateTime:
+          description: Last modified date time stamp.
+          format: google-datetime
+          type: string
+      type: object
+    DeploymentConfig:
+      description: Metadata the defines how a deployment is configured.
+      properties:
+        description:
+          description: The description for this deployment.
+          type: string
+        manifestFileName:
+          description: The manifest file name for this deployment.
+          type: string
+        scriptId:
+          description: The script project's Drive ID.
+          type: string
+        versionNumber:
+          description: The version number on which this deployment is based.
+          format: int32
+          type: integer
+      type: object
+    EntryPoint:
+      description: A configuration that defines how a deployment is accessed externally.
+      properties:
+        addOn:
+          $ref: "#/components/schemas/GoogleAppsScriptTypeAddOnEntryPoint"
+        entryPointType:
+          description: The type of the entry point.
+          enum:
+            - ENTRY_POINT_TYPE_UNSPECIFIED
+            - WEB_APP
+            - EXECUTION_API
+            - ADD_ON
+          type: string
+        executionApi:
+          $ref: "#/components/schemas/GoogleAppsScriptTypeExecutionApiEntryPoint"
+        webApp:
+          $ref: "#/components/schemas/GoogleAppsScriptTypeWebAppEntryPoint"
+      type: object
+    ExecutionRequest:
+      description: A request to run the function in a script. The script is identified by the specified `script_id`. Executing a function on a script returns results based on the implementation of the script.
+      properties:
+        devMode:
+          description: If `true` and the user is an owner of the script, the script runs at the most recently saved version rather than the version deployed for use with the Apps Script API. Optional; default is `false`.
+          type: boolean
+        function:
+          description: The name of the function to execute in the given script. The name does not include parentheses or parameters. It can reference a function in an included library such as `Library.libFunction1`.
+          type: string
+          pattern: ^[A-Za-z_$][A-Za-z0-9_$]{0,99}$
+        parameters:
+          description: The parameters to be passed to the function being executed. The object type for each parameter should match the expected type in Apps Script. Parameters cannot be Apps Script-specific object types (such as a `Document` or a `Calendar`); they can only be primitive types such as `string`, `number`, `array`, `object`, or `boolean`. Optional.
+          type: array
+      type: object
+      additionalProperties: false
+      required:
+        - function
+    File:
+      description: An individual file within a script project. A file is a third-party source code created by one or more developers. It can be a server-side JS code, HTML, or a configuration file. Each script project can contain multiple files.
+      properties:
+        createTime:
+          description: Creation date timestamp.
+          format: google-datetime
+          type: string
+        functionSet:
+          $ref: "#/components/schemas/GoogleAppsScriptTypeFunctionSet"
+        lastModifyUser:
+          $ref: "#/components/schemas/GoogleAppsScriptTypeUser"
+        name:
+          description: The name of the file. The file extension is not part of the file name, which can be identified from the type field.
+          type: string
+        source:
+          description: The file content.
+          type: string
+        type:
+          description: The type of the file.
+          enum:
+            - ENUM_TYPE_UNSPECIFIED
+            - SERVER_JS
+            - HTML
+            - JSON
+          type: string
+        updateTime:
+          description: Last modified date timestamp.
+          format: google-datetime
+          type: string
+      type: object
+    GoogleAppsScriptTypeAddOnEntryPoint:
+      description: An add-on entry point.
+      properties:
+        addOnType:
+          description: The add-on's required list of supported container types.
+          enum:
+            - UNKNOWN_ADDON_TYPE
+            - GMAIL
+            - DATA_STUDIO
+          type: string
+        description:
+          description: The add-on's optional description.
+          type: string
+        helpUrl:
+          description: The add-on's optional help URL.
+          type: string
+        postInstallTipUrl:
+          description: The add-on's required post install tip URL.
+          type: string
+        reportIssueUrl:
+          description: The add-on's optional report issue URL.
+          type: string
+        title:
+          description: The add-on's required title.
+          type: string
+      type: object
+    GoogleAppsScriptTypeExecutionApiConfig:
+      description: API executable entry point configuration.
+      properties:
+        access:
+          description: Who has permission to run the API executable.
+          enum:
+            - UNKNOWN_ACCESS
+            - MYSELF
+            - DOMAIN
+            - ANYONE
+            - ANYONE_ANONYMOUS
+          type: string
+      type: object
+    GoogleAppsScriptTypeExecutionApiEntryPoint:
+      description: An API executable entry point.
+      properties:
+        entryPointConfig:
+          $ref: "#/components/schemas/GoogleAppsScriptTypeExecutionApiConfig"
+      type: object
+    GoogleAppsScriptTypeFunction:
+      description: Represents a function in a script project.
+      properties:
+        name:
+          description: The function name in the script project.
+          type: string
+        parameters:
+          description: The ordered list of parameter names of the function in the script project.
+          items:
+            type: string
+          type: array
+      type: object
+    GoogleAppsScriptTypeFunctionSet:
+      description: A set of functions. No duplicates are permitted.
+      properties:
+        values:
+          description: A list of functions composing the set.
+          items:
+            $ref: "#/components/schemas/GoogleAppsScriptTypeFunction"
+          type: array
+      type: object
+    GoogleAppsScriptTypeProcess:
+      description: Representation of a single script process execution that was started from the script editor, a trigger, an application, or using the Apps Script API. This is distinct from the `Operation` resource, which only represents executions started via the Apps Script API.
+      properties:
+        duration:
+          description: Duration the execution spent executing.
+          format: google-duration
+          type: string
+        functionName:
+          description: Name of the function the started the execution.
+          type: string
+        processStatus:
+          description: The executions status.
+          enum:
+            - PROCESS_STATUS_UNSPECIFIED
+            - RUNNING
+            - PAUSED
+            - COMPLETED
+            - CANCELED
+            - FAILED
+            - TIMED_OUT
+            - UNKNOWN
+            - DELAYED
+            - EXECUTION_DISABLED
+          type: string
+        processType:
+          description: The executions type.
+          enum:
+            - PROCESS_TYPE_UNSPECIFIED
+            - ADD_ON
+            - EXECUTION_API
+            - TIME_DRIVEN
+            - TRIGGER
+            - WEBAPP
+            - EDITOR
+            - SIMPLE_TRIGGER
+            - MENU
+            - BATCH_TASK
+          type: string
+        projectName:
+          description: Name of the script being executed.
+          type: string
+        runtimeVersion:
+          description: Which version of maestro to use to execute the script.
+          enum:
+            - RUNTIME_VERSION_UNSPECIFIED
+            - DEPRECATED_ES5
+            - V8
+          type: string
+        startTime:
+          description: Time the execution started.
+          format: google-datetime
+          type: string
+        userAccessLevel:
+          description: The executing users access level to the script.
+          enum:
+            - USER_ACCESS_LEVEL_UNSPECIFIED
+            - NONE
+            - READ
+            - WRITE
+            - OWNER
+          type: string
+      type: object
+    GoogleAppsScriptTypeUser:
+      description: A simple user profile resource.
+      properties:
+        domain:
+          description: The user's domain.
+          type: string
+        email:
+          description: The user's identifying email address.
+          type: string
+        name:
+          description: The user's display name.
+          type: string
+        photoUrl:
+          description: The user's photo.
+          type: string
+      type: object
+    GoogleAppsScriptTypeWebAppConfig:
+      description: Web app entry point configuration.
+      properties:
+        access:
+          description: Who has permission to run the web app.
+          enum:
+            - UNKNOWN_ACCESS
+            - MYSELF
+            - DOMAIN
+            - ANYONE
+            - ANYONE_ANONYMOUS
+          type: string
+        executeAs:
+          description: Who to execute the web app as.
+          enum:
+            - UNKNOWN_EXECUTE_AS
+            - USER_ACCESSING
+            - USER_DEPLOYING
+          type: string
+      type: object
+    GoogleAppsScriptTypeWebAppEntryPoint:
+      description: A web application entry point.
+      properties:
+        entryPointConfig:
+          $ref: "#/components/schemas/GoogleAppsScriptTypeWebAppConfig"
+        url:
+          description: The URL for the web application.
+          type: string
+      type: object
+    ListDeploymentsResponse:
+      description: Response with the list of deployments for the specified Apps Script project.
+      properties:
+        deployments:
+          description: The list of deployments.
+          items:
+            $ref: "#/components/schemas/Deployment"
+          type: array
+        nextPageToken:
+          description: The token that can be used in the next call to get the next page of results.
+          type: string
+      type: object
+    ListScriptProcessesResponse:
+      description: Response with the list of Process resources.
+      properties:
+        nextPageToken:
+          description: Token for the next page of results. If empty, there are no more pages remaining.
+          type: string
+        processes:
+          description: List of processes matching request parameters.
+          items:
+            $ref: "#/components/schemas/GoogleAppsScriptTypeProcess"
+          type: array
+      type: object
+    Operation:
+      description: "A representation of an execution of an Apps Script function started with run. The execution response does not arrive until the function finishes executing. The maximum execution runtime is listed in the [Apps Script quotas guide](/apps-script/guides/services/quotas#current_limitations). After execution has started, it can have one of four outcomes: - If the script function returns successfully, the response field contains an ExecutionResponse object with the function's return value in the object's `result` field. - If the script function (or Apps Script itself) throws an exception, the error field contains a Status object. The `Status` object's `details` field contains an array with a single ExecutionError object that provides information about the nature of the error. - If the execution has not yet completed, the done field is `false` and the neither the `response` nor `error` fields are present. - If the `run` call itself fails (for example, because of a malformed request or an authorization error), the method returns an HTTP response code in the 4XX range with a different format for the response body. Client libraries automatically convert a 4XX response into an exception class. "
+      properties:
+        done:
+          description: This field indicates whether the script execution has completed. A completed execution has a populated `response` field containing the ExecutionResponse from function that was executed.
+          type: boolean
+        error:
+          $ref: "#/components/schemas/Status"
+        response:
+          additionalProperties:
+            description: Properties of the object. Contains field @type with type URL.
+          description: If the script function returns successfully, this field contains an ExecutionResponse object with the function's return value.
+          type: object
+      type: object
+    Project:
+      description: The script project resource.
+      properties:
+        createTime:
+          description: When the script was created.
+          format: google-datetime
+          type: string
+        creator:
+          $ref: "#/components/schemas/GoogleAppsScriptTypeUser"
+        lastModifyUser:
+          $ref: "#/components/schemas/GoogleAppsScriptTypeUser"
+        parentId:
+          description: The parent's Drive ID that the script will be attached to. This is usually the ID of a Google Document or Google Sheet. This field is optional, and if not set, a stand-alone script will be created.
+          type: string
+        scriptId:
+          description: The script project's Drive ID.
+          type: string
+        title:
+          description: The title for the project.
+          type: string
+        updateTime:
+          description: When the script was last updated.
+          format: google-datetime
+          type: string
+      type: object
+    Status:
+      description: If a `run` call succeeds but the script function (or Apps Script itself) throws an exception, the response body's error field contains this `Status` object.
+      properties:
+        code:
+          description: "The status code. For this API, this value either: - 10, indicating a `SCRIPT_TIMEOUT` error, - 3, indicating an `INVALID_ARGUMENT` error, or - 1, indicating a `CANCELLED` execution. "
+          format: int32
+          type: integer
+        details:
+          description: An array that contains a single ExecutionError object that provides information about the nature of the error.
+          items:
+            additionalProperties:
+              description: Properties of the object. Contains field @type with type URL.
+            type: object
+          type: array
+        message:
+          description: A developer-facing error message, which is in English. Any user-facing error message is localized and sent in the details field, or localized by the client.
+          type: string
+      type: object
+    UpdateDeploymentRequest:
+      description: Request with deployment information to update an existing deployment.
+      properties:
+        deploymentConfig:
+          $ref: "#/components/schemas/DeploymentConfig"
+      type: object
+    Version:
+      description: A resource representing a script project version. A version is a "snapshot" of a script project and is similar to a read-only branched release. When creating deployments, the version to use must be specified.
+      properties:
+        createTime:
+          description: When the version was created.
+          format: google-datetime
+          type: string
+        description:
+          description: The description for this version.
+          type: string
+        scriptId:
+          description: The script project's Drive ID.
+          type: string
+        versionNumber:
+          description: The incremental ID that is created by Apps Script when a version is created. This is system assigned number and is immutable once created.
+          format: int32
+          type: integer
+      type: object
+    ClientEncryptionDetails:
+      description: Details about the client-side encryption applied to the file.
+      properties:
+        decryptionMetadata:
+          $ref: "#/components/schemas/DecryptionMetadata"
+        encryptionState:
+          description: "The encryption state of the file. The values expected here are: - encrypted - unencrypted "
+          type: string
+      type: object
+    ContentRestriction:
+      description: A restriction for accessing the content of the file.
+      properties:
+        ownerRestricted:
+          description: Whether the content restriction can only be modified or removed by a user who owns the file. For files in shared drives, any user with `organizer` capabilities can modify or remove this content restriction.
+          type: boolean
+        readOnly:
+          description: Whether the content of the file is read-only. If a file is read-only, a new revision of the file may not be added, comments may not be added or modified, and the title of the file may not be modified.
+          type: boolean
+        reason:
+          description: Reason for why the content of the file is restricted. This is only mutable on requests that also set `readOnly=true`.
+          type: string
+        restrictingUser:
+          $ref: "#/components/schemas/User"
+        restrictionTime:
+          description: The time at which the content restriction was set (formatted RFC 3339 timestamp). Only populated if readOnly is true.
+          format: date-time
+          type: string
+        systemRestricted:
+          description: Output only. Whether the content restriction was applied by the system, for example due to an esignature. Users cannot modify or remove system restricted content restrictions.
+          type: boolean
+        type:
+          description: Output only. The type of the content restriction. Currently the only possible value is `globalContentRestriction`.
+          type: string
+      type: object
+    DecryptionMetadata:
+      description: Representation of the CSE DecryptionMetadata.
+      properties:
+        aes256GcmChunkSize:
+          description: "Chunk size used if content was encrypted with the AES 256 GCM Cipher. Possible values are: - default - small "
+          type: string
+        encryptionResourceKeyHash:
+          description: The URL-safe Base64 encoded HMAC-SHA256 digest of the resource metadata with its DEK (Data Encryption Key); see https://developers.google.com/workspace/cse/reference
+          type: string
+        jwt:
+          description: The signed JSON Web Token (JWT) which can be used to authorize the requesting user with the Key ACL Service (KACLS). The JWT asserts that the requesting user has at least read permissions on the file.
+          type: string
+        kaclsId:
+          description: The ID of the KACLS (Key ACL Service) used to encrypt the file.
+          format: int64
+          type: string
+        kaclsName:
+          description: The name of the KACLS (Key ACL Service) used to encrypt the file.
+          type: string
+        keyFormat:
+          description: Key format for the unwrapped key. Must be `tinkAesGcmKey`.
+          type: string
+        wrappedKey:
+          description: The URL-safe Base64 encoded wrapped key used to encrypt the contents of the file.
+          type: string
+      type: object
+    DownloadRestriction:
+      description: A restriction for copy and download of the file.
+      properties:
+        restrictedForReaders:
+          description: Whether download and copy is restricted for readers.
+          type: boolean
+        restrictedForWriters:
+          description: Whether download and copy is restricted for writers. If true, download is also restricted for readers.
+          type: boolean
+      type: object
+    DownloadRestrictionsMetadata:
+      description: Download restrictions applied to the file.
+      properties:
+        effectiveDownloadRestrictionWithContext:
+          $ref: "#/components/schemas/DownloadRestriction"
+        itemDownloadRestriction:
+          $ref: "#/components/schemas/DownloadRestriction"
+      type: object
+    DriveFile:
+      description: The metadata for a file. Some resource methods (such as `files.update`) require a `fileId`. Use the `files.list` method to retrieve the ID for a file.
+      properties:
+        appProperties:
+          additionalProperties:
+            type: string
+          description: |-
+            A collection of arbitrary key-value pairs which are private to the requesting app.
+            Entries with null values are cleared in update and copy requests. These properties can only be retrieved using an authenticated request. An authenticated request uses an access token obtained with a OAuth 2 client ID. You cannot use an API key to retrieve private properties.
+          type: object
+        capabilities:
+          description: Output only. Capabilities the current user has on this file. Each capability corresponds to a fine-grained action that a user may take. For more information, see [Understand file capabilities](https://developers.google.com/workspace/drive/api/guides/manage-sharing#capabilities).
+          properties:
+            canAcceptOwnership:
+              description: Output only. Whether the current user is the pending owner of the file. Not populated for shared drive files.
+              type: boolean
+            canAccessViaGenAi:
+              description: Whether the current user can access this file via Gen AI features. For more information, see [Drive MCP file eligibility](https://developers.google.com/workspace/drive/api/guides/drive-mcp-server-file-eligibility).
+              type: boolean
+            canAddChildren:
+              description: Output only. Whether the current user can add children to this folder. This is always `false` when the item isn't a folder.
+              type: boolean
+            canAddFolderFromAnotherDrive:
+              description: Output only. Whether the current user can add a folder from another drive (different shared drive or My Drive) to this folder. This is `false` when the item isn't a folder. Only populated for items in shared drives.
+              type: boolean
+            canAddMyDriveParent:
+              description: Output only. Whether the current user can add a parent for the item without removing an existing parent in the same request. Not populated for shared drive files.
+              type: boolean
+            canChangeCopyRequiresWriterPermission:
+              description: Output only. Whether the current user can change the `copyRequiresWriterPermission` restriction of this file.
+              type: boolean
+            canChangeItemDownloadRestriction:
+              description: Output only. Whether the current user can change the owner or organizer-applied download restrictions of the file.
+              type: boolean
+            canChangeSecurityUpdateEnabled:
+              description: Output only. Whether the current user can change the `securityUpdateEnabled` field on link share metadata.
+              type: boolean
+            canChangeViewersCanCopyContent:
+              deprecated: true
+              description: "Deprecated: Output only."
+              type: boolean
+            canComment:
+              description: Output only. Whether the current user can comment on this file.
+              type: boolean
+            canCopy:
+              description: Output only. Whether the current user can copy this file. For an item in a shared drive, whether the current user can copy non-folder descendants of this item, or this item if it's not a folder.
+              type: boolean
+            canDelete:
+              description: Output only. Whether the current user can delete this file.
+              type: boolean
+            canDeleteChildren:
+              description: Output only. Whether the current user can delete children of this folder. This is `false` when the item isn't a folder. Only populated for items in shared drives.
+              type: boolean
+            canDisableInheritedPermissions:
+              description: Whether a user can disable inherited permissions.
+              type: boolean
+            canDownload:
+              description: Output only. Whether the current user can download this file.
+              type: boolean
+            canEdit:
+              description: Output only. Whether the current user can edit this file. Other factors may limit the type of changes a user can make to a file. For example, see `canChangeCopyRequiresWriterPermission` or `canModifyContent`.
+              type: boolean
+            canEnableInheritedPermissions:
+              description: Whether a user can re-enable inherited permissions.
+              type: boolean
+            canListChildren:
+              description: Output only. Whether the current user can list the children of this folder. This is always `false` when the item isn't a folder.
+              type: boolean
+            canModifyContent:
+              description: Output only. Whether the current user can modify the content of this file.
+              type: boolean
+            canModifyContentRestriction:
+              deprecated: true
+              description: "Deprecated: Output only. Use one of `canModifyEditorContentRestriction`, `canModifyOwnerContentRestriction`, or `canRemoveContentRestriction`."
+              type: boolean
+            canModifyEditorContentRestriction:
+              description: Output only. Whether the current user can add or modify content restrictions on the file which are editor restricted.
+              type: boolean
+            canModifyLabels:
+              description: Output only. Whether the current user can modify the labels on the file.
+              type: boolean
+            canModifyOwnerContentRestriction:
+              description: Output only. Whether the current user can add or modify content restrictions which are owner restricted.
+              type: boolean
+            canMoveChildrenOutOfDrive:
+              description: Output only. Whether the current user can move children of this folder outside of the shared drive. This is `false` when the item isn't a folder. Only populated for items in shared drives.
+              type: boolean
+            canMoveChildrenOutOfTeamDrive:
+              deprecated: true
+              description: "Deprecated: Output only. Use `canMoveChildrenOutOfDrive` instead."
+              type: boolean
+            canMoveChildrenWithinDrive:
+              description: Output only. Whether the current user can move children of this folder within this drive. This is `false` when the item isn't a folder. Note that a request to move the child may still fail depending on the current user's access to the child and to the destination folder.
+              type: boolean
+            canMoveChildrenWithinTeamDrive:
+              deprecated: true
+              description: "Deprecated: Output only. Use `canMoveChildrenWithinDrive` instead."
+              type: boolean
+            canMoveItemIntoTeamDrive:
+              deprecated: true
+              description: "Deprecated: Output only. Use `canMoveItemOutOfDrive` instead."
+              type: boolean
+            canMoveItemOutOfDrive:
+              description: Output only. Whether the current user can move this item outside of this drive by changing its parent. Note that a request to change the parent of the item may still fail depending on the new parent that's being added.
+              type: boolean
+            canMoveItemOutOfTeamDrive:
+              deprecated: true
+              description: "Deprecated: Output only. Use `canMoveItemOutOfDrive` instead."
+              type: boolean
+            canMoveItemWithinDrive:
+              description: Output only. Whether the current user can move this item within this drive. Note that a request to change the parent of the item may still fail depending on the new parent that's being added and the parent that is being removed.
+              type: boolean
+            canMoveItemWithinTeamDrive:
+              deprecated: true
+              description: "Deprecated: Output only. Use `canMoveItemWithinDrive` instead."
+              type: boolean
+            canMoveTeamDriveItem:
+              deprecated: true
+              description: "Deprecated: Output only. Use `canMoveItemWithinDrive` or `canMoveItemOutOfDrive` instead."
+              type: boolean
+            canReadDrive:
+              description: Output only. Whether the current user can read the shared drive to which this file belongs. Only populated for items in shared drives.
+              type: boolean
+            canReadLabels:
+              description: Output only. Whether the current user can read the labels on the file.
+              type: boolean
+            canReadRevisions:
+              description: Output only. Whether the current user can read the revisions resource of this file. For a shared drive item, whether revisions of non-folder descendants of this item, or this item if it's not a folder, can be read.
+              type: boolean
+            canReadTeamDrive:
+              deprecated: true
+              description: "Deprecated: Output only. Use `canReadDrive` instead."
+              type: boolean
+            canRemoveChildren:
+              description: Output only. Whether the current user can remove children from this folder. This is always `false` when the item isn't a folder. For a folder in a shared drive, use `canDeleteChildren` or `canTrashChildren` instead.
+              type: boolean
+            canRemoveContentRestriction:
+              description: Output only. Whether there's a content restriction on the file that can be removed by the current user.
+              type: boolean
+            canRemoveMyDriveParent:
+              description: Output only. Whether the current user can remove a parent from the item without adding another parent in the same request. Not populated for shared drive files.
+              type: boolean
+            canRename:
+              description: Output only. Whether the current user can rename this file.
+              type: boolean
+            canShare:
+              description: Output only. Whether the current user can modify the sharing settings for this file.
+              type: boolean
+            canStartApproval:
+              description: Whether the current user can start an approval on the file.
+              type: boolean
+            canTrash:
+              description: Output only. Whether the current user can move this file to trash.
+              type: boolean
+            canTrashChildren:
+              description: Output only. Whether the current user can trash children of this folder. This is `false` when the item isn't a folder. Only populated for items in shared drives.
+              type: boolean
+            canUntrash:
+              description: Output only. Whether the current user can restore this file from trash.
+              type: boolean
+          type: object
+        clientEncryptionDetails:
+          $ref: "#/components/schemas/ClientEncryptionDetails"
+        contentHints:
+          description: Additional information about the content of the file. These fields are never populated in responses.
+          properties:
+            indexableText:
+              description: Text to be indexed for the file to improve fullText queries. This is limited to 128 KB in length and may contain HTML elements.
+              type: string
+            thumbnail:
+              description: A thumbnail for the file. This will only be used if Google Drive cannot generate a standard thumbnail.
+              properties:
+                image:
+                  description: The thumbnail data encoded with URL-safe Base64 ([RFC 4648 section 5](https://datatracker.ietf.org/doc/html/rfc4648#section-5)).
+                  format: byte
+                  type: string
+                mimeType:
+                  description: The MIME type of the thumbnail.
+                  type: string
+              type: object
+          type: object
+        contentRestrictions:
+          description: Restrictions for accessing the content of the file. Only populated if such a restriction exists.
+          items:
+            $ref: "#/components/schemas/ContentRestriction"
+          type: array
+        copyRequiresWriterPermission:
+          description: Whether the options to copy, print, or download this file should be disabled for readers and commenters.
+          type: boolean
+        createdTime:
+          description: The time at which the file was created (RFC 3339 date-time).
+          format: date-time
+          type: string
+        description:
+          description: A short description of the file.
+          type: string
+        downloadRestrictions:
+          $ref: "#/components/schemas/DownloadRestrictionsMetadata"
+        driveId:
+          description: Output only. ID of the shared drive the file resides in. Only populated for items in shared drives.
+          type: string
+        explicitlyTrashed:
+          description: Output only. Whether the file has been explicitly trashed, as opposed to recursively trashed from a parent folder.
+          type: boolean
+        exportLinks:
+          additionalProperties:
+            type: string
+          description: Output only. Links for exporting Docs Editors files to specific formats.
+          readOnly: true
+          type: object
+        fileExtension:
+          description: Output only. The final component of `fullFileExtension`. This is only available for files with binary content in Google Drive.
+          type: string
+        folderColorRgb:
+          description: The color for a folder or a shortcut to a folder as an RGB hex string. The supported colors are published in the `folderColorPalette` field of the [`about`](/workspace/drive/api/reference/rest/v3/about) resource. If an unsupported color is specified, the closest color in the palette is used instead.
+          type: string
+        fullFileExtension:
+          description: Output only. The full file extension extracted from the `name` field. May contain multiple concatenated extensions, such as "tar.gz". This is only available for files with binary content in Google Drive. This is automatically updated when the `name` field changes, however it's not cleared if the new name doesn't contain a valid extension.
+          type: string
+        hasAugmentedPermissions:
+          description: Output only. Whether there are permissions directly on this file. This field is only populated for items in shared drives.
+          type: boolean
+        hasThumbnail:
+          description: Output only. Whether this file has a thumbnail. This doesn't indicate whether the requesting app has access to the thumbnail. To check access, look for the presence of the thumbnailLink field.
+          type: boolean
+        headRevisionId:
+          description: Output only. The ID of the file's head revision. This is currently only available for files with binary content in Google Drive.
+          type: string
+        iconLink:
+          description: Output only. A static, unauthenticated link to the file's icon.
+          type: string
+        id:
+          description: The ID of the file.
+          type: string
+        imageMediaMetadata:
+          description: Output only. Additional metadata about image media, if available.
+          properties:
+            aperture:
+              description: Output only. The aperture used to create the photo (f-number).
+              format: float
+              type: number
+            cameraMake:
+              description: Output only. The make of the camera used to create the photo.
+              type: string
+            cameraModel:
+              description: Output only. The model of the camera used to create the photo.
+              type: string
+            colorSpace:
+              description: Output only. The color space of the photo.
+              type: string
+            exposureBias:
+              description: Output only. The exposure bias of the photo (APEX value).
+              format: float
+              type: number
+            exposureMode:
+              description: Output only. The exposure mode used to create the photo.
+              type: string
+            exposureTime:
+              description: Output only. The length of the exposure, in seconds.
+              format: float
+              type: number
+            flashUsed:
+              description: Output only. Whether a flash was used to create the photo.
+              type: boolean
+            focalLength:
+              description: Output only. The focal length used to create the photo, in millimeters.
+              format: float
+              type: number
+            height:
+              description: Output only. The height of the image in pixels.
+              format: int32
+              type: integer
+            isoSpeed:
+              description: Output only. The ISO speed used to create the photo.
+              format: int32
+              type: integer
+            lens:
+              description: Output only. The lens used to create the photo.
+              type: string
+            location:
+              description: Output only. Geographic location information stored in the image.
+              properties:
+                altitude:
+                  description: Output only. The altitude stored in the image.
+                  format: double
+                  type: number
+                latitude:
+                  description: Output only. The latitude stored in the image.
+                  format: double
+                  type: number
+                longitude:
+                  description: Output only. The longitude stored in the image.
+                  format: double
+                  type: number
+              type: object
+            maxApertureValue:
+              description: Output only. The smallest f-number of the lens at the focal length used to create the photo (APEX value).
+              format: float
+              type: number
+            meteringMode:
+              description: Output only. The metering mode used to create the photo.
+              type: string
+            rotation:
+              description: Output only. The number of clockwise 90 degree rotations applied from the image's original orientation.
+              format: int32
+              type: integer
+            sensor:
+              description: Output only. The type of sensor used to create the photo.
+              type: string
+            subjectDistance:
+              description: Output only. The distance to the subject of the photo, in meters.
+              format: int32
+              type: integer
+            time:
+              description: Output only. The date and time the photo was taken (EXIF DateTime).
+              type: string
+            whiteBalance:
+              description: Output only. The white balance mode used to create the photo.
+              type: string
+            width:
+              description: Output only. The width of the image in pixels.
+              format: int32
+              type: integer
+          type: object
+        inheritedPermissionsDisabled:
+          description: Whether this file has inherited permissions disabled. Inherited permissions are enabled by default.
+          type: boolean
+        isAppAuthorized:
+          description: Output only. Whether the file was created or opened by the requesting app.
+          type: boolean
+        kind:
+          default: drive#file
+          description: 'Output only. Identifies what kind of resource this is. Value: the fixed string `"drive#file"`.'
+          type: string
+        labelInfo:
+          description: Label information on the file.
+          properties:
+            labels:
+              description: Output only. The set of labels on the file as requested by the label IDs in the `includeLabels` parameter. By default, no labels are returned.
+              items:
+                $ref: "#/components/schemas/Label"
+              type: array
+          type: object
+        lastModifyingUser:
+          $ref: "#/components/schemas/User"
+        linkShareMetadata:
+          description: Contains details about the link URLs that clients are using to refer to this item.
+          properties:
+            securityUpdateEligible:
+              description: Output only. Whether the file is eligible for security update.
+              type: boolean
+            securityUpdateEnabled:
+              description: Output only. Whether the security update is enabled for this file.
+              type: boolean
+          type: object
+        md5Checksum:
+          description: Output only. The MD5 checksum for the content of the file. This is only applicable to files with binary content in Google Drive.
+          type: string
+        mimeType:
+          description: The MIME type of the file. Google Drive attempts to automatically detect an appropriate value from uploaded content, if no value is provided. The value cannot be changed unless a new revision is uploaded. If a file is created with a Google Doc MIME type, the uploaded content is imported, if possible. The supported import formats are published in the [`about`](/workspace/drive/api/reference/rest/v3/about) resource.
+          type: string
+        modifiedByMe:
+          description: Output only. Whether the file has been modified by this user.
+          type: boolean
+        modifiedByMeTime:
+          description: The last time the file was modified by the user (RFC 3339 date-time).
+          format: date-time
+          type: string
+        modifiedTime:
+          description: he last time the file was modified by anyone (RFC 3339 date-time). Note that setting modifiedTime will also update modifiedByMeTime for the user.
+          format: date-time
+          type: string
+        name:
+          description: The name of the file. This isn't necessarily unique within a folder. Note that for immutable items such as the top-level folders of shared drives, the My Drive root folder, and the Application Data folder, the name is constant.
+          type: string
+        originalFilename:
+          description: The original filename of the uploaded content if available, or else the original value of the `name` field. This is only available for files with binary content in Google Drive.
+          type: string
+        ownedByMe:
+          description: Output only. Whether the user owns the file. Not populated for items in shared drives.
+          type: boolean
+        owners:
+          description: Output only. The owner of this file. Only certain legacy files may have more than one owner. This field isn't populated for items in shared drives.
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+        parents:
+          description: The ID of the parent folder containing the file. A file can only have one parent folder; specifying multiple parents isn't supported. If not specified as part of a create request, the file is placed directly in the user's My Drive folder. If not specified as part of a copy request, the file inherits any discoverable parent of the source file. Update requests must use the `addParents` and `removeParents` parameters to modify the parents list.
+          items:
+            type: string
+          type: array
+        permissionIds:
+          description: Output only. List of permission IDs for users with access to this file.
+          items:
+            type: string
+          type: array
+        permissions:
+          description: Output only. The full list of permissions for the file. This is only available if the requesting user can share the file. Not populated for items in shared drives.
+          items:
+            $ref: "#/components/schemas/Permission"
+          type: array
+        properties:
+          additionalProperties:
+            type: string
+          description: |-
+            A collection of arbitrary key-value pairs which are visible to all apps.
+            Entries with null values are cleared in update and copy requests.
+          type: object
+        quotaBytesUsed:
+          description: Output only. The number of storage quota bytes used by the file. This includes the head revision as well as previous revisions with `keepForever` enabled.
+          format: int64
+          type: string
+        resourceKey:
+          description: Output only. A key needed to access the item via a shared link.
+          type: string
+        sha1Checksum:
+          description: Output only. The SHA1 checksum associated with this file, if available. This field is only populated for files with content stored in Google Drive; it's not populated for Docs Editors or shortcut files.
+          type: string
+        sha256Checksum:
+          description: Output only. The SHA256 checksum associated with this file, if available. This field is only populated for files with content stored in Google Drive; it's not populated for Docs Editors or shortcut files.
+          type: string
+        shared:
+          description: Output only. Whether the file has been shared. Not populated for items in shared drives.
+          type: boolean
+        sharedWithMeTime:
+          description: The time at which the file was shared with the user, if applicable (RFC 3339 date-time).
+          format: date-time
+          type: string
+        sharingUser:
+          $ref: "#/components/schemas/User"
+        shortcutDetails:
+          description: Information about a shortcut file.
+          properties:
+            targetId:
+              description: The ID of the file that this shortcut points to. Can only be set on `files.create` requests.
+              type: string
+            targetMimeType:
+              description: Output only. The MIME type of the file that this shortcut points to. The value of this field is a snapshot of the target's MIME type, captured when the shortcut is created.
+              type: string
+            targetResourceKey:
+              description: Output only. The `resourceKey` for the target file.
+              type: string
+          type: object
+        size:
+          description: Output only. Size in bytes of blobs and Google Workspace editor files. Won't be populated for files that have no size, like shortcuts and folders.
+          format: int64
+          type: string
+        spaces:
+          description: Output only. The list of spaces which contain the file. The currently supported values are `drive`, `appDataFolder`, and `photos`.
+          items:
+            type: string
+          type: array
+        starred:
+          description: Whether the user has starred the file.
+          type: boolean
+        teamDriveId:
+          deprecated: true
+          description: "Deprecated: Output only. Use `driveId` instead."
+          type: string
+        thumbnailLink:
+          description: Output only. A short-lived link to the file's thumbnail, if available. Typically lasts on the order of hours. Not intended for direct usage on web applications due to [Cross-Origin Resource Sharing (CORS)](https://developer.mozilla.org/en-US/docs/Web/HTTP/CORS) policies. Consider using a proxy server. Only populated when the requesting app can access the file's content. If the file isn't shared publicly, the URL returned in `files.thumbnailLink` must be fetched using a credentialed request.
+          type: string
+        thumbnailVersion:
+          description: Output only. The thumbnail version for use in thumbnail cache invalidation.
+          format: int64
+          type: string
+        trashed:
+          description: Whether the file has been trashed, either explicitly or from a trashed parent folder. Only the owner may trash a file, but other users can still access the file in the owner's trash until it's permanently deleted.
+          type: boolean
+        trashedTime:
+          description: The time that the item was trashed (RFC 3339 date-time). Only populated for items in shared drives.
+          format: date-time
+          type: string
+        trashingUser:
+          $ref: "#/components/schemas/User"
+        version:
+          description: Output only. A monotonically increasing version number for the file. This reflects every change made to the file on the server, even those not visible to the user.
+          format: int64
+          type: string
+        videoMediaMetadata:
+          description: Output only. Additional metadata about video media. This may not be available immediately upon upload.
+          properties:
+            durationMillis:
+              description: Output only. The duration of the video in milliseconds.
+              format: int64
+              type: string
+            height:
+              description: Output only. The height of the video in pixels.
+              format: int32
+              type: integer
+            width:
+              description: Output only. The width of the video in pixels.
+              format: int32
+              type: integer
+          type: object
+        viewedByMe:
+          description: Output only. Whether the file has been viewed by this user.
+          type: boolean
+        viewedByMeTime:
+          description: The last time the file was viewed by the user (RFC 3339 date-time).
+          format: date-time
+          type: string
+        viewersCanCopyContent:
+          deprecated: true
+          description: "Deprecated: Use `copyRequiresWriterPermission` instead."
+          type: boolean
+        webContentLink:
+          description: Output only. A link for downloading the content of the file in a browser. This is only available for files with binary content in Google Drive.
+          type: string
+        webViewLink:
+          description: Output only. A link for opening the file in a relevant Google editor or viewer in a browser.
+          type: string
+        writersCanShare:
+          description: Whether users with only `writer` permission can modify the file's permissions. Not populated for items in shared drives.
+          type: boolean
+      type: object
+    FileList:
+      description: A list of files.
+      properties:
+        files:
+          description: The list of files. If `nextPageToken` is populated, then this list may be incomplete and an additional page of results should be fetched.
+          items:
+            $ref: "#/components/schemas/DriveFile"
+          type: array
+        incompleteSearch:
+          description: Whether the search process was incomplete. If true, then some search results might be missing, since all documents were not searched. This can occur when searching multiple drives with the `allDrives` corpora, but all corpora couldn't be searched. When this happens, it's suggested that clients narrow their query by choosing a different corpus such as `user` or `drive`.
+          type: boolean
+        kind:
+          default: drive#fileList
+          description: 'Identifies what kind of resource this is. Value: the fixed string `"drive#fileList"`.'
+          type: string
+        nextPageToken:
+          description: The page token for the next page of files. This will be absent if the end of the files list has been reached. If the token is rejected for any reason, it should be discarded, and pagination should be restarted from the first page of results. The page token is typically valid for several hours. However, if new items are added or removed, your expected results might differ.
+          type: string
+      type: object
+    Label:
+      description: Representation of label and label fields.
+      properties:
+        fields:
+          additionalProperties:
+            $ref: "#/components/schemas/LabelField"
+          description: A map of the fields on the label, keyed by the field's ID.
+          type: object
+        id:
+          description: The ID of the label.
+          type: string
+        kind:
+          description: This is always drive#label
+          type: string
+        revisionId:
+          description: The revision ID of the label.
+          type: string
+      type: object
+    LabelField:
+      description: Representation of field, which is a typed key-value pair.
+      properties:
+        dateString:
+          description: "Only present if valueType is dateString. RFC 3339 formatted date: YYYY-MM-DD."
+          items:
+            format: date
+            type: string
+          type: array
+        id:
+          description: The identifier of this label field.
+          type: string
+        integer:
+          description: Only present if `valueType` is `integer`.
+          items:
+            format: int64
+            type: string
+          type: array
+        kind:
+          description: This is always drive#labelField.
+          type: string
+        selection:
+          description: Only present if `valueType` is `selection`
+          items:
+            type: string
+          type: array
+        text:
+          description: Only present if `valueType` is `text`.
+          items:
+            type: string
+          type: array
+        user:
+          description: Only present if `valueType` is `user`.
+          items:
+            $ref: "#/components/schemas/User"
+          type: array
+        valueType:
+          description: "The field type. While new values may be supported in the future, the following are currently allowed: * `dateString` * `integer` * `selection` * `text` * `user`"
+          type: string
+      type: object
+    Permission:
+      description: A permission for a file. A permission grants a user, group, domain, or the world access to a file or a folder hierarchy. For more information, see [Share files, folders, and drives](https://developers.google.com/workspace/drive/api/guides/manage-sharing). By default, permission requests only return a subset of fields. Permission `kind`, `ID`, `type`, and `role` are always returned. To retrieve specific fields, see [Return specific fields](https://developers.google.com/workspace/drive/api/guides/fields-parameter). Some resource methods (such as `permissions.update`) require a `permissionId`. Use the `permissions.list` method to retrieve the ID for a file, folder, or shared drive.
+      properties:
+        allowFileDiscovery:
+          description: Whether the permission allows the file to be discovered through search. This is only applicable for permissions of type `domain` or `anyone`.
+          type: boolean
+        deleted:
+          description: Output only. Whether the account associated with this permission has been deleted. This field only pertains to permissions of type `user` or `group`.
+          type: boolean
+        displayName:
+          description: 'Output only. The "pretty" name of the value of the permission. The following is a list of examples for each type of permission: * `user` - User''s full name, as defined for their Google Account, such as "Dana A." * `group` - Name of the Google Group, such as "The Company Administrators." * `domain` - String domain name, such as "cymbalgroup.com." * `anyone` - No `displayName` is present.'
+          type: string
+        domain:
+          description: Output only. The domain to which this permission refers.
+          readOnly: true
+          type: string
+        emailAddress:
+          description: Output only. The email address of the user or group to which this permission refers.
+          readOnly: true
+          type: string
+        expirationTime:
+          description: "The time at which this permission will expire (RFC 3339 date-time). Expiration times have the following restrictions: - They can only be set on user and group permissions - The time must be in the future - The time cannot be more than a year in the future"
+          format: date-time
+          type: string
+        id:
+          description: Output only. The ID of this permission. This is a unique identifier for the grantee, and is published in the [User resource](https://developers.google.com/workspace/drive/api/reference/rest/v3/User) as `permissionId`. IDs should be treated as opaque values.
+          type: string
+        inheritedPermissionsDisabled:
+          description: When `true`, only organizers, owners, and users with permissions added directly on the item can access it.
+          type: boolean
+        kind:
+          default: drive#permission
+          description: 'Output only. Identifies what kind of resource this is. Value: the fixed string `"drive#permission"`.'
+          type: string
+        pendingOwner:
+          description: Whether the account associated with this permission is a pending owner. Only populated for permissions of type `user` for files that aren't in a shared drive.
+          type: boolean
+        permissionDetails:
+          description: Output only. Details of whether the permissions on this item are inherited or are directly on this item.
+          items:
+            properties:
+              inherited:
+                description: Output only. Whether this permission is inherited. This field is always populated. This is an output-only field.
+                type: boolean
+              inheritedFrom:
+                description: Output only. The ID of the item from which this permission is inherited. This is only populated for items in shared drives.
+                readOnly: true
+                type: string
+              permissionType:
+                description: "Output only. The permission type for this user. Supported values include: * `file` * `member`"
+                type: string
+              role:
+                description: "Output only. The primary role for this user. Supported values include: * `owner` * `organizer` * `fileOrganizer` * `writer` * `commenter` * `reader` For more information, see [Roles and permissions](https://developers.google.com/workspace/drive/api/guides/ref-roles)."
+                type: string
+            type: object
+          readOnly: true
+          type: array
+        photoLink:
+          description: Output only. A link to the user's profile photo, if available.
+          type: string
+        role:
+          description: "The role granted by this permission. Supported values include: * `owner` * `organizer` * `fileOrganizer` * `writer` * `commenter` * `reader` For more information, see [Roles and permissions](https://developers.google.com/workspace/drive/api/guides/ref-roles)."
+          type: string
+        teamDrivePermissionDetails:
+          deprecated: true
+          description: "Output only. Deprecated: Output only. Use `permissionDetails` instead."
+          items:
+            properties:
+              inherited:
+                deprecated: true
+                description: "Deprecated: Output only. Use `permissionDetails/inherited` instead."
+                type: boolean
+              inheritedFrom:
+                deprecated: true
+                description: "Deprecated: Output only. Use `permissionDetails/inheritedFrom` instead."
+                type: string
+              role:
+                deprecated: true
+                description: "Deprecated: Output only. Use `permissionDetails/role` instead."
+                type: string
+              teamDrivePermissionType:
+                deprecated: true
+                description: "Deprecated: Output only. Use `permissionDetails/permissionType` instead."
+                type: string
+            type: object
+          readOnly: true
+          type: array
+        type:
+          description: "The type of the grantee. Supported values include: * `user` * `group` * `domain` * `anyone` When creating a permission, if `type` is `user` or `group`, you must provide an `emailAddress` for the user or group. If `type` is `domain`, you must provide a `domain`. If `type` is `anyone`, no extra information is required."
+          type: string
+        view:
+          description: "Indicates the view for this permission. Only populated for permissions that belong to a view. The only supported values are `published` and `metadata`: * `published`: The permission's role is `publishedReader`. * `metadata`: The item is only visible to the `metadata` view because the item has limited access and the scope has at least read access to the parent. The `metadata` view is only supported on folders. For more information, see [Views](https://developers.google.com/workspace/drive/api/guides/ref-roles#views)."
+          type: string
+      type: object
+    User:
+      description: Information about a Drive user.
+      properties:
+        displayName:
+          description: Output only. A plain text displayable name for this user.
+          readOnly: true
+          type: string
+        emailAddress:
+          description: Output only. The email address of the user. This may not be present in certain contexts if the user has not made their email address visible to the requester.
+          readOnly: true
+          type: string
+        kind:
+          default: drive#user
+          description: "Output only. Identifies what kind of resource this is. Value: the fixed string `drive#user`."
+          readOnly: true
+          type: string
+        me:
+          description: Output only. Whether this user is the requesting user.
+          readOnly: true
+          type: boolean
+        permissionId:
+          description: Output only. The user's ID as visible in Permission resources.
+          readOnly: true
+          type: string
+        photoLink:
+          description: Output only. A link to the user's profile photo, if available.
+          readOnly: true
+          type: string
+      type: object
   securitySchemes:
     google:
       type: http

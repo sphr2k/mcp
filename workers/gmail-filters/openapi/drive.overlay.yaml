@@ -1,0 +1,48 @@
+overlay: 1.0.0
+info: { title: Apps Script project list from Drive metadata, version: 1.0.0 }
+actions:
+  - target: "$.paths.*"
+    update:
+      servers: [{ url: "https://www.googleapis.com/drive/v3" }]
+  - target: "$.paths['/files'].get"
+    update:
+      operationId: list_apps_script_projects
+      summary: List the user's Apps Script projects (name, scriptId, last change) from Drive metadata, without file content. Pass q, fields and orderBy exactly as given.
+      x-mcp-annotations: { readOnlyHint: true }
+  # Pin the query to Apps Script metadata: no other files, no content. The
+  # parameter list is replaced as a whole; removing array items one by one
+  # through filter expressions shifts indices.
+  - target: "$.paths['/files'].get.parameters"
+    remove: true
+  - target: "$.paths['/files'].get"
+    update:
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: Fixed to Apps Script projects that are not in the trash.
+          schema:
+            type: string
+            enum: ["mimeType='application/vnd.google-apps.script' and trashed=false"]
+            default: "mimeType='application/vnd.google-apps.script' and trashed=false"
+        - name: fields
+          in: query
+          required: true
+          description: Returned fields; fixed to project metadata.
+          schema:
+            type: string
+            enum: ["files(id,name,modifiedTime),nextPageToken"]
+            default: "files(id,name,modifiedTime),nextPageToken"
+        - name: orderBy
+          in: query
+          required: true
+          description: Most recently changed first.
+          schema: { type: string, enum: ["modifiedTime desc"], default: "modifiedTime desc" }
+        - name: pageSize
+          in: query
+          description: Maximum number of projects to return.
+          schema: { type: integer, minimum: 1, maximum: 100 }
+        - name: pageToken
+          in: query
+          description: nextPageToken from the previous page.
+          schema: { type: string }

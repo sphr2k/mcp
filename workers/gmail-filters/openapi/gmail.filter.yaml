@@ -1,0 +1,6 @@
+# Operations taken from the Gmail discovery document.
+inverseOperationIds:
+  - gmail.users.settings.filters.list
+  - gmail.users.settings.filters.create
+  - gmail.users.settings.filters.get
+  - gmail.users.settings.filters.delete

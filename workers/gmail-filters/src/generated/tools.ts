@@ -31,14 +31,27 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     {
       name: "list_gmail_filters",
       title: "List Gmail filters without reading email messages.",
-      description: `List Gmail filters without reading email messages.`,
-      inputSchema: { type: "object", properties: {} },
+      description: `Lists the message filters of a Gmail user. For more information, see [Manage Gmail filters](https://developers.google.com/workspace/gmail/api/guides/filter_settings).
+(Tags: users)`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          userId: {
+            type: "string",
+            default: "me",
+            enum: ["me"],
+            description: "Always the signed-in user.",
+          },
+        },
+        required: ["userId"],
+      },
       method: "get",
-      pathTemplate: "/users/me/settings/filters",
-      executionParameters: [],
+      pathTemplate: "/gmail/v1/users/{userId}/settings/filters",
+      executionParameters: [{ name: "userId", in: "path" }],
       requestBodyContentType: undefined,
+      serverUrl: "https://gmail.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["users"],
       deprecated: false,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -48,96 +61,146 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     {
       name: "create_gmail_filter",
       title: "Create a Gmail filter for incoming messages. No forwarding or trash.",
-      description: `Create a Gmail filter for incoming messages. No forwarding or trash.`,
+      description: `Creates a filter. Note: you can only create a maximum of 1,000 filters. For more information, see [Manage Gmail filters](https://developers.google.com/workspace/gmail/api/guides/filter_settings).
+(Tags: users)`,
       inputSchema: {
         type: "object",
         properties: {
+          userId: {
+            type: "string",
+            default: "me",
+            enum: ["me"],
+            description: "Always the signed-in user.",
+          },
           requestBody: {
-            type: "object",
-            additionalProperties: false,
-            required: ["criteria", "action"],
+            description:
+              "Resource definition for Gmail filters. Filters apply to specific messages instead of an entire email thread.",
             properties: {
-              criteria: {
-                type: "object",
-                additionalProperties: false,
-                minProperties: 1,
-                properties: {
-                  from: { type: "string" },
-                  to: { type: "string" },
-                  subject: { type: "string" },
-                  query: { type: "string" },
-                  negatedQuery: { type: "string" },
-                  hasAttachment: { type: "boolean" },
-                  excludeChats: { type: "boolean" },
-                  size: { type: "integer", minimum: 0 },
-                  sizeComparison: { type: "string", enum: ["larger", "smaller"] },
-                },
-              },
               action: {
+                description: "A set of actions to perform on a message.",
+                properties: {
+                  addLabelIds: {
+                    description: "List of labels to add to the message.",
+                    items: {
+                      type: "string",
+                      anyOf: [
+                        {
+                          enum: [
+                            "INBOX",
+                            "UNREAD",
+                            "STARRED",
+                            "IMPORTANT",
+                            "SPAM",
+                            "CATEGORY_PERSONAL",
+                            "CATEGORY_SOCIAL",
+                            "CATEGORY_PROMOTIONS",
+                            "CATEGORY_UPDATES",
+                            "CATEGORY_FORUMS",
+                          ],
+                        },
+                        { type: "string", pattern: "^Label_[A-Za-z0-9_-]+$" },
+                      ],
+                    },
+                    type: "array",
+                    minItems: 1,
+                  },
+                  removeLabelIds: {
+                    description: "List of labels to remove from the message.",
+                    items: {
+                      type: "string",
+                      anyOf: [
+                        {
+                          enum: [
+                            "INBOX",
+                            "UNREAD",
+                            "STARRED",
+                            "IMPORTANT",
+                            "SPAM",
+                            "CATEGORY_PERSONAL",
+                            "CATEGORY_SOCIAL",
+                            "CATEGORY_PROMOTIONS",
+                            "CATEGORY_UPDATES",
+                            "CATEGORY_FORUMS",
+                          ],
+                        },
+                        { type: "string", pattern: "^Label_[A-Za-z0-9_-]+$" },
+                      ],
+                    },
+                    type: "array",
+                    minItems: 1,
+                  },
+                },
                 type: "object",
                 additionalProperties: false,
                 anyOf: [{ required: ["addLabelIds"] }, { required: ["removeLabelIds"] }],
+              },
+              criteria: {
+                description: "Message matching criteria.",
                 properties: {
-                  addLabelIds: {
-                    type: "array",
-                    minItems: 1,
-                    items: {
-                      anyOf: [
-                        {
-                          enum: [
-                            "INBOX",
-                            "UNREAD",
-                            "STARRED",
-                            "IMPORTANT",
-                            "SPAM",
-                            "CATEGORY_PERSONAL",
-                            "CATEGORY_SOCIAL",
-                            "CATEGORY_PROMOTIONS",
-                            "CATEGORY_UPDATES",
-                            "CATEGORY_FORUMS",
-                          ],
-                        },
-                        { type: "string", pattern: "^Label_[A-Za-z0-9_-]+$" },
-                      ],
-                    },
+                  excludeChats: {
+                    description: "Whether the response should exclude chats.",
+                    type: "boolean",
                   },
-                  removeLabelIds: {
-                    type: "array",
-                    minItems: 1,
-                    items: {
-                      anyOf: [
-                        {
-                          enum: [
-                            "INBOX",
-                            "UNREAD",
-                            "STARRED",
-                            "IMPORTANT",
-                            "SPAM",
-                            "CATEGORY_PERSONAL",
-                            "CATEGORY_SOCIAL",
-                            "CATEGORY_PROMOTIONS",
-                            "CATEGORY_UPDATES",
-                            "CATEGORY_FORUMS",
-                          ],
-                        },
-                        { type: "string", pattern: "^Label_[A-Za-z0-9_-]+$" },
-                      ],
-                    },
+                  from: {
+                    description: "The sender's display name or email address.",
+                    type: "string",
+                  },
+                  hasAttachment: {
+                    description: "Whether the message has any attachment.",
+                    type: "boolean",
+                  },
+                  negatedQuery: {
+                    description:
+                      'Only return messages not matching the specified query. Supports the same query format as the Gmail search box. For example, `"from:someuser@example.com rfc822msgid: is:unread"`.',
+                    type: "string",
+                  },
+                  query: {
+                    description:
+                      'Only return messages matching the specified query. Supports the same query format as the Gmail search box. For example, `"from:someuser@example.com rfc822msgid: is:unread"`.',
+                    type: "string",
+                  },
+                  size: {
+                    description:
+                      "The size of the entire RFC822 message in bytes, including all headers and attachments.",
+                    format: "int32",
+                    type: "integer",
+                  },
+                  sizeComparison: {
+                    description:
+                      "How the message size in bytes should be in relation to the size field.",
+                    enum: ["unspecified", "smaller", "larger"],
+                    type: "string",
+                  },
+                  subject: {
+                    description:
+                      "Case-insensitive phrase found in the message's subject. Trailing and leading whitespace are be trimmed and adjacent spaces are collapsed.",
+                    type: "string",
+                  },
+                  to: {
+                    description:
+                      'The recipient\'s display name or email address. Includes recipients in the "to", "cc", and "bcc" header fields. You can use simply the local part of the email address. For example, "example" and "example@" both match "example@gmail.com". This field is case-insensitive.',
+                    type: "string",
                   },
                 },
+                type: "object",
+                additionalProperties: false,
+                minProperties: 1,
               },
             },
-            description: "The JSON request body.",
+            type: "object",
+            additionalProperties: false,
+            required: ["criteria", "action"],
           },
         },
-        required: ["requestBody"],
+        required: ["userId"],
       },
       method: "post",
-      pathTemplate: "/users/me/settings/filters",
-      executionParameters: [],
+      pathTemplate: "/gmail/v1/users/{userId}/settings/filters",
+      executionParameters: [{ name: "userId", in: "path" }],
       requestBodyContentType: "application/json",
+      serverUrl: "https://gmail.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["users"],
       deprecated: false,
       annotations: {
         readOnlyHint: false,
@@ -152,18 +215,35 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     {
       name: "get_gmail_filter",
       title: "Read one Gmail filter by exact ID.",
-      description: `Read one Gmail filter by exact ID.`,
+      description: `Gets a filter. For more information, see [Manage Gmail filters](https://developers.google.com/workspace/gmail/api/guides/filter_settings).
+(Tags: users)`,
       inputSchema: {
         type: "object",
-        properties: { id: { type: "string", pattern: "^[A-Za-z0-9_-]+$" } },
-        required: ["id"],
+        properties: {
+          userId: {
+            type: "string",
+            default: "me",
+            enum: ["me"],
+            description: "Always the signed-in user.",
+          },
+          id: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The ID of the filter to be fetched.",
+          },
+        },
+        required: ["userId", "id"],
       },
       method: "get",
-      pathTemplate: "/users/me/settings/filters/{id}",
-      executionParameters: [{ name: "id", in: "path" }],
+      pathTemplate: "/gmail/v1/users/{userId}/settings/filters/{id}",
+      executionParameters: [
+        { name: "userId", in: "path" },
+        { name: "id", in: "path" },
+      ],
       requestBodyContentType: undefined,
+      serverUrl: "https://gmail.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["users"],
       deprecated: false,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -178,91 +258,143 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
       inputSchema: {
         type: "object",
         properties: {
+          userId: {
+            type: "string",
+            enum: ["me"],
+            default: "me",
+            description: "Always the signed-in user.",
+          },
           id: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
           requestBody: {
-            type: "object",
-            additionalProperties: false,
-            required: ["criteria", "action"],
+            description:
+              "Resource definition for Gmail filters. Filters apply to specific messages instead of an entire email thread.",
             properties: {
-              criteria: {
-                type: "object",
-                additionalProperties: false,
-                minProperties: 1,
-                properties: {
-                  from: { type: "string" },
-                  to: { type: "string" },
-                  subject: { type: "string" },
-                  query: { type: "string" },
-                  negatedQuery: { type: "string" },
-                  hasAttachment: { type: "boolean" },
-                  excludeChats: { type: "boolean" },
-                  size: { type: "integer", minimum: 0 },
-                  sizeComparison: { type: "string", enum: ["larger", "smaller"] },
-                },
-              },
               action: {
+                description: "A set of actions to perform on a message.",
+                properties: {
+                  addLabelIds: {
+                    description: "List of labels to add to the message.",
+                    items: {
+                      type: "string",
+                      anyOf: [
+                        {
+                          enum: [
+                            "INBOX",
+                            "UNREAD",
+                            "STARRED",
+                            "IMPORTANT",
+                            "SPAM",
+                            "CATEGORY_PERSONAL",
+                            "CATEGORY_SOCIAL",
+                            "CATEGORY_PROMOTIONS",
+                            "CATEGORY_UPDATES",
+                            "CATEGORY_FORUMS",
+                          ],
+                        },
+                        { type: "string", pattern: "^Label_[A-Za-z0-9_-]+$" },
+                      ],
+                    },
+                    type: "array",
+                    minItems: 1,
+                  },
+                  removeLabelIds: {
+                    description: "List of labels to remove from the message.",
+                    items: {
+                      type: "string",
+                      anyOf: [
+                        {
+                          enum: [
+                            "INBOX",
+                            "UNREAD",
+                            "STARRED",
+                            "IMPORTANT",
+                            "SPAM",
+                            "CATEGORY_PERSONAL",
+                            "CATEGORY_SOCIAL",
+                            "CATEGORY_PROMOTIONS",
+                            "CATEGORY_UPDATES",
+                            "CATEGORY_FORUMS",
+                          ],
+                        },
+                        { type: "string", pattern: "^Label_[A-Za-z0-9_-]+$" },
+                      ],
+                    },
+                    type: "array",
+                    minItems: 1,
+                  },
+                },
                 type: "object",
                 additionalProperties: false,
                 anyOf: [{ required: ["addLabelIds"] }, { required: ["removeLabelIds"] }],
+              },
+              criteria: {
+                description: "Message matching criteria.",
                 properties: {
-                  addLabelIds: {
-                    type: "array",
-                    minItems: 1,
-                    items: {
-                      anyOf: [
-                        {
-                          enum: [
-                            "INBOX",
-                            "UNREAD",
-                            "STARRED",
-                            "IMPORTANT",
-                            "SPAM",
-                            "CATEGORY_PERSONAL",
-                            "CATEGORY_SOCIAL",
-                            "CATEGORY_PROMOTIONS",
-                            "CATEGORY_UPDATES",
-                            "CATEGORY_FORUMS",
-                          ],
-                        },
-                        { type: "string", pattern: "^Label_[A-Za-z0-9_-]+$" },
-                      ],
-                    },
+                  excludeChats: {
+                    description: "Whether the response should exclude chats.",
+                    type: "boolean",
                   },
-                  removeLabelIds: {
-                    type: "array",
-                    minItems: 1,
-                    items: {
-                      anyOf: [
-                        {
-                          enum: [
-                            "INBOX",
-                            "UNREAD",
-                            "STARRED",
-                            "IMPORTANT",
-                            "SPAM",
-                            "CATEGORY_PERSONAL",
-                            "CATEGORY_SOCIAL",
-                            "CATEGORY_PROMOTIONS",
-                            "CATEGORY_UPDATES",
-                            "CATEGORY_FORUMS",
-                          ],
-                        },
-                        { type: "string", pattern: "^Label_[A-Za-z0-9_-]+$" },
-                      ],
-                    },
+                  from: {
+                    description: "The sender's display name or email address.",
+                    type: "string",
+                  },
+                  hasAttachment: {
+                    description: "Whether the message has any attachment.",
+                    type: "boolean",
+                  },
+                  negatedQuery: {
+                    description:
+                      'Only return messages not matching the specified query. Supports the same query format as the Gmail search box. For example, `"from:someuser@example.com rfc822msgid: is:unread"`.',
+                    type: "string",
+                  },
+                  query: {
+                    description:
+                      'Only return messages matching the specified query. Supports the same query format as the Gmail search box. For example, `"from:someuser@example.com rfc822msgid: is:unread"`.',
+                    type: "string",
+                  },
+                  size: {
+                    description:
+                      "The size of the entire RFC822 message in bytes, including all headers and attachments.",
+                    format: "int32",
+                    type: "integer",
+                  },
+                  sizeComparison: {
+                    description:
+                      "How the message size in bytes should be in relation to the size field.",
+                    enum: ["unspecified", "smaller", "larger"],
+                    type: "string",
+                  },
+                  subject: {
+                    description:
+                      "Case-insensitive phrase found in the message's subject. Trailing and leading whitespace are be trimmed and adjacent spaces are collapsed.",
+                    type: "string",
+                  },
+                  to: {
+                    description:
+                      'The recipient\'s display name or email address. Includes recipients in the "to", "cc", and "bcc" header fields. You can use simply the local part of the email address. For example, "example" and "example@" both match "example@gmail.com". This field is case-insensitive.',
+                    type: "string",
                   },
                 },
+                type: "object",
+                additionalProperties: false,
+                minProperties: 1,
               },
             },
-            description: "The JSON request body.",
+            type: "object",
+            additionalProperties: false,
+            required: ["criteria", "action"],
           },
         },
-        required: ["id", "requestBody"],
+        required: ["userId", "id", "requestBody"],
       },
       method: "put",
-      pathTemplate: "/users/me/settings/filters/{id}",
-      executionParameters: [{ name: "id", in: "path" }],
+      pathTemplate: "/gmail/v1/users/{userId}/settings/filters/{id}",
+      executionParameters: [
+        { name: "userId", in: "path" },
+        { name: "id", in: "path" },
+      ],
       requestBodyContentType: "application/json",
+      serverUrl: "https://gmail.googleapis.com",
       securityRequirements: [{ google: [] }],
       tags: [],
       deprecated: false,
@@ -280,18 +412,35 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
       name: "delete_gmail_filter",
       title:
         "Permanently remove the specified filter, not its messages. For replacement, verify the newly created filter first.",
-      description: `Permanently remove the specified filter, not its messages. For replacement, verify the newly created filter first.`,
+      description: `Immediately and permanently deletes the specified filter. For more information, see [Manage Gmail filters](https://developers.google.com/workspace/gmail/api/guides/filter_settings).
+(Tags: users)`,
       inputSchema: {
         type: "object",
-        properties: { id: { type: "string", pattern: "^[A-Za-z0-9_-]+$" } },
-        required: ["id"],
+        properties: {
+          userId: {
+            type: "string",
+            default: "me",
+            enum: ["me"],
+            description: "Always the signed-in user.",
+          },
+          id: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The ID of the filter to be deleted.",
+          },
+        },
+        required: ["userId", "id"],
       },
       method: "delete",
-      pathTemplate: "/users/me/settings/filters/{id}",
-      executionParameters: [{ name: "id", in: "path" }],
+      pathTemplate: "/gmail/v1/users/{userId}/settings/filters/{id}",
+      executionParameters: [
+        { name: "userId", in: "path" },
+        { name: "id", in: "path" },
+      ],
       requestBodyContentType: undefined,
+      serverUrl: "https://gmail.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["users"],
       deprecated: false,
       annotations: {
         readOnlyHint: false,
@@ -302,32 +451,78 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     },
   ],
   [
+    "list_apps_script_executions",
+    {
+      name: "list_apps_script_executions",
+      title:
+        "List recent executions of an Apps Script project (function, status, start, duration), e.g. to check a Gmail rule's trigger runs.",
+      description: `List information about a script's executed processes, such as process type and current status.
+(Tags: processes)`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          scriptId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The script ID of the project whose processes are listed.",
+          },
+          pageSize: {
+            type: "integer",
+            minimum: 1,
+            maximum: 50,
+            description: "Maximum number of processes to return.",
+          },
+          pageToken: { type: "string", description: "nextPageToken from the previous page." },
+        },
+        required: ["scriptId"],
+      },
+      method: "get",
+      pathTemplate: "/v1/processes:listScriptProcesses",
+      executionParameters: [
+        { name: "scriptId", in: "query" },
+        { name: "pageSize", in: "query" },
+        { name: "pageToken", in: "query" },
+      ],
+      requestBodyContentType: undefined,
+      serverUrl: "https://script.googleapis.com",
+      securityRequirements: [{ google: [] }],
+      tags: ["processes"],
+      deprecated: false,
+      annotations: { readOnlyHint: true, openWorldHint: true },
+    },
+  ],
+  [
     "create_apps_script_project",
     {
       name: "create_apps_script_project",
       title:
-        "Create a standalone Apps Script project (for Gmail rules that native filters cannot express). Returns its scriptId.",
-      description: `Create a standalone Apps Script project (for Gmail rules that native filters cannot express). Returns its scriptId.`,
+        "Create an Apps Script project (for Gmail rules that native filters cannot express). Returns its scriptId.",
+      description: `Creates a new, empty script project with no script files and a base manifest file.
+(Tags: projects)`,
       inputSchema: {
         type: "object",
         properties: {
           requestBody: {
+            description: "Request to create a script project.",
+            properties: {
+              parentId: {
+                description:
+                  "The Drive ID of a parent file that the created script project is bound to. This is usually the ID of a Google Doc, Google Sheet, Google Form, or Google Slides file. If not set, a standalone script project is created.",
+                type: "string",
+              },
+              title: { description: "The title for the project.", type: "string" },
+            },
             type: "object",
-            additionalProperties: false,
-            required: ["title"],
-            properties: { title: { type: "string", minLength: 1, maxLength: 200 } },
-            description: "The JSON request body.",
           },
         },
-        required: ["requestBody"],
       },
       method: "post",
-      pathTemplate: "/projects",
+      pathTemplate: "/v1/projects",
       executionParameters: [],
       requestBodyContentType: "application/json",
-      serverUrl: "https://script.googleapis.com/v1",
+      serverUrl: "https://script.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["projects"],
       deprecated: false,
       annotations: {
         readOnlyHint: false,
@@ -342,19 +537,26 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     {
       name: "get_apps_script_project",
       title: "Read an Apps Script project's metadata.",
-      description: `Read an Apps Script project's metadata.`,
+      description: `Gets a script project's metadata.
+(Tags: projects)`,
       inputSchema: {
         type: "object",
-        properties: { scriptId: { type: "string", pattern: "^[A-Za-z0-9_-]+$" } },
+        properties: {
+          scriptId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The script project's Drive ID.",
+          },
+        },
         required: ["scriptId"],
       },
       method: "get",
-      pathTemplate: "/projects/{scriptId}",
+      pathTemplate: "/v1/projects/{scriptId}",
       executionParameters: [{ name: "scriptId", in: "path" }],
       requestBodyContentType: undefined,
-      serverUrl: "https://script.googleapis.com/v1",
+      serverUrl: "https://script.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["projects"],
       deprecated: false,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -364,19 +566,26 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     {
       name: "get_apps_script_content",
       title: "Read all files (code and the appsscript manifest) of an Apps Script project.",
-      description: `Read all files (code and the appsscript manifest) of an Apps Script project.`,
+      description: `Gets the content of the script project, including the code source and metadata for each script file.
+(Tags: projects)`,
       inputSchema: {
         type: "object",
-        properties: { scriptId: { type: "string", pattern: "^[A-Za-z0-9_-]+$" } },
+        properties: {
+          scriptId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The script project's Drive ID.",
+          },
+        },
         required: ["scriptId"],
       },
       method: "get",
-      pathTemplate: "/projects/{scriptId}/content",
+      pathTemplate: "/v1/projects/{scriptId}/content",
       executionParameters: [{ name: "scriptId", in: "path" }],
       requestBodyContentType: undefined,
-      serverUrl: "https://script.googleapis.com/v1",
+      serverUrl: "https://script.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["projects"],
       deprecated: false,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -387,44 +596,105 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
       name: "update_apps_script_content",
       title:
         "Replace ALL files of an Apps Script project. Include every file to keep, and the JSON manifest named appsscript. Read the current content first.",
-      description: `Replace ALL files of an Apps Script project. Include every file to keep, and the JSON manifest named appsscript. Read the current content first.`,
+      description: `Updates the content of the specified script project. This content is stored as the HEAD version, and is used when the script is executed as a trigger, in the script editor, in add-on preview mode, or as a web app or Apps Script API in development mode. This clears all the existing files in the project.
+(Tags: projects)`,
       inputSchema: {
         type: "object",
         properties: {
-          scriptId: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
+          scriptId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The script project's Drive ID.",
+          },
           requestBody: {
-            type: "object",
-            additionalProperties: false,
-            required: ["files"],
+            description: "The Content resource.",
             properties: {
               files: {
-                type: "array",
-                minItems: 1,
-                maxItems: 50,
+                description:
+                  'The list of script project files. One of the files is a script manifest; it must be named "appsscript", must have type of JSON, and include the manifest configurations for the project.',
                 items: {
-                  type: "object",
-                  additionalProperties: false,
-                  required: ["name", "type", "source"],
+                  description:
+                    "An individual file within a script project. A file is a third-party source code created by one or more developers. It can be a server-side JS code, HTML, or a configuration file. Each script project can contain multiple files.",
                   properties: {
-                    name: { type: "string", pattern: "^[A-Za-z0-9_./ -]{1,100}$" },
-                    type: { type: "string", enum: ["SERVER_JS", "HTML", "JSON"] },
-                    source: { type: "string", maxLength: 200000 },
+                    createTime: {
+                      description: "Creation date timestamp.",
+                      format: "google-datetime",
+                      type: "string",
+                    },
+                    functionSet: {
+                      description: "A set of functions. No duplicates are permitted.",
+                      properties: {
+                        values: {
+                          description: "A list of functions composing the set.",
+                          items: {
+                            description: "Represents a function in a script project.",
+                            properties: {
+                              name: {
+                                description: "The function name in the script project.",
+                                type: "string",
+                              },
+                              parameters: {
+                                description:
+                                  "The ordered list of parameter names of the function in the script project.",
+                                items: { type: "string" },
+                                type: "array",
+                              },
+                            },
+                            type: "object",
+                          },
+                          type: "array",
+                        },
+                      },
+                      type: "object",
+                    },
+                    lastModifyUser: {
+                      description: "A simple user profile resource.",
+                      properties: {
+                        domain: { description: "The user's domain.", type: "string" },
+                        email: {
+                          description: "The user's identifying email address.",
+                          type: "string",
+                        },
+                        name: { description: "The user's display name.", type: "string" },
+                        photoUrl: { description: "The user's photo.", type: "string" },
+                      },
+                      type: "object",
+                    },
+                    name: {
+                      description:
+                        "The name of the file. The file extension is not part of the file name, which can be identified from the type field.",
+                      type: "string",
+                    },
+                    source: { description: "The file content.", type: "string" },
+                    type: {
+                      description: "The type of the file.",
+                      enum: ["ENUM_TYPE_UNSPECIFIED", "SERVER_JS", "HTML", "JSON"],
+                      type: "string",
+                    },
+                    updateTime: {
+                      description: "Last modified date timestamp.",
+                      format: "google-datetime",
+                      type: "string",
+                    },
                   },
+                  type: "object",
                 },
+                type: "array",
               },
+              scriptId: { description: "The script project's Drive ID.", type: "string" },
             },
-            description: "The JSON request body.",
+            type: "object",
           },
         },
-        required: ["scriptId", "requestBody"],
+        required: ["scriptId"],
       },
       method: "put",
-      pathTemplate: "/projects/{scriptId}/content",
+      pathTemplate: "/v1/projects/{scriptId}/content",
       executionParameters: [{ name: "scriptId", in: "path" }],
       requestBodyContentType: "application/json",
-      serverUrl: "https://script.googleapis.com/v1",
+      serverUrl: "https://script.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["projects"],
       deprecated: false,
       annotations: {
         readOnlyHint: false,
@@ -435,58 +705,43 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     },
   ],
   [
-    "create_apps_script_version",
-    {
-      name: "create_apps_script_version",
-      title: "Create an immutable version of the current Apps Script code, for a deployment.",
-      description: `Create an immutable version of the current Apps Script code, for a deployment.`,
-      inputSchema: {
-        type: "object",
-        properties: {
-          scriptId: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
-          requestBody: {
-            type: "object",
-            additionalProperties: false,
-            properties: { description: { type: "string", maxLength: 500 } },
-            description: "The JSON request body.",
-          },
-        },
-        required: ["scriptId", "requestBody"],
-      },
-      method: "post",
-      pathTemplate: "/projects/{scriptId}/versions",
-      executionParameters: [{ name: "scriptId", in: "path" }],
-      requestBodyContentType: "application/json",
-      serverUrl: "https://script.googleapis.com/v1",
-      securityRequirements: [{ google: [] }],
-      tags: [],
-      deprecated: false,
-      annotations: {
-        readOnlyHint: false,
-        destructiveHint: false,
-        idempotentHint: false,
-        openWorldHint: true,
-      },
-    },
-  ],
-  [
     "list_apps_script_deployments",
     {
       name: "list_apps_script_deployments",
       title: "List the deployments of an Apps Script project.",
-      description: `List the deployments of an Apps Script project.`,
+      description: `Lists the deployments of an Apps Script project.
+(Tags: projects)`,
       inputSchema: {
         type: "object",
-        properties: { scriptId: { type: "string", pattern: "^[A-Za-z0-9_-]+$" } },
+        properties: {
+          scriptId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The script project's Drive ID.",
+          },
+          pageSize: {
+            type: "integer",
+            description: "The maximum number of deployments on each returned page. Defaults to 50.",
+          },
+          pageToken: {
+            type: "string",
+            description:
+              "The token for continuing a previous list request on the next page. This should be set to the value of `nextPageToken` from a previous response.",
+          },
+        },
         required: ["scriptId"],
       },
       method: "get",
-      pathTemplate: "/projects/{scriptId}/deployments",
-      executionParameters: [{ name: "scriptId", in: "path" }],
+      pathTemplate: "/v1/projects/{scriptId}/deployments",
+      executionParameters: [
+        { name: "scriptId", in: "path" },
+        { name: "pageSize", in: "query" },
+        { name: "pageToken", in: "query" },
+      ],
       requestBodyContentType: undefined,
-      serverUrl: "https://script.googleapis.com/v1",
+      serverUrl: "https://script.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["projects"],
       deprecated: false,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },
@@ -497,32 +752,43 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
       name: "create_apps_script_deployment",
       title:
         "Deploy a version of an Apps Script project. run_apps_script_function needs an API executable deployment (executionApi in the manifest).",
-      description: `Deploy a version of an Apps Script project. run_apps_script_function needs an API executable deployment (executionApi in the manifest).`,
+      description: `Creates a deployment of an Apps Script project.
+(Tags: projects)`,
       inputSchema: {
         type: "object",
         properties: {
-          scriptId: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
+          scriptId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The script project's Drive ID.",
+          },
           requestBody: {
-            type: "object",
-            additionalProperties: false,
-            required: ["versionNumber", "manifestFileName"],
+            description: "Metadata the defines how a deployment is configured.",
             properties: {
-              versionNumber: { type: "integer", minimum: 1 },
-              manifestFileName: { type: "string", enum: ["appsscript"] },
-              description: { type: "string", maxLength: 500 },
+              description: { description: "The description for this deployment.", type: "string" },
+              manifestFileName: {
+                description: "The manifest file name for this deployment.",
+                type: "string",
+              },
+              scriptId: { description: "The script project's Drive ID.", type: "string" },
+              versionNumber: {
+                description: "The version number on which this deployment is based.",
+                format: "int32",
+                type: "integer",
+              },
             },
-            description: "The JSON request body.",
+            type: "object",
           },
         },
-        required: ["scriptId", "requestBody"],
+        required: ["scriptId"],
       },
       method: "post",
-      pathTemplate: "/projects/{scriptId}/deployments",
+      pathTemplate: "/v1/projects/{scriptId}/deployments",
       executionParameters: [{ name: "scriptId", in: "path" }],
       requestBodyContentType: "application/json",
-      serverUrl: "https://script.googleapis.com/v1",
+      serverUrl: "https://script.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["projects"],
       deprecated: false,
       annotations: {
         readOnlyHint: false,
@@ -537,43 +803,60 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     {
       name: "update_apps_script_deployment",
       title: "Point an existing Apps Script deployment at another version.",
-      description: `Point an existing Apps Script deployment at another version.`,
+      description: `Updates a deployment of an Apps Script project.
+(Tags: projects)`,
       inputSchema: {
         type: "object",
         properties: {
-          scriptId: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
-          deploymentId: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
+          scriptId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The script project's Drive ID.",
+          },
+          deploymentId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The deployment ID for this deployment.",
+          },
           requestBody: {
-            type: "object",
-            additionalProperties: false,
-            required: ["deploymentConfig"],
+            description: "Request with deployment information to update an existing deployment.",
             properties: {
               deploymentConfig: {
-                type: "object",
-                additionalProperties: false,
-                required: ["versionNumber", "manifestFileName"],
+                description: "Metadata the defines how a deployment is configured.",
                 properties: {
-                  versionNumber: { type: "integer", minimum: 1 },
-                  manifestFileName: { type: "string", enum: ["appsscript"] },
-                  description: { type: "string", maxLength: 500 },
+                  description: {
+                    description: "The description for this deployment.",
+                    type: "string",
+                  },
+                  manifestFileName: {
+                    description: "The manifest file name for this deployment.",
+                    type: "string",
+                  },
+                  scriptId: { description: "The script project's Drive ID.", type: "string" },
+                  versionNumber: {
+                    description: "The version number on which this deployment is based.",
+                    format: "int32",
+                    type: "integer",
+                  },
                 },
+                type: "object",
               },
             },
-            description: "The JSON request body.",
+            type: "object",
           },
         },
-        required: ["scriptId", "deploymentId", "requestBody"],
+        required: ["scriptId", "deploymentId"],
       },
       method: "put",
-      pathTemplate: "/projects/{scriptId}/deployments/{deploymentId}",
+      pathTemplate: "/v1/projects/{scriptId}/deployments/{deploymentId}",
       executionParameters: [
         { name: "scriptId", in: "path" },
         { name: "deploymentId", in: "path" },
       ],
       requestBodyContentType: "application/json",
-      serverUrl: "https://script.googleapis.com/v1",
+      serverUrl: "https://script.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["projects"],
       deprecated: false,
       annotations: {
         readOnlyHint: false,
@@ -584,37 +867,111 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     },
   ],
   [
+    "create_apps_script_version",
+    {
+      name: "create_apps_script_version",
+      title: "Create an immutable version of the current Apps Script code, for a deployment.",
+      description: `Creates a new immutable version using the current code, with a unique version number.
+(Tags: projects)`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          scriptId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description: "The script project's Drive ID.",
+          },
+          requestBody: {
+            description:
+              'A resource representing a script project version. A version is a "snapshot" of a script project and is similar to a read-only branched release. When creating deployments, the version to use must be specified.',
+            properties: {
+              createTime: {
+                description: "When the version was created.",
+                format: "google-datetime",
+                type: "string",
+              },
+              description: { description: "The description for this version.", type: "string" },
+              scriptId: { description: "The script project's Drive ID.", type: "string" },
+              versionNumber: {
+                description:
+                  "The incremental ID that is created by Apps Script when a version is created. This is system assigned number and is immutable once created.",
+                format: "int32",
+                type: "integer",
+              },
+            },
+            type: "object",
+          },
+        },
+        required: ["scriptId"],
+      },
+      method: "post",
+      pathTemplate: "/v1/projects/{scriptId}/versions",
+      executionParameters: [{ name: "scriptId", in: "path" }],
+      requestBodyContentType: "application/json",
+      serverUrl: "https://script.googleapis.com",
+      securityRequirements: [{ google: [] }],
+      tags: ["projects"],
+      deprecated: false,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: false,
+        openWorldHint: true,
+      },
+    },
+  ],
+  [
     "run_apps_script_function",
     {
       name: "run_apps_script_function",
       title:
         "Run a function of an Apps Script project with the user's own rights, e.g. to apply a Gmail rule once or to install its time-driven trigger. Needs an API executable deployment and a script in this connector's Google Cloud project. devMode runs the latest saved code.",
-      description: `Run a function of an Apps Script project with the user's own rights, e.g. to apply a Gmail rule once or to install its time-driven trigger. Needs an API executable deployment and a script in this connector's Google Cloud project. devMode runs the latest saved code.`,
+      description: `Run a function of an Apps Script project with the user's own rights, e.g. to apply a Gmail rule once or to install its time-driven trigger. Needs an API executable deployment and a script in this connector's Google Cloud project. devMode runs the latest saved code.
+(Tags: scripts)`,
       inputSchema: {
         type: "object",
         properties: {
-          scriptId: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
+          scriptId: {
+            type: "string",
+            pattern: "^[A-Za-z0-9_-]+$",
+            description:
+              'The script ID of the script to be executed. Find the script ID on the **Project settings** page under "IDs." As multiple executable APIs can be deployed in new IDE for same script, this field should be populated with DeploymentID generated while deploying in new IDE instead of script ID.',
+          },
           requestBody: {
+            description:
+              "A request to run the function in a script. The script is identified by the specified `script_id`. Executing a function on a script returns results based on the implementation of the script.",
+            properties: {
+              devMode: {
+                description:
+                  "If `true` and the user is an owner of the script, the script runs at the most recently saved version rather than the version deployed for use with the Apps Script API. Optional; default is `false`.",
+                type: "boolean",
+              },
+              function: {
+                description:
+                  "The name of the function to execute in the given script. The name does not include parentheses or parameters. It can reference a function in an included library such as `Library.libFunction1`.",
+                type: "string",
+                pattern: "^[A-Za-z_$][A-Za-z0-9_$]{0,99}$",
+              },
+              parameters: {
+                description:
+                  "The parameters to be passed to the function being executed. The object type for each parameter should match the expected type in Apps Script. Parameters cannot be Apps Script-specific object types (such as a `Document` or a `Calendar`); they can only be primitive types such as `string`, `number`, `array`, `object`, or `boolean`. Optional.",
+                type: "array",
+              },
+            },
             type: "object",
             additionalProperties: false,
             required: ["function"],
-            properties: {
-              function: { type: "string", pattern: "^[A-Za-z_$][A-Za-z0-9_$]{0,99}$" },
-              parameters: { type: "array", maxItems: 20 },
-              devMode: { type: "boolean" },
-            },
-            description: "The JSON request body.",
           },
         },
-        required: ["scriptId", "requestBody"],
+        required: ["scriptId"],
       },
       method: "post",
-      pathTemplate: "/scripts/{scriptId}:run",
+      pathTemplate: "/v1/scripts/{scriptId}:run",
       executionParameters: [{ name: "scriptId", in: "path" }],
       requestBodyContentType: "application/json",
-      serverUrl: "https://script.googleapis.com/v1",
+      serverUrl: "https://script.googleapis.com",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["scripts"],
       deprecated: false,
       annotations: {
         readOnlyHint: false,
@@ -625,49 +982,57 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     },
   ],
   [
-    "list_apps_script_executions",
-    {
-      name: "list_apps_script_executions",
-      title:
-        "List recent executions of an Apps Script project (function, status, start, duration), e.g. to check a Gmail rule's trigger runs.",
-      description: `List recent executions of an Apps Script project (function, status, start, duration), e.g. to check a Gmail rule's trigger runs.`,
-      inputSchema: {
-        type: "object",
-        properties: {
-          scriptId: { type: "string", pattern: "^[A-Za-z0-9_-]+$" },
-          pageSize: { type: "integer", minimum: 1, maximum: 50 },
-        },
-        required: ["scriptId"],
-      },
-      method: "get",
-      pathTemplate: "/processes:listScriptProcesses",
-      executionParameters: [
-        { name: "scriptId", in: "query" },
-        { name: "pageSize", in: "query" },
-      ],
-      requestBodyContentType: undefined,
-      serverUrl: "https://script.googleapis.com/v1",
-      securityRequirements: [{ google: [] }],
-      tags: [],
-      deprecated: false,
-      annotations: { readOnlyHint: true, openWorldHint: true },
-    },
-  ],
-  [
     "list_apps_script_projects",
     {
       name: "list_apps_script_projects",
       title:
-        "List the user's Apps Script projects (name, scriptId, last change) from Drive metadata, without file content.",
-      description: `List the user's Apps Script projects (name, scriptId, last change) from Drive metadata, without file content.`,
-      inputSchema: { type: "object", properties: {} },
+        "List the user's Apps Script projects (name, scriptId, last change) from Drive metadata, without file content. Pass q, fields and orderBy exactly as given.",
+      description: ` Lists the user's files. For more information, see [Search for files and folders](https://developers.google.com/workspace/drive/api/guides/search-files). This method accepts the \`q\` parameter, which is a search query combining one or more search terms. This method returns *all* files by default, including trashed files. If you don't want trashed files to appear in the list, use the \`trashed=false\` query parameter to remove trashed files from the results.
+(Tags: files)`,
+      inputSchema: {
+        type: "object",
+        properties: {
+          q: {
+            type: "string",
+            enum: ["mimeType='application/vnd.google-apps.script' and trashed=false"],
+            default: "mimeType='application/vnd.google-apps.script' and trashed=false",
+            description: "Fixed to Apps Script projects that are not in the trash.",
+          },
+          fields: {
+            type: "string",
+            enum: ["files(id,name,modifiedTime),nextPageToken"],
+            default: "files(id,name,modifiedTime),nextPageToken",
+            description: "Returned fields; fixed to project metadata.",
+          },
+          orderBy: {
+            type: "string",
+            enum: ["modifiedTime desc"],
+            default: "modifiedTime desc",
+            description: "Most recently changed first.",
+          },
+          pageSize: {
+            type: "integer",
+            minimum: 1,
+            maximum: 100,
+            description: "Maximum number of projects to return.",
+          },
+          pageToken: { type: "string", description: "nextPageToken from the previous page." },
+        },
+        required: ["q", "fields", "orderBy"],
+      },
       method: "get",
       pathTemplate: "/files",
-      executionParameters: [],
+      executionParameters: [
+        { name: "q", in: "query" },
+        { name: "fields", in: "query" },
+        { name: "orderBy", in: "query" },
+        { name: "pageSize", in: "query" },
+        { name: "pageToken", in: "query" },
+      ],
       requestBodyContentType: undefined,
       serverUrl: "https://www.googleapis.com/drive/v3",
       securityRequirements: [{ google: [] }],
-      tags: [],
+      tags: ["files"],
       deprecated: false,
       annotations: { readOnlyHint: true, openWorldHint: true },
     },

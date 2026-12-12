@@ -1,0 +1,86 @@
+overlay: 1.0.0
+info: { title: Apps Script for Gmail rules, version: 1.0.0 }
+actions:
+  - target: "$.paths.*"
+    update:
+      servers: [{ url: "https://script.googleapis.com" }]
+  - target: "$.paths.*[get,post,put,delete].parameters[?(@.name == 'scriptId' || @.name == 'deploymentId')]"
+    update:
+      schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+  - target: "$.paths['/v1/projects'].post"
+    update:
+      operationId: create_apps_script_project
+      summary: Create an Apps Script project (for Gmail rules that native filters cannot express). Returns its scriptId.
+      x-mcp-annotations: { idempotentHint: false }
+  - target: "$.paths['/v1/projects/{scriptId}'].get"
+    update:
+      operationId: get_apps_script_project
+      summary: Read an Apps Script project's metadata.
+      x-mcp-annotations: { readOnlyHint: true }
+  - target: "$.paths['/v1/projects/{scriptId}/content'].get"
+    update:
+      operationId: get_apps_script_content
+      summary: Read all files (code and the appsscript manifest) of an Apps Script project.
+      x-mcp-annotations: { readOnlyHint: true }
+  - target: "$.paths['/v1/projects/{scriptId}/content'].get.parameters[?(@.name == 'versionNumber')]"
+    remove: true
+  - target: "$.paths['/v1/projects/{scriptId}/content'].put"
+    update:
+      operationId: update_apps_script_content
+      summary: Replace ALL files of an Apps Script project. Include every file to keep, and the JSON manifest named appsscript. Read the current content first.
+      x-mcp-annotations: { destructiveHint: true }
+  - target: "$.paths['/v1/projects/{scriptId}/versions'].post"
+    update:
+      operationId: create_apps_script_version
+      summary: Create an immutable version of the current Apps Script code, for a deployment.
+      x-mcp-annotations: { idempotentHint: false }
+  - target: "$.paths['/v1/projects/{scriptId}/deployments'].get"
+    update:
+      operationId: list_apps_script_deployments
+      summary: List the deployments of an Apps Script project.
+      x-mcp-annotations: { readOnlyHint: true }
+  - target: "$.paths['/v1/projects/{scriptId}/deployments'].post"
+    update:
+      operationId: create_apps_script_deployment
+      summary: Deploy a version of an Apps Script project. run_apps_script_function needs an API executable deployment (executionApi in the manifest).
+      x-mcp-annotations: { idempotentHint: false }
+  - target: "$.paths['/v1/projects/{scriptId}/deployments/{deploymentId}'].put"
+    update:
+      operationId: update_apps_script_deployment
+      summary: Point an existing Apps Script deployment at another version.
+      x-mcp-annotations: { destructiveHint: true }
+  - target: "$.paths['/v1/scripts/{scriptId}:run'].post"
+    update:
+      operationId: run_apps_script_function
+      summary: Run a function of an Apps Script project with the user's own rights, e.g. to apply a Gmail rule once or to install its time-driven trigger. Needs an API executable deployment and a script in this connector's Google Cloud project. devMode runs the latest saved code.
+      x-mcp-annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: true }
+  - target: "$.components.schemas.ExecutionRequest.properties.sessionState"
+    description: Deprecated Android-only field.
+    remove: true
+  - target: "$.components.schemas.ExecutionRequest.properties.function"
+    update: { pattern: "^[A-Za-z_$][A-Za-z0-9_$]{0,99}$" }
+  - target: "$.components.schemas.ExecutionRequest"
+    update: { additionalProperties: false, required: [function] }
+  - target: "$.paths['/v1/processes:listScriptProcesses'].get"
+    update:
+      operationId: list_apps_script_executions
+      summary: List recent executions of an Apps Script project (function, status, start, duration), e.g. to check a Gmail rule's trigger runs.
+      x-mcp-annotations: { readOnlyHint: true }
+  - target: "$.paths['/v1/processes:listScriptProcesses'].get.parameters"
+    remove: true
+  - target: "$.paths['/v1/processes:listScriptProcesses'].get"
+    update:
+      parameters:
+        - name: scriptId
+          in: query
+          required: true
+          description: The script ID of the project whose processes are listed.
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+        - name: pageSize
+          in: query
+          description: Maximum number of processes to return.
+          schema: { type: integer, minimum: 1, maximum: 50 }
+        - name: pageToken
+          in: query
+          description: nextPageToken from the previous page.
+          schema: { type: string }
