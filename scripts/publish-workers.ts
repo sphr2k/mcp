@@ -40,7 +40,7 @@ try {
         "--artifact-type",
         "application/vnd.mcp-gateway.worker-release.v1",
         "--annotation",
-        "org.opencontainers.image.source=https://github.com/sphr2k/mcp-gateway",
+        "org.opencontainers.image.source=https://github.com/sphr2k/mcp",
         `${key}.json.zst:${mediaType}`,
       ],
       { cwd: dir, stdio: ["ignore", "ignore", "inherit"] },

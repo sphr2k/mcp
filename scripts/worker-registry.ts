@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { Artifact } from "./build-workers";
 
-export const repository = "sphr2k/mcp-gateway/worker-releases";
+export const repository = "sphr2k/mcp/worker-releases";
 // The release JSON, zstd-compressed (base64 modules shrink to roughly a fifth).
 export const mediaType = "application/vnd.mcp-gateway.worker-release.v1+json+zstd";
 const registry = "https://ghcr.io";

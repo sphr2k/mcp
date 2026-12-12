@@ -1,7 +1,7 @@
 # MCP Gateway GitHub Issue workflow
 
 Use the owning GitHub Issue as the **single actionable task and acceptance
-record**. Gateway-specific work normally belongs in `sphr2k/mcp-gateway`.
+record**. Gateway-specific work normally belongs in `sphr2k/mcp`.
 
 Search with `gh issue list`, `gh search issues` or `gh issue view N --comments`
 before creating new work. Describe the required outcome, important constraints
