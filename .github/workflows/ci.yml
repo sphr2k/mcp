@@ -33,3 +33,11 @@ jobs:
       - run: bun test tests/worker-release-record.test.ts
         env:
           WORKER_RELEASE_CI_CHECKOUT: ${{ github.workspace }}/.worker-release-ci
+      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92
+        with:
+          install: false
+          cache: false
+      - run: .worker-release-ci/scripts/install-tools.sh syft
+      - run: bun test tests/worker-spdx.test.ts
+        env:
+          WORKER_SPDX_TEST: "1"
