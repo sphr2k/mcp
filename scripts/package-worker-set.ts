@@ -8,6 +8,7 @@ import {
 } from "@cloudflare/build-output-utils";
 import { resolveWithin } from "../src/cli/config";
 import { type Artifact, assertWorkerSize, buildWorkers, contentTypes } from "./build-workers";
+import { buildOriginFile, workerBuildOrigin, workerSourceRevision } from "./worker-build-origin";
 
 const moduleTypes = new Map(
   Object.entries(contentTypes).map(([type, mediaType]) => [mediaType, type]),
@@ -59,6 +60,7 @@ function validatePrebuiltWorker(binary: string, cwd: string, name: string, home:
 
 async function packageWorkerSet(root: string, destination: string) {
   if (existsSync(destination)) throw new Error("Worker set output already exists");
+  const origin = workerBuildOrigin(root);
   const scratch = mkdtempSync(join(dirname(destination), ".worker-set-"));
   try {
     const home = join(scratch, "home");
@@ -86,6 +88,9 @@ async function packageWorkerSet(root: string, destination: string) {
       await writePrebuiltWorker(target, name, artifact);
       validatePrebuiltWorker(binary, target, name, home);
     }
+    if (origin && workerSourceRevision(root) !== origin.sourceRevision)
+      throw new Error("Checkout revision changed during Worker build");
+    writeFileSync(join(output, buildOriginFile), JSON.stringify(origin), { flag: "wx" });
     renameSync(output, destination);
     console.log(`Validated ${Object.keys(workers).length} prebuilt Workers`);
   } finally {
