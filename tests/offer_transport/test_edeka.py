@@ -117,6 +117,23 @@ class EdekaMarketAdapterTests(unittest.IsolatedAsyncioTestCase):
         ])
         self.assertEqual(len(result), 3)
 
+    async def test_locality_fallback_keeps_districts_but_not_other_towns(self):
+        page = {"markets": [
+            market("1", "EDEKA Poppelsdorf", "53115", "A 1", city="Bonn-Poppelsdorf"),
+            market("2", "EDEKA Godesberg", "53175", "B 2", city="Bonn - Bad Godesberg"),
+            market("3", "EDEKA Bonn", "53111", "C 3", city="Bonn"),
+            market("4", "Schmidts Markt", "79848", "D 4", city="Bonndorf"),
+            market("5", "EDEKA Bonnland", "97500", "E 5", city="Bonnland"),
+        ]}
+        Client, _ = self.client([{"markets": []}, page])
+
+        async def geo(url, **_):
+            return Geo()
+
+        with fake_vendor(Client), patch.object(edeka_markets, "fetch", geo):
+            result = await edeka_markets.markets("53113")
+        self.assertEqual(sorted(m["id"] for m in result), ["1", "2", "3"])
+
     async def test_mobile_api_failure_falls_back_to_the_web_search(self):
         class Client:
             def _ensure_offers_token(self):

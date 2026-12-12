@@ -8,6 +8,7 @@ postcode (or locality) criteria query on that endpoint and reuses the client's
 token handling and transport. The web search stays as a fallback.
 """
 import json
+import re
 from datetime import date
 
 from workers import fetch
@@ -86,6 +87,21 @@ async def _locality(postcode):
     return str(places[0].get("place name") or "") if places else ""
 
 
+def _city(row):
+    contact = row.get("contact") if isinstance(row, dict) else None
+    address = contact.get("address") if isinstance(contact, dict) else None
+    city = address.get("city") if isinstance(address, dict) else None
+    return str(city.get("name") or "") if isinstance(city, dict) else ""
+
+
+def _in_locality(locality):
+    """The locality itself or one of its districts ("Bonn", "Bonn-Poppelsdorf",
+    "Bonn - Bad Godesberg"), not another town starting with the same letters
+    ("Bonndorf"): CITY STARTS_WITH matches both."""
+    pattern = re.compile(r"^" + re.escape(locality.strip()) + r"(?:$|[\s/,-])", re.IGNORECASE)
+    return lambda row: bool(pattern.match(_city(row).strip()))
+
+
 def _distance(postcode):
     def key(market):
         try:
@@ -106,7 +122,9 @@ async def markets(postcode):
             # No EDEKA in this postcode: list the markets of its locality.
             locality = await _locality(postcode)
             if locality:
-                rows = _search(client, "CITY", "STARTS_WITH", locality)
+                rows = list(
+                    filter(_in_locality(locality), _search(client, "CITY", "STARTS_WITH", locality))
+                )
     except EdekaAPIError:
         return _legacy(client.market_search(postcode))
     result = [market for market in map(_market, rows) if market]
