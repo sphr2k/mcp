@@ -2,7 +2,7 @@ openapi: 3.0.3
 info:
   title: Gmail Filters
   version: 1.0.0
-  description: Manage native Gmail filters for the authorized account only.
+  description: Manage native Gmail filters and Apps Script projects (Gmail rules beyond native filters) for the authorized account only.
 servers:
   - url: https://gmail.googleapis.com/gmail/v1
 # The Worker supplies the Google access token of the verified grant per request.
@@ -111,6 +111,226 @@ paths:
       responses:
         "204":
           description: The filter was removed.
+  # Apps Script API: scripts run with the signed-in user's own rights (e.g. GmailApp).
+  /projects:
+    servers:
+      - url: https://script.googleapis.com/v1
+    post:
+      operationId: create_apps_script_project
+      summary: Create a standalone Apps Script project (for Gmail rules that native filters cannot express). Returns its scriptId.
+      x-mcp-annotations:
+        idempotentHint: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 200 }
+      responses:
+        "200":
+          description: The created project.
+  /projects/{scriptId}:
+    servers:
+      - url: https://script.googleapis.com/v1
+    parameters:
+      - &scriptId
+        name: scriptId
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+    get:
+      operationId: get_apps_script_project
+      summary: Read an Apps Script project's metadata.
+      x-mcp-annotations:
+        readOnlyHint: true
+      responses:
+        "200":
+          description: The project.
+  /projects/{scriptId}/content:
+    servers:
+      - url: https://script.googleapis.com/v1
+    parameters:
+      - *scriptId
+    get:
+      operationId: get_apps_script_content
+      summary: Read all files (code and the appsscript manifest) of an Apps Script project.
+      x-mcp-annotations:
+        readOnlyHint: true
+      responses:
+        "200":
+          description: The project files.
+    put:
+      operationId: update_apps_script_content
+      summary: Replace ALL files of an Apps Script project. Include every file to keep, and the JSON manifest named appsscript. Read the current content first.
+      x-mcp-annotations:
+        destructiveHint: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [files]
+              properties:
+                files:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [name, type, source]
+                    properties:
+                      name: { type: string, pattern: "^[A-Za-z0-9_./ -]{1,100}$" }
+                      type: { type: string, enum: [SERVER_JS, HTML, JSON] }
+                      source: { type: string, maxLength: 200000 }
+      responses:
+        "200":
+          description: The new project content.
+  /projects/{scriptId}/versions:
+    servers:
+      - url: https://script.googleapis.com/v1
+    parameters:
+      - *scriptId
+    post:
+      operationId: create_apps_script_version
+      summary: Create an immutable version of the current Apps Script code, for a deployment.
+      x-mcp-annotations:
+        idempotentHint: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                description: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: The created version.
+  /projects/{scriptId}/deployments:
+    servers:
+      - url: https://script.googleapis.com/v1
+    parameters:
+      - *scriptId
+    get:
+      operationId: list_apps_script_deployments
+      summary: List the deployments of an Apps Script project.
+      x-mcp-annotations:
+        readOnlyHint: true
+      responses:
+        "200":
+          description: The deployments.
+    post:
+      operationId: create_apps_script_deployment
+      summary: Deploy a version of an Apps Script project. run_apps_script_function needs an API executable deployment (executionApi in the manifest).
+      x-mcp-annotations:
+        idempotentHint: false
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: &deploymentConfig
+              type: object
+              additionalProperties: false
+              required: [versionNumber, manifestFileName]
+              properties:
+                versionNumber: { type: integer, minimum: 1 }
+                manifestFileName: { type: string, enum: [appsscript] }
+                description: { type: string, maxLength: 500 }
+      responses:
+        "200":
+          description: The created deployment.
+  /projects/{scriptId}/deployments/{deploymentId}:
+    servers:
+      - url: https://script.googleapis.com/v1
+    parameters:
+      - *scriptId
+      - name: deploymentId
+        in: path
+        required: true
+        schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+    put:
+      operationId: update_apps_script_deployment
+      summary: Point an existing Apps Script deployment at another version.
+      x-mcp-annotations:
+        destructiveHint: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [deploymentConfig]
+              properties:
+                deploymentConfig: *deploymentConfig
+      responses:
+        "200":
+          description: The updated deployment.
+  /scripts/{scriptId}:run:
+    servers:
+      - url: https://script.googleapis.com/v1
+    parameters:
+      - *scriptId
+    post:
+      operationId: run_apps_script_function
+      summary: Run a function of an Apps Script project with the user's own rights, e.g. to apply a Gmail rule once or to install its time-driven trigger. Needs an API executable deployment and a script in this connector's Google Cloud project. devMode runs the latest saved code.
+      x-mcp-annotations:
+        destructiveHint: true
+        idempotentHint: false
+        openWorldHint: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [function]
+              properties:
+                function: { type: string, pattern: "^[A-Za-z_$][A-Za-z0-9_$]{0,99}$" }
+                parameters: { type: array, maxItems: 20 }
+                devMode: { type: boolean }
+      responses:
+        "200":
+          description: The execution result or the script error.
+  /processes:listScriptProcesses:
+    servers:
+      - url: https://script.googleapis.com/v1
+    get:
+      operationId: list_apps_script_executions
+      summary: List recent executions of an Apps Script project (function, status, start, duration), e.g. to check a Gmail rule's trigger runs.
+      x-mcp-annotations:
+        readOnlyHint: true
+      parameters:
+        - name: scriptId
+          in: query
+          required: true
+          schema: { type: string, pattern: "^[A-Za-z0-9_-]+$" }
+        - name: pageSize
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50 }
+      responses:
+        "200":
+          description: The executions.
+  /files:
+    servers:
+      - url: https://www.googleapis.com/drive/v3
+    get:
+      operationId: list_apps_script_projects
+      summary: List the user's Apps Script projects (name, scriptId, last change) from Drive metadata, without file content.
+      x-mcp-annotations:
+        readOnlyHint: true
+      responses:
+        "200":
+          description: The projects.
 components:
   securitySchemes:
     google:

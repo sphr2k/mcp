@@ -18,7 +18,8 @@ import { PLAYGROUND_FILES, PLAYGROUND_HEADERS } from "./playground.js";
 const SERVER_NAME = "gmail-filters";
 const SERVER_VERSION = "1.0.0";
 /** Instructions sent to clients, from the OpenAPI info.description. */
-const SERVER_INSTRUCTIONS = "Manage native Gmail filters for the authorized account only.";
+const SERVER_INSTRUCTIONS =
+  "Manage native Gmail filters and Apps Script projects (Gmail rules beyond native filters) for the authorized account only.";
 const MCP_ROUTE = "/mcp";
 
 export interface Env extends GmailEnv {

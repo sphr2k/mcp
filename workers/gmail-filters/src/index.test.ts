@@ -6,6 +6,7 @@ const origin = "https://mcp-gmail-filters.example.workers.dev";
 const redirectUri = "https://client.example/callback";
 const filtersUrl = "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters";
 const gmailScope = "https://www.googleapis.com/auth/gmail.settings.basic";
+const runScopes = "https://mail.google.com/ https://www.googleapis.com/auth/script.scriptapp";
 
 /** In-memory KV with the subset the OAuth provider uses. */
 function memoryKv() {
@@ -87,6 +88,13 @@ function fakeGoogle(google: Google) {
       if (url !== filtersUrl) return Response.json({ id: url.slice(filtersUrl.length + 1) });
       return Response.json({ filter: [{ id: "test_filter" }] });
     }
+    if (
+      url.startsWith("https://script.googleapis.com/v1/") ||
+      url.startsWith("https://www.googleapis.com/drive/v3/files")
+    ) {
+      seen[seen.length - 1].body = typeof init?.body === "string" ? init.body : undefined;
+      return Response.json({ upstream: url, method: init?.method ?? "GET" });
+    }
     throw new Error("unexpected network: " + url);
   };
   return { fetcher, seen };
@@ -102,6 +110,7 @@ function setup(google: Google = {}) {
     OAUTH_KV: memoryKv(),
     GOOGLE_OAUTH_CLIENT_ID: "google-client",
     GOOGLE_OAUTH_CLIENT_SECRET: "google-secret",
+    APPS_SCRIPT_RUN_SCOPES: runScopes,
   } as unknown as Env;
   const ctx = {
     waitUntil() {},
@@ -178,6 +187,17 @@ async function authorize({ send }: ReturnType<typeof setup>) {
   expect(google.origin + google.pathname).toBe("https://accounts.google.com/o/oauth2/v2/auth");
   expect(google.searchParams.get("client_id")).toBe("google-client");
   expect(google.searchParams.get("redirect_uri")).toBe(origin + "/callback");
+  const scopes = google.searchParams.get("scope")!.split(" ");
+  for (const scope of [
+    gmailScope,
+    "https://www.googleapis.com/auth/script.projects",
+    "https://www.googleapis.com/auth/script.deployments",
+    "https://www.googleapis.com/auth/script.processes",
+    "https://www.googleapis.com/auth/drive.metadata.readonly",
+    ...runScopes.split(" "),
+  ])
+    expect(scopes).toContain(scope);
+  expect(google.searchParams.get("include_granted_scopes")).toBe("true");
   expect(google.searchParams.get("access_type")).toBe("offline");
   expect(google.searchParams.get("prompt")).toBe("consent");
   expect(google.searchParams.has("login_hint")).toBe(false);
@@ -392,4 +412,115 @@ test("replace_gmail_filter runs through the generated server and dispatch", asyn
     .filter((s) => s.url.startsWith(filtersUrl))
     .map((s) => `${s.method ?? "GET"} ${s.url.slice(filtersUrl.length)}`);
   expect(gmailCalls).toEqual(["GET /old_filter", "POST ", "GET /new_filter", "DELETE /old_filter"]);
+});
+
+async function accessToken(flow: ReturnType<typeof setup>) {
+  const { callback, client_id, verifier } = await authorize(flow);
+  const code = new URL(callback.headers.get("location")!).searchParams.get("code")!;
+  const { json } = await tokens(flow.send, {
+    grant_type: "authorization_code",
+    code,
+    redirect_uri: redirectUri,
+    client_id,
+    code_verifier: verifier,
+    resource: origin + "/mcp",
+  });
+  return json.access_token;
+}
+
+test("Apps Script tools reach only the Script API and Apps Script metadata in Drive", async () => {
+  const flow = setup();
+  const token = await accessToken(flow);
+  const call = async (name: string, args: object) => {
+    const text = await (
+      await flow.send("/mcp", mcp(token, "tools/call", { name, arguments: args }))
+    ).text();
+    expect(text).not.toContain('"isError":true');
+    return flow.seen.at(-1)!;
+  };
+  const listed = await call("list_apps_script_projects", {});
+  const list = new URL(listed.url);
+  expect(list.origin + list.pathname).toBe("https://www.googleapis.com/drive/v3/files");
+  expect(list.searchParams.get("q")).toBe(
+    "mimeType='application/vnd.google-apps.script' and trashed=false",
+  );
+  expect(list.searchParams.get("fields")).not.toContain("content");
+  expect(listed.auth).toBe("Bearer google-access-1");
+
+  const files = [
+    { name: "appsscript", type: "JSON", source: "{}" },
+    { name: "Code", type: "SERVER_JS", source: "function rule() {}" },
+  ];
+  const updated = await call("update_apps_script_content", {
+    scriptId: "abc_123",
+    requestBody: { files },
+  });
+  expect(updated.method).toBe("PUT");
+  expect(updated.url).toBe("https://script.googleapis.com/v1/projects/abc_123/content");
+  expect(JSON.parse(updated.body!).files).toEqual(files);
+
+  const ran = await call("run_apps_script_function", {
+    scriptId: "abc_123",
+    requestBody: { function: "rule", devMode: true },
+  });
+  expect(ran.method).toBe("POST");
+  expect(ran.url).toBe("https://script.googleapis.com/v1/scripts/abc_123:run");
+  expect(JSON.parse(ran.body!)).toEqual({ function: "rule", devMode: true });
+
+  const executions = await call("list_apps_script_executions", {
+    scriptId: "abc_123",
+    pageSize: 5,
+  });
+  expect(executions.url).toBe(
+    "https://script.googleapis.com/v1/processes:listScriptProcesses?scriptId=abc_123&pageSize=5",
+  );
+});
+
+test("Apps Script arguments are validated before any call", async () => {
+  const flow = setup();
+  const token = await accessToken(flow);
+  const before = flow.seen.length;
+  for (const [name, args] of [
+    ["run_apps_script_function", { scriptId: "abc", requestBody: { function: "x(); evil" } }],
+    ["update_apps_script_content", { scriptId: "../x", requestBody: { files: [] } }],
+    ["get_apps_script_content", { scriptId: "a/b" }],
+  ] as const) {
+    const text = await (
+      await flow.send("/mcp", mcp(token, "tools/call", { name, arguments: args }))
+    ).text();
+    expect(text).toContain('"isError":true');
+  }
+  expect(flow.seen.length).toBe(before);
+});
+
+test("dispatch refuses Google API calls outside its allowlist", async () => {
+  const { dispatch } = await import("./api");
+  const seen: string[] = [];
+  globalThis.fetch = (async (url: string | URL | Request) => {
+    seen.push(String(url));
+    return new Response("{}");
+  }) as typeof fetch;
+  const refused = [
+    ["GET", "https://gmail.googleapis.com/gmail/v1/users/me/messages"],
+    ["DELETE", "https://script.googleapis.com/v1/projects/abc"],
+    ["GET", "https://script.googleapis.com/v1/projects/abc/content?versionNumber=1"],
+    ["GET", "https://www.googleapis.com/drive/v3/files/abc"],
+    ["POST", "https://script.googleapis.com/v1/scripts/a/b:run"],
+  ];
+  for (const [method, url] of refused) {
+    const response = await dispatch({}, new URL(url), { method });
+    expect(response.status).toBe(400);
+  }
+  expect(seen).toEqual([]);
+});
+
+test("invalid run scopes are rejected", async () => {
+  const { requestedScopes } = await import("./google");
+  expect(() =>
+    requestedScopes({
+      GOOGLE_OAUTH_CLIENT_ID: "c",
+      GOOGLE_OAUTH_CLIENT_SECRET: "s",
+      APPS_SCRIPT_RUN_SCOPES: "https://evil.example/scope",
+    }),
+  ).toThrow("invalid scope");
 });
