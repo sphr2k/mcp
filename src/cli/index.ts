@@ -8,7 +8,7 @@ import {
   writeJsonResult,
 } from "@sphr2k/clackcli";
 import { resolve } from "node:path";
-import production from "../../tofu/cloudflare.json";
+import { readFileSync } from "node:fs";
 import { loadConfig } from "./config";
 import CloudflareSDK from "cloudflare";
 import { CloudflareApi } from "./cloudflare-api";
@@ -82,6 +82,10 @@ try {
       if (json) writeJsonResult(result, runtime);
       else writeView(runtime, validationView(result));
     } else {
+      // Operator commands require the private ownership inventory before credentials.
+      const production = JSON.parse(
+        readFileSync(resolve(repoRoot, "tofu/cloudflare.json"), "utf8"),
+      );
       const { apiToken, accountId } = await cloudflareCredentials(repoRoot);
       if (
         command === "apply" &&

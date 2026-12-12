@@ -157,7 +157,6 @@ export async function archiveRows(bucket: R2Bucket, snapshot: YearSnapshot, podc
   }) as Promise<HistoryRow[]>;
 }
 
-const exportBucketName = "fixture-history-exports";
 const maxExportBytes = 32 * 1024 * 1024;
 const downloadSeconds = 15 * 60;
 
@@ -172,6 +171,7 @@ export type ExportCredentials = {
 export async function createHistoryExport(
   archive: R2Bucket,
   exports: R2Bucket,
+  exportBucketName: string,
   credentials: ExportCredentials,
   snapshots: YearSnapshot[],
   podcastUuid: string | undefined,

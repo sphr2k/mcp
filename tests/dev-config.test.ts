@@ -10,23 +10,23 @@ import {
 import { devConfigSource, devWorkerConfig, writeDevConfig } from "../scripts/dev-config";
 import { pythonWranglerConfig, workerArtifact } from "../scripts/build-workers";
 
-const { config } = loadConfig("config/portal.yaml");
+const { config } = loadConfig("config/build.yaml");
 const targets: BuildTarget[] = [
   ...config.servers.flatMap((s) => (s.deployment === "managed" ? [s] : [])),
   ...config.workers,
 ];
 const server = (id: string) => targets.find((s) => s.id === id)!;
 
-test("the generated dev config carries the date, flags and bindings of portal.yaml", () => {
+test("the generated dev config carries the date, flags and bindings of build.yaml", () => {
   const offers = server("offers");
   const generated = devWorkerConfig(offers, "./src/index.ts", "f".repeat(64));
   expect(generated.compatibilityDate).toBe(offers.worker.compatibilityDate);
   expect(generated.compatibilityFlags).toEqual(offers.worker.compatibilityFlags);
-  expect(generated.env.UPSTREAM).toEqual({ type: "worker", worker: "mcp-offers-python" });
+  expect(generated.env.UPSTREAM).toEqual({ type: "worker", worker: "fixture-offers-python" });
   expect(generated.env.MCP_DEPLOY_FINGERPRINT).toEqual({ type: "text", value: "f".repeat(64) });
   const bring = devWorkerConfig(server("bring"), "./workers/bring/src/index.ts");
   expect(bring.env).toEqual({ BRING_CREDENTIALS: { type: "secret" } });
-  expect(devConfigSource(bring)).toContain('"name": "mcp-bring"');
+  expect(devConfigSource(bring)).toContain('"name": "fixture-bring"');
 });
 
 test("writeDevConfig writes a root config with a root-relative entrypoint", () => {
@@ -48,7 +48,7 @@ test("writeDevConfig writes a root config with a root-relative entrypoint", () =
 test("a Python Worker's Wrangler file is generated from the Portal config", () => {
   const worker = server("offers-python").worker;
   expect(JSON.parse(pythonWranglerConfig(worker))).toEqual({
-    name: "mcp-offers-python",
+    name: "fixture-offers-python",
     main: "src/index.py",
     compatibility_date: "2026-12-12",
     compatibility_flags: ["python_workers"],
@@ -68,16 +68,16 @@ test("the internal Offers Worker keeps exactly its declared bindings", () => {
 });
 
 test("an internal Worker needs a private workers.dev and preview setting in OpenTofu", () => {
-  const tofu = JSON.parse(readFileSync("tofu/cloudflare.json", "utf8")).workers;
+  const tofu = { "fixture-offers-python": { subdomain_enabled: false, previews_enabled: false } };
   expect(() => assertInternalWorkersPrivate(config, tofu)).not.toThrow();
   expect(() =>
     assertInternalWorkersPrivate(config, {
       ...tofu,
-      "mcp-offers-python": { ...tofu["mcp-offers-python"], subdomain_enabled: true },
+      "fixture-offers-python": { ...tofu["fixture-offers-python"], subdomain_enabled: true },
     }),
   ).toThrow("is internal");
-  expect(() => assertInternalWorkersPrivate(config, { ...tofu, "mcp-offers-python": {} })).toThrow(
-    "is internal",
-  );
+  expect(() =>
+    assertInternalWorkersPrivate(config, { ...tofu, "fixture-offers-python": {} }),
+  ).toThrow("is internal");
   expect(() => assertInternalWorkersPrivate(config, {})).toThrow("is internal");
 });

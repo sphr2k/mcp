@@ -26,7 +26,7 @@ const standalone = {
 };
 
 test("the repository declares Gmail Filters as a standalone OAuth Worker", () => {
-  const { config } = loadConfig("config/portal.yaml");
+  const { config } = loadConfig("config/build.yaml");
   const worker = config.workers.find(({ id }) => id === "gmail-filters");
   expect(worker?.auth.type).toBe("oauth");
   expect(worker?.worker.kv?.OAUTH_KV?.namespace).toBe("fixture-oauth-kv");
@@ -73,7 +73,7 @@ test("a standalone build keeps its own entrypoint without the Access gate", () =
     mkdirSync(join(path, "src"));
     writeFileSync(join(path, "package.json"), '{"type":"module","private":true}');
     writeFileSync(join(path, "src/index.ts"), "export default {};\n");
-    const { config } = loadConfig("config/portal.yaml");
+    const { config } = loadConfig("config/build.yaml");
     const worker = config.workers.find(({ id }) => id === "gmail-filters")!;
     const build = prepareBuild(worker, { path, fingerprint: "fixture", cleanup() {} });
     expect(build.entrypoint).toBe("src/index.ts");
@@ -97,7 +97,7 @@ test("a Python standalone Worker parses and Workers are size-checked", async () 
     ],
   });
   expect(python.success && python.data.workers[0]?.runtime).toBe("python");
-  const { config } = loadConfig("config/portal.yaml");
+  const { config } = loadConfig("config/build.yaml");
   expect(config.workers.find(({ id }) => id === "gmail-filters")?.runtime).toBe("js");
   const { assertWorkerSize, WORKER_SIZE_LIMIT } = await import("../scripts/build-workers");
   const module = (bytes: number) => ({
@@ -193,7 +193,7 @@ const internalConfig = (overrides: Record<string, unknown> = {}, worker: object 
   });
 
 test("the repository declares Offers Python as an internal Python Worker", () => {
-  const { config } = loadConfig("config/portal.yaml");
+  const { config } = loadConfig("config/build.yaml");
   const worker = config.workers.find(({ id }) => id === "offers-python");
   expect(worker?.auth.type).toBe("internal");
   expect(worker?.runtime).toBe("python");
@@ -282,7 +282,7 @@ test("an internal JavaScript Worker builds without the Access gate or an OAuth s
 
 test("gateway add inherits the shared compatibility date", async () => {
   const { sharedCompatibilityDate } = await import("../src/cli/add");
-  const { config } = loadConfig("config/portal.yaml");
+  const { config } = loadConfig("config/build.yaml");
   const dates = new Set([
     ...config.servers.flatMap((s) =>
       s.deployment === "managed" ? [s.worker.compatibilityDate] : [],

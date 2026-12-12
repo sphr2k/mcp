@@ -45,7 +45,7 @@ for (const [name, byVersion] of [...versions].sort(([a], [b]) => a.localeCompare
 }
 
 // Every Worker (managed and standalone) shares one compatibility date, so bumps happen together.
-const { config } = loadConfig(join(root, "config/portal.yaml"));
+const { config } = loadConfig(join(root, "config/build.yaml"));
 const workerDates = new Map<string, string[]>();
 for (const server of config.servers) {
   if (server.deployment !== "managed") continue;
@@ -58,7 +58,7 @@ for (const w of config.workers) {
 }
 if (workerDates.size > 1) {
   const detail = [...workerDates].map(([d, ws]) => `  ${d}: ${ws.join(", ")}`).join("\n");
-  errors.push(`config/portal.yaml: Workers differ in compatibilityDate\n${detail}`);
+  errors.push(`config/build.yaml: Workers differ in compatibilityDate\n${detail}`);
 }
 
 if (errors.length > 0) {

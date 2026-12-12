@@ -34,20 +34,11 @@ type GeoConfig = {
   bounds: { minLat: number; maxLat: number; minLon: number; maxLon: number };
 };
 const root = resolve(import.meta.dir, "..");
-const config = JSON.parse(readFileSync(join(root, "config/geo.json"), "utf8")) as GeoConfig;
+let config: GeoConfig;
 const isDryRun = process.argv.includes("--dry-run");
 const force = process.argv.includes("--force") || process.env.GEO_FORCE_REFRESH === "1";
 const cfPath = join(root, "node_modules/cf/bin/cf");
 const nodeExe = process.env.GEO_NODE_BINARY || "node";
-if (
-  !Number.isInteger(config.refreshIntervalDays) ||
-  config.refreshIntervalDays < 1 ||
-  config.refreshIntervalDays > 365 ||
-  !config.source.startsWith("https://download.geofabrik.de/") ||
-  !/^[a-z0-9-]+$/.test(config.bucket)
-)
-  throw new Error("Invalid geo config");
-
 async function command(executable: string, args: string[], capture = false): Promise<string> {
   const child = spawn(executable, args, {
     cwd: root,
@@ -268,6 +259,15 @@ async function buildArtifacts(file: string) {
   };
 }
 async function main() {
+  config = JSON.parse(readFileSync(join(root, "config/geo.json"), "utf8")) as GeoConfig;
+  if (
+    !Number.isInteger(config.refreshIntervalDays) ||
+    config.refreshIntervalDays < 1 ||
+    config.refreshIntervalDays > 365 ||
+    !config.source.startsWith("https://download.geofabrik.de/") ||
+    !/^[a-z0-9-]+$/.test(config.bucket)
+  )
+    throw new Error("Invalid geo config");
   const now = new Date();
   // Rebuild only when extraction semantics or geographic configuration changes.
   // Documentation/logging edits must never trigger a 215 MB re-import.
@@ -396,6 +396,7 @@ async function main() {
 if (import.meta.main) {
   main().catch(async (error) => {
     console.error("[geo] update failed:", error);
+    if (!config) throw error;
     const previous = await readManifest().catch(() => null);
     if (previous && process.env.GEO_STRICT_REFRESH !== "1") {
       console.warn("[geo] keeping existing valid snapshot; build proceeds");

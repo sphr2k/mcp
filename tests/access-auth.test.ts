@@ -61,7 +61,7 @@ test("the native deployment wrapper forwards Cron events but still gates HTTP", 
   const { join } = await import("node:path");
   const { loadConfig } = await import("../src/cli/config");
   const { prepareBuild } = await import("../src/cli/reconcile");
-  const { config } = loadConfig("config/portal.yaml");
+  const { config } = loadConfig("config/build.yaml");
   const server = config.servers.find(({ id }) => id === "pocket-casts");
   if (server?.deployment !== "managed") throw new Error("Missing test Worker configuration");
   const path = await mkdtemp(join(tmpdir(), "gateway-cron-"));

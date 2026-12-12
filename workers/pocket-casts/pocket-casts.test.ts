@@ -155,9 +155,11 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
   );
   const bucket = (await runtime.getR2Bucket("HISTORY")) as unknown as R2Bucket;
   const exports = (await runtime.getR2Bucket("EXPORTS")) as unknown as R2Bucket;
+  const exportBucketName = "fixture-history-exports";
   const env = {
     HISTORY: bucket,
     HISTORY_EXPORTS: exports,
+    HISTORY_EXPORT_BUCKET_NAME: exportBucketName,
     POCKET_CASTS_EXPORT_SIGNER: JSON.stringify({
       accountId: "a".repeat(32),
       accessKeyId: "fixture-access",
@@ -335,9 +337,7 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
     expect(signed.hostname).toBe(`${"a".repeat(32)}.r2.cloudflarestorage.com`);
     expect(signed.searchParams.get("X-Amz-Expires")).toBe("900");
     expect(signed.searchParams.get("X-Amz-Signature")).toMatch(/^[a-f0-9]{64}$/);
-    const downloaded = await exports.get(
-      signed.pathname.replace(/^\/fixture-history-exports\//, ""),
-    );
+    const downloaded = await exports.get(signed.pathname.replace(`/${exportBucketName}/`, ""));
     expect(downloaded?.httpMetadata?.contentType).toBe("application/gzip");
     const rows = new TextDecoder()
       .decode(Bun.gunzipSync(new Uint8Array(await downloaded!.arrayBuffer())))
@@ -362,7 +362,7 @@ test("weekly and manual refresh write R2 Parquet and history tools keep reading 
       })
     ).structuredContent;
     expect(empty.count).toBe(0);
-    const emptyKey = new URL(empty.url).pathname.replace(/^\/fixture-history-exports\//, "");
+    const emptyKey = new URL(empty.url).pathname.replace(`/${exportBucketName}/`, "");
     expect(await (await exports.get(emptyKey))?.text()).toBe("");
   } finally {
     globalThis.fetch = originalFetch;

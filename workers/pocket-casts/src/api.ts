@@ -821,6 +821,7 @@ async function historyRequest(env: Env, url: URL, init: RequestInit) {
     const podcastUuid =
       input.podcastUuid === undefined ? undefined : uuidList([input.podcastUuid], 1)[0];
     const exports = env[historyExportBinding];
+    const exportBucketName = env.HISTORY_EXPORT_BUCKET_NAME;
     let credentials: Partial<ExportCredentials> = {};
     try {
       credentials = JSON.parse(env.POCKET_CASTS_EXPORT_SIGNER ?? "{}") ?? {};
@@ -830,6 +831,8 @@ async function historyRequest(env: Env, url: URL, init: RequestInit) {
     const { accountId, accessKeyId, secretAccessKey } = credentials;
     if (
       !exports ||
+      typeof exportBucketName !== "string" ||
+      !/^[a-z0-9][a-z0-9-]*$/.test(exportBucketName) ||
       typeof accountId !== "string" ||
       !/^[a-f0-9]{32}$/.test(accountId) ||
       typeof accessKeyId !== "string" ||
@@ -845,6 +848,7 @@ async function historyRequest(env: Env, url: URL, init: RequestInit) {
       return await createHistoryExport(
         bucket,
         exports,
+        exportBucketName,
         { accountId, accessKeyId, secretAccessKey },
         snapshots,
         podcastUuid,

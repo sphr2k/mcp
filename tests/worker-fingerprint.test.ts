@@ -7,7 +7,7 @@ import { devWorkerConfig } from "../scripts/dev-config";
 // The independent Cloudflare Builds deployment must not erase the controller's
 // state fingerprint when a routine main-branch build publishes the same Worker.
 test("Cloudflare Builds Offers fingerprint matches declarative gateway reconciliation", () => {
-  const { config, baseDir } = loadConfig("config/portal.yaml");
+  const { config, baseDir } = loadConfig("config/build.yaml");
   const server = config.servers.find((s) => s.id === "offers");
   if (!server || server.deployment !== "managed") throw new Error("Offers worker missing");
   const source = prepareSource(server, baseDir);

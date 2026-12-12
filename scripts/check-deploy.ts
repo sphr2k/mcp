@@ -1,12 +1,12 @@
 // `cf deploy --dry-run` for every Portal-managed JavaScript Worker, using a config
-// generated from config/portal.yaml. Pass Worker ids to check only those.
+// generated from config/build.yaml. Pass Worker ids to check only those.
 import { rmSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { loadConfig } from "../src/cli/config";
 import { writeDevConfig } from "./dev-config";
 
 const root = resolve(import.meta.dir, "..");
-const { config } = loadConfig(join(root, "config/portal.yaml"));
+const { config } = loadConfig(join(root, "config/build.yaml"));
 const wanted = process.argv.slice(2);
 const ids = config.servers
   .flatMap((s) =>

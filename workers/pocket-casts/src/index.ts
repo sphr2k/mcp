@@ -17,6 +17,7 @@ type AccessContext = { access?: unknown; exports?: { TranscriptIndex?: DurableOb
 type Env = {
   POCKET_CASTS_CREDENTIALS?: string;
   POCKET_CASTS_EXPORT_SIGNER?: string;
+  HISTORY_EXPORT_BUCKET_NAME?: string;
   HISTORY?: R2Bucket;
   HISTORY_EXPORTS?: R2Bucket;
 };
@@ -52,6 +53,7 @@ export default {
         [historyBinding]: env.HISTORY,
         [transcriptIndexBinding]: index,
         POCKET_CASTS_EXPORT_SIGNER: env.POCKET_CASTS_EXPORT_SIGNER,
+        HISTORY_EXPORT_BUCKET_NAME: env.HISTORY_EXPORT_BUCKET_NAME,
         [historyExportBinding]: env.HISTORY_EXPORTS,
       },
     );
