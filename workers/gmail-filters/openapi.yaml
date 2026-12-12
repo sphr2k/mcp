@@ -256,7 +256,7 @@ paths:
         - projects
       security:
         - google: []
-      summary: Create an Apps Script project (for Gmail rules that native filters cannot express). Returns its scriptId.
+      summary: Create an Apps Script project (for Gmail rules that native filters cannot express). Returns its scriptId. Install time-driven triggers by running the script's setup function once in the Apps Script editor.
       x-mcp-annotations:
         idempotentHint: false
     servers:
@@ -345,182 +345,6 @@ paths:
       summary: Replace ALL files of an Apps Script project. Include every file to keep, and the JSON manifest named appsscript. Read the current content first.
       x-mcp-annotations:
         destructiveHint: true
-    servers:
-      - url: https://script.googleapis.com
-  /v1/projects/{scriptId}/deployments:
-    post:
-      description: Creates a deployment of an Apps Script project.
-      operationId: create_apps_script_deployment
-      responses:
-        "200":
-          description: Successful response
-          content:
-            "*/*":
-              schema:
-                $ref: "#/components/schemas/Deployment"
-      parameters:
-        - name: scriptId
-          in: path
-          description: The script project's Drive ID.
-          required: true
-          schema:
-            type: string
-            pattern: ^[A-Za-z0-9_-]+$
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/DeploymentConfig"
-      tags:
-        - projects
-      security:
-        - google: []
-      summary: Deploy a version of an Apps Script project. run_apps_script_function needs an API executable deployment (executionApi in the manifest).
-      x-mcp-annotations:
-        idempotentHint: false
-    get:
-      description: Lists the deployments of an Apps Script project.
-      operationId: list_apps_script_deployments
-      responses:
-        "200":
-          description: Successful response
-          content:
-            "*/*":
-              schema:
-                $ref: "#/components/schemas/ListDeploymentsResponse"
-      parameters:
-        - name: scriptId
-          in: path
-          description: The script project's Drive ID.
-          required: true
-          schema:
-            type: string
-            pattern: ^[A-Za-z0-9_-]+$
-        - name: pageSize
-          in: query
-          description: The maximum number of deployments on each returned page. Defaults to 50.
-          schema:
-            type: integer
-        - name: pageToken
-          in: query
-          description: The token for continuing a previous list request on the next page. This should be set to the value of `nextPageToken` from a previous response.
-          schema:
-            type: string
-      tags:
-        - projects
-      security:
-        - google: []
-      summary: List the deployments of an Apps Script project.
-      x-mcp-annotations:
-        readOnlyHint: true
-    servers:
-      - url: https://script.googleapis.com
-  /v1/projects/{scriptId}/deployments/{deploymentId}:
-    put:
-      description: Updates a deployment of an Apps Script project.
-      operationId: update_apps_script_deployment
-      responses:
-        "200":
-          description: Successful response
-          content:
-            "*/*":
-              schema:
-                $ref: "#/components/schemas/Deployment"
-      parameters:
-        - name: scriptId
-          in: path
-          description: The script project's Drive ID.
-          required: true
-          schema:
-            type: string
-            pattern: ^[A-Za-z0-9_-]+$
-        - name: deploymentId
-          in: path
-          description: The deployment ID for this deployment.
-          required: true
-          schema:
-            type: string
-            pattern: ^[A-Za-z0-9_-]+$
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/UpdateDeploymentRequest"
-      tags:
-        - projects
-      security:
-        - google: []
-      summary: Point an existing Apps Script deployment at another version.
-      x-mcp-annotations:
-        destructiveHint: true
-    servers:
-      - url: https://script.googleapis.com
-  /v1/projects/{scriptId}/versions:
-    post:
-      description: Creates a new immutable version using the current code, with a unique version number.
-      operationId: create_apps_script_version
-      responses:
-        "200":
-          description: Successful response
-          content:
-            "*/*":
-              schema:
-                $ref: "#/components/schemas/Version"
-      parameters:
-        - name: scriptId
-          in: path
-          description: The script project's Drive ID.
-          required: true
-          schema:
-            type: string
-            pattern: ^[A-Za-z0-9_-]+$
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/Version"
-      tags:
-        - projects
-      security:
-        - google: []
-      summary: Create an immutable version of the current Apps Script code, for a deployment.
-      x-mcp-annotations:
-        idempotentHint: false
-    servers:
-      - url: https://script.googleapis.com
-  /v1/scripts/{scriptId}:run:
-    post:
-      description: ""
-      operationId: run_apps_script_function
-      responses:
-        "200":
-          description: Successful response
-          content:
-            "*/*":
-              schema:
-                $ref: "#/components/schemas/Operation"
-      parameters:
-        - name: scriptId
-          in: path
-          description: The script ID of the script to be executed. Find the script ID on the **Project settings** page under "IDs." As multiple executable APIs can be deployed in new IDE for same script, this field should be populated with DeploymentID generated while deploying in new IDE instead of script ID.
-          required: true
-          schema:
-            type: string
-            pattern: ^[A-Za-z0-9_-]+$
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/ExecutionRequest"
-      tags:
-        - scripts
-      security:
-        - google: []
-      summary: Run a function of an Apps Script project with the user's own rights, e.g. to apply a Gmail rule once or to install its time-driven trigger. Needs an API executable deployment and a script in this connector's Google Cloud project. devMode runs the latest saved code.
-      x-mcp-annotations:
-        destructiveHint: true
-        idempotentHint: false
-        openWorldHint: true
     servers:
       - url: https://script.googleapis.com
   /files:
@@ -716,76 +540,6 @@ components:
           description: The title for the project.
           type: string
       type: object
-    Deployment:
-      description: Representation of a single script deployment.
-      properties:
-        deploymentConfig:
-          $ref: "#/components/schemas/DeploymentConfig"
-        deploymentId:
-          description: The deployment ID for this deployment.
-          type: string
-        entryPoints:
-          description: The deployment's entry points.
-          items:
-            $ref: "#/components/schemas/EntryPoint"
-          type: array
-        updateTime:
-          description: Last modified date time stamp.
-          format: google-datetime
-          type: string
-      type: object
-    DeploymentConfig:
-      description: Metadata the defines how a deployment is configured.
-      properties:
-        description:
-          description: The description for this deployment.
-          type: string
-        manifestFileName:
-          description: The manifest file name for this deployment.
-          type: string
-        scriptId:
-          description: The script project's Drive ID.
-          type: string
-        versionNumber:
-          description: The version number on which this deployment is based.
-          format: int32
-          type: integer
-      type: object
-    EntryPoint:
-      description: A configuration that defines how a deployment is accessed externally.
-      properties:
-        addOn:
-          $ref: "#/components/schemas/GoogleAppsScriptTypeAddOnEntryPoint"
-        entryPointType:
-          description: The type of the entry point.
-          enum:
-            - ENTRY_POINT_TYPE_UNSPECIFIED
-            - WEB_APP
-            - EXECUTION_API
-            - ADD_ON
-          type: string
-        executionApi:
-          $ref: "#/components/schemas/GoogleAppsScriptTypeExecutionApiEntryPoint"
-        webApp:
-          $ref: "#/components/schemas/GoogleAppsScriptTypeWebAppEntryPoint"
-      type: object
-    ExecutionRequest:
-      description: A request to run the function in a script. The script is identified by the specified `script_id`. Executing a function on a script returns results based on the implementation of the script.
-      properties:
-        devMode:
-          description: If `true` and the user is an owner of the script, the script runs at the most recently saved version rather than the version deployed for use with the Apps Script API. Optional; default is `false`.
-          type: boolean
-        function:
-          description: The name of the function to execute in the given script. The name does not include parentheses or parameters. It can reference a function in an included library such as `Library.libFunction1`.
-          type: string
-          pattern: ^[A-Za-z_$][A-Za-z0-9_$]{0,99}$
-        parameters:
-          description: The parameters to be passed to the function being executed. The object type for each parameter should match the expected type in Apps Script. Parameters cannot be Apps Script-specific object types (such as a `Document` or a `Calendar`); they can only be primitive types such as `string`, `number`, `array`, `object`, or `boolean`. Optional.
-          type: array
-      type: object
-      additionalProperties: false
-      required:
-        - function
     File:
       description: An individual file within a script project. A file is a third-party source code created by one or more developers. It can be a server-side JS code, HTML, or a configuration file. Each script project can contain multiple files.
       properties:
@@ -815,51 +569,6 @@ components:
           description: Last modified date timestamp.
           format: google-datetime
           type: string
-      type: object
-    GoogleAppsScriptTypeAddOnEntryPoint:
-      description: An add-on entry point.
-      properties:
-        addOnType:
-          description: The add-on's required list of supported container types.
-          enum:
-            - UNKNOWN_ADDON_TYPE
-            - GMAIL
-            - DATA_STUDIO
-          type: string
-        description:
-          description: The add-on's optional description.
-          type: string
-        helpUrl:
-          description: The add-on's optional help URL.
-          type: string
-        postInstallTipUrl:
-          description: The add-on's required post install tip URL.
-          type: string
-        reportIssueUrl:
-          description: The add-on's optional report issue URL.
-          type: string
-        title:
-          description: The add-on's required title.
-          type: string
-      type: object
-    GoogleAppsScriptTypeExecutionApiConfig:
-      description: API executable entry point configuration.
-      properties:
-        access:
-          description: Who has permission to run the API executable.
-          enum:
-            - UNKNOWN_ACCESS
-            - MYSELF
-            - DOMAIN
-            - ANYONE
-            - ANYONE_ANONYMOUS
-          type: string
-      type: object
-    GoogleAppsScriptTypeExecutionApiEntryPoint:
-      description: An API executable entry point.
-      properties:
-        entryPointConfig:
-          $ref: "#/components/schemas/GoogleAppsScriptTypeExecutionApiConfig"
       type: object
     GoogleAppsScriptTypeFunction:
       description: Represents a function in a script project.
@@ -960,47 +669,6 @@ components:
           description: The user's photo.
           type: string
       type: object
-    GoogleAppsScriptTypeWebAppConfig:
-      description: Web app entry point configuration.
-      properties:
-        access:
-          description: Who has permission to run the web app.
-          enum:
-            - UNKNOWN_ACCESS
-            - MYSELF
-            - DOMAIN
-            - ANYONE
-            - ANYONE_ANONYMOUS
-          type: string
-        executeAs:
-          description: Who to execute the web app as.
-          enum:
-            - UNKNOWN_EXECUTE_AS
-            - USER_ACCESSING
-            - USER_DEPLOYING
-          type: string
-      type: object
-    GoogleAppsScriptTypeWebAppEntryPoint:
-      description: A web application entry point.
-      properties:
-        entryPointConfig:
-          $ref: "#/components/schemas/GoogleAppsScriptTypeWebAppConfig"
-        url:
-          description: The URL for the web application.
-          type: string
-      type: object
-    ListDeploymentsResponse:
-      description: Response with the list of deployments for the specified Apps Script project.
-      properties:
-        deployments:
-          description: The list of deployments.
-          items:
-            $ref: "#/components/schemas/Deployment"
-          type: array
-        nextPageToken:
-          description: The token that can be used in the next call to get the next page of results.
-          type: string
-      type: object
     ListScriptProcessesResponse:
       description: Response with the list of Process resources.
       properties:
@@ -1012,20 +680,6 @@ components:
           items:
             $ref: "#/components/schemas/GoogleAppsScriptTypeProcess"
           type: array
-      type: object
-    Operation:
-      description: "A representation of an execution of an Apps Script function started with run. The execution response does not arrive until the function finishes executing. The maximum execution runtime is listed in the [Apps Script quotas guide](/apps-script/guides/services/quotas#current_limitations). After execution has started, it can have one of four outcomes: - If the script function returns successfully, the response field contains an ExecutionResponse object with the function's return value in the object's `result` field. - If the script function (or Apps Script itself) throws an exception, the error field contains a Status object. The `Status` object's `details` field contains an array with a single ExecutionError object that provides information about the nature of the error. - If the execution has not yet completed, the done field is `false` and the neither the `response` nor `error` fields are present. - If the `run` call itself fails (for example, because of a malformed request or an authorization error), the method returns an HTTP response code in the 4XX range with a different format for the response body. Client libraries automatically convert a 4XX response into an exception class. "
-      properties:
-        done:
-          description: This field indicates whether the script execution has completed. A completed execution has a populated `response` field containing the ExecutionResponse from function that was executed.
-          type: boolean
-        error:
-          $ref: "#/components/schemas/Status"
-        response:
-          additionalProperties:
-            description: Properties of the object. Contains field @type with type URL.
-          description: If the script function returns successfully, this field contains an ExecutionResponse object with the function's return value.
-          type: object
       type: object
     Project:
       description: The script project resource.
@@ -1051,48 +705,6 @@ components:
           description: When the script was last updated.
           format: google-datetime
           type: string
-      type: object
-    Status:
-      description: If a `run` call succeeds but the script function (or Apps Script itself) throws an exception, the response body's error field contains this `Status` object.
-      properties:
-        code:
-          description: "The status code. For this API, this value either: - 10, indicating a `SCRIPT_TIMEOUT` error, - 3, indicating an `INVALID_ARGUMENT` error, or - 1, indicating a `CANCELLED` execution. "
-          format: int32
-          type: integer
-        details:
-          description: An array that contains a single ExecutionError object that provides information about the nature of the error.
-          items:
-            additionalProperties:
-              description: Properties of the object. Contains field @type with type URL.
-            type: object
-          type: array
-        message:
-          description: A developer-facing error message, which is in English. Any user-facing error message is localized and sent in the details field, or localized by the client.
-          type: string
-      type: object
-    UpdateDeploymentRequest:
-      description: Request with deployment information to update an existing deployment.
-      properties:
-        deploymentConfig:
-          $ref: "#/components/schemas/DeploymentConfig"
-      type: object
-    Version:
-      description: A resource representing a script project version. A version is a "snapshot" of a script project and is similar to a read-only branched release. When creating deployments, the version to use must be specified.
-      properties:
-        createTime:
-          description: When the version was created.
-          format: google-datetime
-          type: string
-        description:
-          description: The description for this version.
-          type: string
-        scriptId:
-          description: The script project's Drive ID.
-          type: string
-        versionNumber:
-          description: The incremental ID that is created by Apps Script when a version is created. This is system assigned number and is immutable once created.
-          format: int32
-          type: integer
       type: object
     ClientEncryptionDetails:
       description: Details about the client-side encryption applied to the file.

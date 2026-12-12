@@ -4,9 +4,4 @@ inverseOperationIds:
   - script.projects.get
   - script.projects.getContent
   - script.projects.updateContent
-  - script.projects.versions.create
-  - script.projects.deployments.list
-  - script.projects.deployments.create
-  - script.projects.deployments.update
-  - script.scripts.run
   - script.processes.listScriptProcesses

@@ -27,8 +27,6 @@ export interface Env {
   OAUTH_PROVIDER: OAuthHelpers;
   GOOGLE_OAUTH_CLIENT_ID: string;
   GOOGLE_OAUTH_CLIENT_SECRET: string;
-  /** Scopes of the scripts run_apps_script_function may run; see google.ts. */
-  APPS_SCRIPT_RUN_SCOPES?: string;
 }
 
 /** Stored encrypted in the grant; never part of an access token. */
@@ -62,7 +60,7 @@ function consentPage(details: ConsentDescription, handle: string): string {
   const origin = details.clientDomain
     ? `Published by <strong>${escape(details.clientDomain)}</strong>.`
     : "This app registered itself; its name is not verified.";
-  return `<p><strong>${escape(details.clientName)}</strong> wants to manage your Gmail filters and Apps Script projects, and run your scripts.</p>
+  return `<p><strong>${escape(details.clientName)}</strong> wants to manage your Gmail filters and Apps Script projects.</p>
 <p>${origin} Access will be sent to <strong>${escape(details.redirectHost)}</strong>.</p>
 ${details.redirectIsLoopback ? "<p><strong>This sends access to an app on your computer.</strong> Continue only if you just started signing in from it.</p>" : ""}
 <p>Next, Google asks you to sign in and allow access to Gmail settings.</p>

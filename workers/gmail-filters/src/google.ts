@@ -6,31 +6,24 @@ const userinfoUrl = "https://openidconnect.googleapis.com/v1/userinfo";
 const revokeUrl = "https://oauth2.googleapis.com/revoke";
 /** Read, create and delete filters only; narrower than gmail.settings.basic. */
 export const gmailScope = "https://www.googleapis.com/auth/gmail.settings.filters";
-/** Manage Apps Script projects and read their executions; list them through Drive metadata. */
+/**
+ * Manage Apps Script code and read executions; list projects through Drive
+ * metadata. The connector never runs scripts, so it needs none of their scopes.
+ */
 export const appsScriptScopes = [
   "https://www.googleapis.com/auth/script.projects",
-  "https://www.googleapis.com/auth/script.deployments",
   "https://www.googleapis.com/auth/script.processes",
   "https://www.googleapis.com/auth/drive.metadata.readonly",
 ];
-const googleScope = /^https:\/\/(www\.googleapis\.com\/auth\/[a-z0-9._-]+|mail\.google\.com\/)$/;
 
 export interface GoogleConfig {
   GOOGLE_OAUTH_CLIENT_ID: string;
   GOOGLE_OAUTH_CLIENT_SECRET: string;
-  /**
-   * Space-separated scopes that scripts run through run_apps_script_function use
-   * (Apps Script's execution API needs every scope the script itself needs).
-   */
-  APPS_SCRIPT_RUN_SCOPES?: string;
 }
 
 /** Every scope the connector asks Google for. */
-export function requestedScopes(config: GoogleConfig): string[] {
-  const run = (config.APPS_SCRIPT_RUN_SCOPES ?? "").split(/\s+/).filter(Boolean);
-  const invalid = run.find((scope) => !googleScope.test(scope));
-  if (invalid) throw new Error("APPS_SCRIPT_RUN_SCOPES contains an invalid scope: " + invalid);
-  return [...new Set(["openid", "email", gmailScope, ...appsScriptScopes, ...run])];
+export function requestedScopes(): string[] {
+  return ["openid", "email", gmailScope, ...appsScriptScopes];
 }
 
 export interface GoogleTokens {
@@ -53,7 +46,7 @@ export function googleAuthorizeUrl(
     client_id: config.GOOGLE_OAUTH_CLIENT_ID,
     redirect_uri: options.redirectUri,
     response_type: "code",
-    scope: requestedScopes(config).join(" "),
+    scope: requestedScopes().join(" "),
     // A refresh token is only returned with offline access, and reliably only with a fresh consent.
     access_type: "offline",
     prompt: "consent",
