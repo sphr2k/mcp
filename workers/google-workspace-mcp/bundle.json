@@ -1,0 +1,4 @@
+{
+  "zip": true,
+  "filesystem": ["googleapiclient", "certifi", "httplib2"]
+}

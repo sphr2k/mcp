@@ -35,6 +35,7 @@ export interface BuildOptions {
 const controllerFiles = [
   "scripts/build-workers.ts",
   "scripts/build-python-worker.ts",
+  "scripts/zip-python-modules.py",
   "scripts/sync-python-upstreams.ts",
   "src/cli/cloudflare-build.ts",
   "src/cli/reconcile.ts",

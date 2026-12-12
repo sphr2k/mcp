@@ -6,8 +6,16 @@ GOOGLE_OAUTH_CLIENT_SECRET, OAUTH_JWT_SIGNING_KEY (signs the proxy's own
 tokens and derives the storage encryption key; rotating it signs everyone out).
 """
 
+import os
+import sys
 import traceback
 from urllib.parse import urlsplit
+
+# The release packs pure-Python packages into python_modules.zip (bundle.json);
+# Cloudflare accepts only about 1000 files per upload. Absent in local dev.
+_ZIP = os.path.join(os.path.dirname(__file__), "python_modules.zip")
+if os.path.exists(_ZIP) and _ZIP not in sys.path:
+    sys.path.insert(0, _ZIP)
 
 from workers import Response, WorkerEntrypoint, asgi
 

@@ -99,3 +99,40 @@ test("a Python standalone Worker is declared and size-checked", async () => {
     "over the 64 MiB Worker limit",
   );
 });
+
+test("pure-Python packages are zipped; native and path-reading ones stay files", () => {
+  const { execFileSync } = require("node:child_process") as typeof import("node:child_process");
+  const root = mkdtempSync(join(tmpdir(), "zip-modules-"));
+  try {
+    const modules = join(root, "python_modules");
+    const write = (path: string, text = "x = 1\n") => {
+      mkdirSync(join(modules, path, ".."), { recursive: true });
+      writeFileSync(join(modules, path), text);
+    };
+    write("pure/__init__.py");
+    write("pure/README.md", "docs");
+    write("pure-1.0.dist-info/METADATA", "Name: pure\n");
+    write("native/__init__.py");
+    write("native/_ext.cpython-314-wasm32-emscripten.so", "\0");
+    write("pathy/__init__.py");
+    write("pathy/data.json", "{}");
+    const out = join(root, "modules.zip");
+    const zipped = JSON.parse(
+      execFileSync("python3", ["scripts/zip-python-modules.py", modules, out, "pathy"], {
+        encoding: "utf8",
+      }),
+    );
+    expect(zipped).toEqual(["pure", "pure-1.0.dist-info"]);
+    const names = execFileSync(
+      "python3",
+      ["-c", "import sys, zipfile; print(sorted(zipfile.ZipFile(sys.argv[1]).namelist()))", out],
+      { encoding: "utf8" },
+    );
+    expect(names).toContain("pure/__init__.py");
+    expect(names).toContain("pure-1.0.dist-info/METADATA");
+    expect(names).not.toContain("README.md");
+    expect(names).not.toContain("native");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
