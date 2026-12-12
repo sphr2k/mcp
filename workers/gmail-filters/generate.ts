@@ -53,6 +53,8 @@ run(bin("openapi-format"), [
   join(root, "openapi.yaml"),
   "--no-sort",
 ]);
+// The Worker build snapshots this directory; leave no intermediates behind.
+rmSync(build, { recursive: true, force: true });
 
 const scratch = mkdtempSync(join(tmpdir(), "gmail-filters-"));
 try {
