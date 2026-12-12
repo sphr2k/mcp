@@ -2,7 +2,6 @@ import { expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -12,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { assembleWorkerOci } from "../scripts/assemble-worker-oci";
 import { packageWorkerSpdx } from "../scripts/package-worker-spdx";
 import { writePrebuiltWorker } from "../scripts/package-worker-set";
@@ -20,16 +19,20 @@ import { buildOriginFile } from "../scripts/worker-build-origin";
 
 const withSyft = process.env.WORKER_SPDX_TEST === "1" ? test : test.skip;
 const names = ["fresh-worker", "stable-worker"];
+const dependency = "fixture-lock-dependency";
 const sha256 = (bytes: Buffer) => "sha256:" + createHash("sha256").update(bytes).digest("hex");
 
-async function stage(root: string, revision: string, freshContent: string) {
+function lockAt(checkout: string, revision: string, name: string) {
+  return execFileSync("git", ["cat-file", "blob", `${revision}:workers/${name}/bun.lock`], {
+    cwd: checkout,
+  });
+}
+
+async function stage(checkout: string, root: string, revision: string) {
   const workers = Object.fromEntries(
     names.map((name) => {
-      const body = `export default { fetch: () => new Response("${name === names[0] ? freshContent : "same"}") };`;
-      return [
-        name,
-        { body, buildKey: createHash("sha256").update(name).update(body).digest("hex") },
-      ];
+      const body = `export default { fetch: () => new Response("${name}") };`;
+      return [name, { body, buildKey: sha256(lockAt(checkout, revision, name)).slice(7) }];
     }),
   );
   for (const [name, { body }] of Object.entries(workers)) {
@@ -64,11 +67,10 @@ async function stage(root: string, revision: string, freshContent: string) {
 }
 
 withSyft(
-  "scans pinned lock and bundle bytes for fresh Workers only",
+  "issues current SPDX for a new build key even if the Worker bytes are unchanged",
   async () => {
     const dir = mkdtempSync(join(tmpdir(), "gateway-spdx-test-"));
     const checkout = join(dir, "source");
-    const owner = resolve(import.meta.dir, "..");
     const git = (...args: string[]) =>
       execFileSync("git", args, {
         cwd: checkout,
@@ -88,14 +90,26 @@ withSyft(
         "-qm",
         message,
       );
+    const writeInputs = (name: string, version: string) => {
+      const source = join(checkout, "workers", name);
+      mkdirSync(source, { recursive: true });
+      const dependencies = { [dependency]: version };
+      writeFileSync(
+        join(source, "package.json"),
+        JSON.stringify({ name, version: "0.0.0", dependencies }),
+      );
+      writeFileSync(
+        join(source, "bun.lock"),
+        JSON.stringify({
+          lockfileVersion: 1,
+          workspaces: { "": { name, dependencies } },
+          packages: { [dependency]: [`${dependency}@${version}`, "", {}] },
+        }),
+      );
+    };
     try {
       mkdirSync(join(checkout, "config"), { recursive: true });
-      for (const name of names) {
-        const source = join(checkout, "workers", name);
-        mkdirSync(source, { recursive: true });
-        for (const file of ["package.json", "bun.lock"])
-          copyFileSync(join(owner, "workers/welo", file), join(source, file));
-      }
+      for (const name of names) writeInputs(name, "1.0.0");
       writeFileSync(
         join(checkout, "config/build.yaml"),
         JSON.stringify({
@@ -120,24 +134,35 @@ withSyft(
       git("add", ".");
       commit("fixture predecessor");
       const predecessor = git("rev-parse", "HEAD");
-      commit("fixture current");
+      writeInputs(names[0], "1.1.0");
+      git("add", "workers/" + names[0]);
+      commit("update a locked dependency without changing the bundled module");
       const current = git("rev-parse", "HEAD");
       const oldStage = join(dir, "old-stage");
       const oldLayout = join(dir, "old-layout");
       const freshStage = join(dir, "fresh-stage");
       const freshLayout = join(dir, "fresh-layout");
-      await stage(oldStage, predecessor, "previous");
-      await stage(freshStage, current, "fresh");
+      await stage(checkout, oldStage, predecessor);
+      await stage(checkout, freshStage, current);
       const old = await assembleWorkerOci(oldStage, oldLayout, names, predecessor);
       const fresh = await assembleWorkerOci(freshStage, freshLayout, names, current, {
         layout: oldLayout,
         receiptDigest: old.receiptDigest,
       });
+      const previousWorker = old.receipt.workers[names[0]];
+      const freshWorker = fresh.receipt.workers[names[0]];
+      expect(freshWorker.manifest).toEqual(previousWorker.manifest);
+      expect(freshWorker.layer).toEqual(previousWorker.layer);
+      expect(freshWorker.buildKey).not.toBe(previousWorker.buildKey);
+      expect(freshWorker.build.sourceRevision).toBe(current);
+      expect(freshWorker.reused).toBe(false);
+      expect(fresh.receipt.workers[names[1]]).toEqual({
+        ...old.receipt.workers[names[1]],
+        reused: true,
+      });
       const assembly = { layout: freshLayout, receiptDigest: fresh.receiptDigest };
       const relativeLock = "workers/fresh-worker/bun.lock";
-      const expectedLock = sha256(
-        execFileSync("git", ["cat-file", "blob", `${current}:${relativeLock}`], { cwd: checkout }),
-      );
+      const expectedLock = sha256(lockAt(checkout, current, names[0]));
       // The dirty worktree copy must not be cataloged.
       writeFileSync(join(checkout, relativeLock), "https://fixture:dummy@example.com");
 
@@ -149,8 +174,9 @@ withSyft(
       const index = JSON.parse(readFileSync(join(output, "spdx-index.json"), "utf8"));
       expect(index.sourceRevision).toBe(current);
       expect(index.generated[names[0]]).toMatchObject({
-        manifestDigest: fresh.receipt.workers[names[0]].manifest.digest,
-        layerDigest: fresh.receipt.workers[names[0]].layer.digest,
+        manifestDigest: freshWorker.manifest.digest,
+        layerDigest: freshWorker.layer.digest,
+        buildKey: freshWorker.buildKey,
         reportDigest: sha256(report),
         inputs: { [relativeLock]: expectedLock },
       });
@@ -158,11 +184,14 @@ withSyft(
       const payload = JSON.parse(report.toString());
       expect(payload.spdxVersion).toBe("SPDX-2.3");
       expect(payload.creationInfo.creators).toContain("Tool: syft-1.57.2");
-      expect(
-        payload.packages.some((pkg: { sourceInfo?: string }) =>
-          pkg.sourceInfo?.includes("input/bun.lock"),
-        ),
-      ).toBe(true);
+      const lockedDependencies = payload.packages.filter(
+        (pkg: { name: string }) => pkg.name === dependency,
+      );
+      expect(lockedDependencies).toHaveLength(1);
+      expect(lockedDependencies[0]).toMatchObject({
+        versionInfo: "1.1.0",
+        sourceInfo: expect.stringContaining("input/bun.lock"),
+      });
 
       const denied = join(dir, "denied");
       const digest = fresh.receipt.workers[names[0]].layer.digest.slice(7);
@@ -178,7 +207,7 @@ withSyft(
       const invalid = git("rev-parse", "HEAD");
       const invalidStage = join(dir, "invalid-stage");
       const invalidLayout = join(dir, "invalid-layout");
-      await stage(invalidStage, invalid, "invalid");
+      await stage(checkout, invalidStage, invalid);
       const malformed = await assembleWorkerOci(invalidStage, invalidLayout, names, invalid);
       expect(() =>
         packageWorkerSpdx(
