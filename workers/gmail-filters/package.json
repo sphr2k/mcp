@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "test": "bun test",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "generate": "bun generate.ts",
     "discovery": "for api in gmail/v1 script/v1 drive/v3; do curl -sf https://www.googleapis.com/discovery/v1/apis/$api/rest | jq -S . > openapi/discovery/$(echo $api | tr / .).json; done"
   },

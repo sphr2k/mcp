@@ -6,7 +6,8 @@
   "type": "module",
   "scripts": {
     "generate": "bun generate.ts",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test": "bun test"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",
