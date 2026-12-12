@@ -362,6 +362,16 @@ test("a redirect from Google is refused instead of followed", async () => {
   expect(fetcher("https://oauth2.googleapis.com/token")).rejects.toThrow("Unexpected redirect");
 });
 
+test("every Gmail upstream call carries a timeout signal", async () => {
+  const { withoutRedirects } = await import("./gmail");
+  let signal: AbortSignal | null | undefined;
+  await withoutRedirects(async (_url, init) => {
+    signal = init?.signal;
+    return new Response("{}");
+  })("https://gmail.googleapis.com/gmail/v1/users/me/labels");
+  expect(signal).toBeInstanceOf(AbortSignal);
+});
+
 test("replace creates and reads back the new filter before deleting the old one", async () => {
   const { replaceFilter } = await import("./replace");
   const calls: string[] = [];

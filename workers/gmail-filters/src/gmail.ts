@@ -9,7 +9,12 @@ export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
  */
 export function withoutRedirects(fetcher: Fetch): Fetch {
   return async (url, init) => {
-    const response = await fetcher(url, { ...init, redirect: "manual" });
+    // A caller-supplied signal wins; otherwise every upstream call gets a 10 s bound.
+    const response = await fetcher(url, {
+      signal: AbortSignal.timeout(10_000),
+      ...init,
+      redirect: "manual",
+    });
     if (response.status >= 300 && response.status < 400) {
       throw new Error("Unexpected redirect from " + new URL(url).host);
     }

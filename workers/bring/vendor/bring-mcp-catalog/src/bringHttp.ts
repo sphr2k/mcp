@@ -31,12 +31,8 @@ export type BringResponse = {
   text: string;
 };
 
-/** Tomcat answers unknown routes with an HTML error page rather than JSON. */
-function describe(text: string): string {
-  const status = text.match(/HTTP Status \d+ [-–] [^<]+/);
-  if (status) return status[0];
-  return text.slice(0, 300);
-}
+/** Every upstream call is bounded: 10 s, never retried automatically. */
+const UPSTREAM_TIMEOUT_MS = 10_000;
 
 async function request(
   headers: BringHeaders,
@@ -50,11 +46,23 @@ async function request(
     requestHeaders['Content-Type'] = contentType;
   }
 
-  const res = await fetch(`${BRING_API_BASE}${path}`, {
-    method,
-    headers: requestHeaders,
-    body: body as BodyInit | undefined,
-  });
+  // Authenticated call: never follow a redirect (the credentials would travel
+  // with it). Workers' fetch has no redirect: "error", so a 3xx is rejected here.
+  let res: Response;
+  try {
+    res = await fetch(`${BRING_API_BASE}${path}`, {
+      method,
+      headers: requestHeaders,
+      body: body as BodyInit | undefined,
+      redirect: 'manual',
+      signal: AbortSignal.timeout(UPSTREAM_TIMEOUT_MS),
+    });
+  } catch {
+    throw new Error(`Bring! API ${method} /${path} failed (no response or timed out)`);
+  }
+  if (res.status >= 300 && res.status < 400) {
+    throw new Error(`Bring! API ${method} /${path} failed (unexpected redirect ${res.status})`);
+  }
   const text = await res.text();
 
   let data: unknown = null;
@@ -67,7 +75,7 @@ async function request(
   }
 
   if (!res.ok) {
-    throw new Error(`Bring! API ${method} /${path} failed (${res.status}): ${describe(text)}`);
+    throw new Error(`Bring! API ${method} /${path} failed (${res.status})`);
   }
 
   return { status: res.status, ok: res.ok, data, text };

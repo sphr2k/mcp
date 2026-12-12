@@ -57,6 +57,7 @@ export function episodeLinks(episode: CatalogEpisode) {
 
 export async function transcriptCatalog(podcast: Podcast) {
   for (const host of ["podcast-api.pocketcasts.com", "cache.pocketcasts.com"]) {
+    // Public, unauthenticated catalog: following redirects is allowed here and sends no credentials.
     const response = await fetch(`https://${host}/mobile/show_notes/full/${podcast.uuid}`, {
       redirect: "follow",
       signal: AbortSignal.timeout(8000),

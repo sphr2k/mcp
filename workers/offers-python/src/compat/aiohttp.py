@@ -3,6 +3,7 @@
 ALDI upstream is asynchronous but calls aiohttp rather than Workers fetch.
 Keep the upstream import unchanged by installing this module as aiohttp.
 """
+import asyncio
 import sys
 import types
 from workers import fetch
@@ -18,8 +19,9 @@ class ClientTimeout:
 
 
 class _Request:
-    def __init__(self, url, headers=None, **kwargs):
+    def __init__(self, url, headers=None, timeout=None, **kwargs):
         self.url = url
+        self.timeout = timeout
         self.headers = headers or {}
 
     async def __aenter__(self):
@@ -39,7 +41,15 @@ class _Request:
         if not allowed:
             raise ClientError(f"Upstream host not allowed: {host}")
         try:
-            self.response = await fetch(self.url, headers=self.headers)
+            # Public, unauthenticated catalogue pages: redirects are followed
+            # (the default); the wait is bounded (default 10 s, at most 30 s).
+            total = getattr(self.timeout, "total", None)
+            seconds = min(total, 30) if isinstance(total, (int, float)) and total > 0 else 10
+            # One deadline for headers and body (text()/json() use the rest).
+            self.deadline = asyncio.get_running_loop().time() + seconds
+            self.response = await asyncio.wait_for(
+                fetch(self.url, headers=self.headers), seconds
+            )
         except Exception as exc:
             raise ClientError("Upstream request failed") from exc
         self.status = self.response.status
@@ -48,11 +58,20 @@ class _Request:
     async def __aexit__(self, *args):
         return False
 
+    def _remaining(self):
+        return max(0.0, self.deadline - asyncio.get_running_loop().time())
+
     async def text(self):
-        return await self.response.text()
+        try:
+            return await asyncio.wait_for(self.response.text(), self._remaining())
+        except asyncio.TimeoutError as exc:
+            raise ClientError("Upstream request failed") from exc
 
     async def json(self):
-        return await self.response.json()
+        try:
+            return await asyncio.wait_for(self.response.json(), self._remaining())
+        except asyncio.TimeoutError as exc:
+            raise ClientError("Upstream request failed") from exc
 
 
 class ClientSession:

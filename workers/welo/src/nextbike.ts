@@ -46,6 +46,7 @@ const feedSchema = z.object({
 async function fetchFeed(params: Record<string, string>) {
   const url = new URL(mapsUrl);
   url.search = new URLSearchParams(params).toString();
+  // Public, unauthenticated feed: following redirects is allowed here and sends no credentials.
   const response = await fetch(url, { signal: AbortSignal.timeout(8000) });
   if (!response.ok) throw new Error("Nextbike map feed unavailable");
   return feedSchema.parse(await response.json()).countries;
@@ -100,6 +101,7 @@ const vehicleFeed = z.object({
 async function readTypes(domain: string) {
   const types = new Map(knownTypes);
   try {
+    // Public, unauthenticated feed: following redirects is allowed here and sends no credentials.
     const response = await fetch(
       `https://gbfs.nextbike.net/maps/gbfs/v2/nextbike_${domain}/en/vehicle_types.json`,
       { signal: AbortSignal.timeout(3000) },
