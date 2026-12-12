@@ -4,7 +4,8 @@ const authorizeUrl = "https://accounts.google.com/o/oauth2/v2/auth";
 const tokenUrl = "https://oauth2.googleapis.com/token";
 const userinfoUrl = "https://openidconnect.googleapis.com/v1/userinfo";
 const revokeUrl = "https://oauth2.googleapis.com/revoke";
-export const gmailScope = "https://www.googleapis.com/auth/gmail.settings.basic";
+/** Read, create and delete filters only; narrower than gmail.settings.basic. */
+export const gmailScope = "https://www.googleapis.com/auth/gmail.settings.filters";
 /** Manage Apps Script projects and read their executions; list them through Drive metadata. */
 export const appsScriptScopes = [
   "https://www.googleapis.com/auth/script.projects",
@@ -53,8 +54,6 @@ export function googleAuthorizeUrl(
     redirect_uri: options.redirectUri,
     response_type: "code",
     scope: requestedScopes(config).join(" "),
-    // Keep scopes granted earlier, so adding Apps Script does not drop Gmail settings.
-    include_granted_scopes: "true",
     // A refresh token is only returned with offline access, and reliably only with a fresh consent.
     access_type: "offline",
     prompt: "consent",

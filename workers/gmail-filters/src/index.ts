@@ -145,7 +145,7 @@ export function createWorker(unsafeFetch: Fetch = (url, init) => fetch(url, init
       return page("Access refused", `<p>${escape(message)}</p>`, 403, headers);
     };
     if (!google.scope.includes(gmailScope))
-      return refuse("Allow access to Gmail settings to use this connector.");
+      return refuse("Allow access to your Gmail filters to use this connector.");
     if (!google.refreshToken)
       return refuse("Google returned no refresh token. Remove the app's access and try again.");
     const props: GrantProps = {

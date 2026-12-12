@@ -5,7 +5,7 @@ import { createWorker, type Env } from "./index";
 const origin = "https://mcp-gmail-filters.example.workers.dev";
 const redirectUri = "https://client.example/callback";
 const filtersUrl = "https://gmail.googleapis.com/gmail/v1/users/me/settings/filters";
-const gmailScope = "https://www.googleapis.com/auth/gmail.settings.basic";
+const gmailScope = "https://www.googleapis.com/auth/gmail.settings.filters";
 const runScopes = "https://mail.google.com/ https://www.googleapis.com/auth/script.scriptapp";
 
 /** In-memory KV with the subset the OAuth provider uses. */
@@ -197,7 +197,8 @@ async function authorize({ send }: ReturnType<typeof setup>) {
     ...runScopes.split(" "),
   ])
     expect(scopes).toContain(scope);
-  expect(google.searchParams.get("include_granted_scopes")).toBe("true");
+  // Only the requested scopes; earlier, broader grants are not carried over.
+  expect(google.searchParams.has("include_granted_scopes")).toBe(false);
   expect(google.searchParams.get("access_type")).toBe("offline");
   expect(google.searchParams.get("prompt")).toBe("consent");
   expect(google.searchParams.has("login_hint")).toBe(false);
