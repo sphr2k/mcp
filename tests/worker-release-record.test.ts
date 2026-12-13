@@ -169,7 +169,21 @@ withValidator(
         runAttempt: "1",
       };
       const names = configuredWorkerNames(root).sort();
-      expect(names).toHaveLength(8);
+      const releasePolicy = JSON.parse(
+        execFileSync(
+          "jq",
+          [
+            "-cne",
+            "--arg",
+            "ci",
+            qualification.revision,
+            "-f",
+            join(repo, ".github/worker-policy.jq"),
+          ],
+          { encoding: "utf8" },
+        ),
+      );
+      expect(names).toEqual(Object.keys(releasePolicy.components).sort());
       const reused = names[0];
       const fresh = names[1];
       const oldStage = join(dir, "old-stage");
