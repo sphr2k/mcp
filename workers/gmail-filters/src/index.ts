@@ -115,6 +115,8 @@ export function createWorker(unsafeFetch: Fetch = (url, init) => fetch(url, init
         includeLabels: Boolean(
           env.GMAIL_RULES_OWNER && env.GMAIL_RULES_SCRIPT_ID && env.GMAIL_RULES_PREVIEW_KEY,
         ),
+        includeMail: env.GMAIL_RULES_MAIL_TOOLS === "true",
+        includeLogging: Boolean(env.GMAIL_RULES_LOG_PROJECT),
       }),
     );
     return new Response(null, { status: 302, headers });
@@ -249,6 +251,8 @@ export function createWorker(unsafeFetch: Fetch = (url, init) => fetch(url, init
           GMAIL_RULES_OWNER: env.GMAIL_RULES_OWNER,
           GMAIL_RULES_SCRIPT_ID: env.GMAIL_RULES_SCRIPT_ID,
           GMAIL_RULES_PREVIEW_KEY: env.GMAIL_RULES_PREVIEW_KEY,
+          GMAIL_RULES_MAIL_TOOLS: env.GMAIL_RULES_MAIL_TOOLS,
+          GMAIL_RULES_LOG_PROJECT: env.GMAIL_RULES_LOG_PROJECT,
           DESIRED_RULES_EMAIL: email,
           [desiredRulesFetch]: fetcher,
         },

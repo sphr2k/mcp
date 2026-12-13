@@ -448,7 +448,7 @@ paths:
       security:
         - google: []
       operationId: preview_gmail_desired_rules
-      description: Preview one add, update or remove. Show the rule diff and Gmail plan before asking the user to confirm publication.
+      description: Preview a single rule edit or replace the entire rules.yaml. Use replace_all to reconcile a complete desired revision with existing live Gmail filters. Show the rule diff and live Gmail plan before asking the user to confirm publication.
       x-mcp-annotations:
         destructiveHint: false
       requestBody:
@@ -488,6 +488,224 @@ paths:
       responses:
         "200":
           description: Publication status and verified revision for each destination.
+  /backfill/preview:
+    post:
+      servers:
+        - url: https://gmail-desired-rules.invalid
+      security:
+        - google: []
+      operationId: preview_gmail_backfill
+      description: Dry run backfill on existing mail for the selected rules. Reports matches, labels, archive counts and sample IDs. Present the preview before publishing.
+      x-mcp-annotations:
+        readOnlyHint: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                rules:
+                  type: array
+                  minItems: 1
+                  maxItems: 200
+                  uniqueItems: true
+                  items:
+                    type: string
+                archive:
+                  type: boolean
+                  description: Also remove Inbox for applicable archive rules. Defaults to false.
+      responses:
+        "200":
+          description: Rule counts and a preview ID.
+  /backfill/publish:
+    post:
+      servers:
+        - url: https://gmail-desired-rules.invalid
+      security:
+        - google: []
+      operationId: publish_gmail_backfill
+      description: Apply a confirmed backfill preview to the reviewed messages. Retry the same ID to finish a partial run. Only adds user or TTL labels and optionally removes Inbox.
+      x-mcp-annotations:
+        destructiveHint: true
+        idempotentHint: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreviewConfirmation"
+      responses:
+        "200":
+          description: Backfill status and number of messages updated.
+  /messages/list:
+    post:
+      servers:
+        - url: https://gmail-desired-rules.invalid
+      security:
+        - google: []
+      operationId: list_gmail_messages
+      description: List Gmail message metadata and a bounded snippet. Continue the same query with next_cursor as since_cursor.
+      x-mcp-annotations:
+        readOnlyHint: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                query:
+                  type: string
+                  maxLength: 2000
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 100
+                since_cursor:
+                  type: string
+                  maxLength: 128000
+      responses:
+        "200":
+          description: Selected message fields and a cursor when more messages remain.
+  /messages/labels:
+    post:
+      servers:
+        - url: https://gmail-desired-rules.invalid
+      security:
+        - google: []
+      operationId: modify_gmail_message_labels
+      description: Apply label changes to specific Gmail messages. Supports user labels, Inbox and Gmail categories. Never deletes or trashes a message.
+      x-mcp-annotations:
+        destructiveHint: true
+        idempotentHint: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - ids
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 1000
+                  items:
+                    type: string
+                    pattern: ^[A-Za-z0-9_-]+$
+                add:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                remove:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: Number of messages updated.
+  /labels:
+    get:
+      servers:
+        - url: https://gmail-desired-rules.invalid
+      security:
+        - google: []
+      operationId: list_gmail_labels
+      description: List Gmail label names, IDs and types for the configured mailbox.
+      x-mcp-annotations:
+        readOnlyHint: true
+      responses:
+        "200":
+          description: Gmail labels.
+  /ttl:
+    get:
+      servers:
+        - url: https://gmail-desired-rules.invalid
+      security:
+        - google: []
+      operationId: get_gmail_ttl_config
+      description: Read whether the Apps Script TTL runs in dry-run mode.
+      x-mcp-annotations:
+        readOnlyHint: true
+      responses:
+        "200":
+          description: TTL mode, revision and maximum trash count per run.
+  /ttl/preview:
+    post:
+      servers:
+        - url: https://gmail-desired-rules.invalid
+      security:
+        - google: []
+      operationId: preview_gmail_ttl_config
+      description: Preview a change to Apps Script TTL dry-run mode. Present the setting and obtain confirmation before publishing.
+      x-mcp-annotations:
+        readOnlyHint: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - dry_run
+              properties:
+                dry_run:
+                  type: boolean
+      responses:
+        "200":
+          description: Before and after TTL modes and a preview ID.
+  /ttl/publish:
+    post:
+      servers:
+        - url: https://gmail-desired-rules.invalid
+      security:
+        - google: []
+      operationId: publish_gmail_ttl_config
+      description: Publish a confirmed TTL mode preview. Disabling dry run lets future Apps Script TTL runs move messages to Trash under the existing safety checks.
+      x-mcp-annotations:
+        destructiveHint: true
+        idempotentHint: true
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PreviewConfirmation"
+      responses:
+        "200":
+          description: TTL mode verified by Apps Script readback.
+  /ttl/runs:
+    post:
+      servers:
+        - url: https://gmail-desired-rules.invalid
+      security:
+        - google: []
+      operationId: list_gmail_ttl_runs
+      description: Summarize recent daily Apps Script executions and available aggregate TTL counts.
+      x-mcp-annotations:
+        readOnlyHint: true
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                limit:
+                  type: integer
+                  minimum: 1
+                  maximum: 50
+      responses:
+        "200":
+          description: Execution statuses and available TTL telemetry.
 components:
   schemas:
     Filter:
@@ -1581,6 +1799,16 @@ components:
           readOnly: true
           type: string
       type: object
+    PreviewConfirmation:
+      type: object
+      additionalProperties: false
+      required:
+        - preview_id
+      properties:
+        preview_id:
+          type: string
+          minLength: 32
+          maxLength: 128000
     Change:
       type: object
       additionalProperties: false
@@ -1593,6 +1821,14 @@ components:
             - add
             - update
             - remove
+            - replace_all
+        yaml:
+          type: string
+          maxLength: 128000
+          description: The exact complete rules.yaml for replace_all. Preserve formatting and line endings.
+        include_criteria:
+          type: boolean
+          description: Include full filter criteria and changed criteria values when requested.
         name:
           type: string
           maxLength: 200

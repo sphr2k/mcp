@@ -2,6 +2,7 @@ import { createGmailClient, type Fetch } from "../gmail";
 import type { GFilter, GLabel, Plan } from "./core/plan";
 import { isUserLabel } from "./core/util";
 import type { ScriptFile } from "./project";
+import { RequestError } from "./rules";
 
 export interface Mailbox {
   filters: GFilter[];
@@ -15,6 +16,25 @@ export interface Google {
   createLabel(name: string): Promise<void>;
   createFilter(filter: Omit<GFilter, "id">): Promise<void>;
   deleteFilter(id: string): Promise<void>;
+}
+
+export function googleRequest(send: Fetch, token: string) {
+  return async (url: string, method = "GET", data?: unknown) => {
+    const response = await send(url, {
+      method,
+      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
+      body: data === undefined ? undefined : JSON.stringify(data),
+    });
+    if (response.status === 401 || response.status === 403) {
+      throw new RequestError(
+        403,
+        "Google denied this operation. Check access and reconnect Gmail Filters if consent changed.",
+      );
+    }
+    if (!response.ok)
+      throw new Error("Google API rejected the request (HTTP " + response.status + ").");
+    return response;
+  };
 }
 
 export async function applyPlan(google: Google, plan: Plan) {
@@ -46,16 +66,7 @@ export function googleApi(send: Fetch, token: string, scriptId: string): Google 
   const labels = "https://gmail.googleapis.com/gmail/v1/users/me/labels";
   const script =
     "https://script.googleapis.com/v1/projects/" + encodeURIComponent(scriptId) + "/content";
-  async function request(url: string, method = "GET", data?: unknown) {
-    const response = await send(url, {
-      method,
-      headers: { authorization: "Bearer " + token, "content-type": "application/json" },
-      body: data === undefined ? undefined : JSON.stringify(data),
-    });
-    if (!response.ok)
-      throw new Error("Google API rejected the request (HTTP " + response.status + ").");
-    return response;
-  }
+  const request = googleRequest(send, token);
   return {
     async readMailbox() {
       const [filters, labelResponse] = await Promise.all([gmail(token, "GET"), request(labels)]);
