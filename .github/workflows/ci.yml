@@ -12,6 +12,8 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
+    outputs:
+      policy: ${{ steps.release-policy.outputs.policy }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -30,6 +32,15 @@ jobs:
           ref: c2eec47ebaa8abfc00405dd516c299a5bc18aa2f # sphr2k/ci main
           path: .worker-release-ci
           persist-credentials: false
+      - id: release-policy
+        run: |
+          ci=$(git -C .worker-release-ci rev-parse HEAD)
+          policy=$(jq -cne --arg ci "$ci" -f .github/worker-policy.jq)
+          PYTHONPATH=.worker-release-ci/scripts/release python3 -B -c '
+          import continuous, sys
+          continuous.validate_policy("sphr2k/mcp", continuous.read_record(sys.stdin.buffer.read()))
+          ' <<< "$policy"
+          echo "policy=$policy" >> "$GITHUB_OUTPUT"
       - run: bun test tests/worker-release-record.test.ts
         env:
           WORKER_RELEASE_CI_CHECKOUT: ${{ github.workspace }}/.worker-release-ci
@@ -41,3 +52,38 @@ jobs:
       - run: bun test tests/worker-spdx.test.ts
         env:
           WORKER_SPDX_TEST: "1"
+
+  build:
+    needs: check
+    if: >-
+      github.event_name == 'push' && github.repository == 'sphr2k/mcp' &&
+      github.ref == 'refs/heads/main' && github.ref_protected && !github.event.repository.private
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: sphr2k/ci/.github/workflows/build-oci-packages.yml@c2eec47ebaa8abfc00405dd516c299a5bc18aa2f
+    with:
+      policy: ${{ needs.check.outputs.policy }}
+
+  qualify:
+    needs: [check, build]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: sphr2k/ci/.github/workflows/qualify-continuous.yml@c2eec47ebaa8abfc00405dd516c299a5bc18aa2f
+    with:
+      policy: ${{ needs.check.outputs.policy }}
+      record: ${{ needs.build.outputs.record }}
+
+  promote:
+    needs: [check, qualify]
+    permissions:
+      contents: read
+      packages: write
+      attestations: read
+    uses: sphr2k/ci/.github/workflows/release-continuous.yml@c2eec47ebaa8abfc00405dd516c299a5bc18aa2f
+    with:
+      policy: ${{ needs.check.outputs.policy }}
+      record-digest: ${{ needs.qualify.outputs.digest }}
