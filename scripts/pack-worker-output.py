@@ -2,6 +2,7 @@
 
 import gzip
 import json
+import shutil
 import sys
 import tarfile
 from pathlib import Path, PurePosixPath
@@ -77,5 +78,28 @@ def pack(root, name, destination):
                 tar.addfile(info, module)
 
 
+def unpack(layer, name, root):
+    seen = set()
+    total = 0
+    with tarfile.open(layer, "r|gz") as archive:
+        for member in archive:
+            path = member.name
+            require(member.isfile() and path not in seen and member.size >= 0)
+            require(path in (ROOT, WORKER) or (
+                path.startswith(BUNDLE) and module_path(path[len(BUNDLE):]) == path
+            ))
+            total += member.size
+            require(total <= 65 * 1024 * 1024)
+            seen.add(path)
+            destination = root / path
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with archive.extractfile(member) as source, destination.open("xb") as file:
+                shutil.copyfileobj(source, file)
+    output_files(root, name)
+
+
 if __name__ == "__main__":
-    pack(Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]))
+    if sys.argv[1] == "unpack":
+        unpack(Path(sys.argv[2]), sys.argv[3], Path(sys.argv[4]))
+    else:
+        pack(Path(sys.argv[1]), sys.argv[2], Path(sys.argv[3]))

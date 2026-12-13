@@ -15,6 +15,25 @@ export const buildOriginSchema = z.strictObject({
 });
 export type WorkerBuildOrigin = z.infer<typeof buildOriginSchema>;
 export const buildOriginFile = ".build-origin.json";
+export const buildKeySchema = z.string().regex(/^[a-f0-9]{64}$/);
+export const ociDigestSchema = z.string().regex(/^sha256:[a-f0-9]{64}$/);
+export const stagedWorkerSchema = z.strictObject({
+  buildKey: buildKeySchema,
+  build: buildOriginSchema,
+  reused: z
+    .strictObject({ manifestDigest: ociDigestSchema, layerDigest: ociDigestSchema })
+    .optional(),
+});
+export type StagedWorker = z.infer<typeof stagedWorkerSchema>;
+export const stagedBuildSchema = z.strictObject({
+  sourceRevision: revision,
+  cacheScope: z.string().min(1),
+  workers: z.record(z.string(), stagedWorkerSchema),
+});
+
+export function workerCacheScope() {
+  return `${process.platform}/${process.arch}/bun-${Bun.version}`;
+}
 
 export function workerSourceRevision(root: string) {
   return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();

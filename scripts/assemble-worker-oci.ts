@@ -13,7 +13,14 @@ import {
 import { dirname, join, resolve } from "node:path";
 import { z } from "zod";
 import { loadConfig } from "../src/cli/config";
-import { buildOriginFile, buildOriginSchema, workerSourceRevision } from "./worker-build-origin";
+import {
+  buildKeySchema,
+  buildOriginFile,
+  buildOriginSchema,
+  ociDigestSchema,
+  stagedBuildSchema,
+  workerSourceRevision,
+} from "./worker-build-origin";
 
 const artifactType = "application/vnd.mcp-gateway.worker-build-output.v1";
 const layerType = "application/vnd.mcp-gateway.worker-build-output.layer.v1.tar+gzip";
@@ -23,18 +30,23 @@ const emptyType = "application/vnd.oci.empty.v1+json";
 const refName = "org.opencontainers.image.ref.name";
 const receiptFile = "assembly.json";
 
-const digest = z.string().regex(/^sha256:[a-f0-9]{64}$/);
 const name = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
-const descriptor = z.object({ digest, size: z.number().int().positive(), mediaType: z.string() });
+const descriptor = z.object({
+  digest: ociDigestSchema,
+  size: z.number().int().positive(),
+  mediaType: z.string(),
+});
 const receiptSchema = z.strictObject({
-  schemaVersion: z.literal(1),
+  schemaVersion: z.literal(2),
   sourceRevision: buildOriginSchema.shape.sourceRevision,
+  cacheScope: z.string().min(1),
   workers: z.record(
     name,
     z.strictObject({
       manifest: descriptor.extend({ mediaType: z.literal(manifestType) }),
       layer: descriptor.extend({ mediaType: z.literal(layerType) }),
       build: buildOriginSchema,
+      buildKey: buildKeySchema,
       reused: z.boolean(),
     }),
   ),
@@ -49,7 +61,7 @@ const manifestSchema = z.object({
 
 type Receipt = z.infer<typeof receiptSchema>;
 type Descriptor = z.infer<typeof descriptor>;
-type Previous = { layout: string; receiptDigest: string };
+export type Previous = { layout: string; receiptDigest: string };
 
 function hash(bytes: Buffer) {
   return "sha256:" + createHash("sha256").update(bytes).digest("hex");
@@ -67,21 +79,29 @@ function verifiedBlob(layout: string, value: Descriptor) {
   return bytes;
 }
 
-function verifyWorker(layout: string, descriptor: Descriptor, layer: Descriptor) {
+export function verifiedWorkerLayer(layout: string, descriptor: Descriptor, layer: Descriptor) {
   const manifest = manifestSchema.parse(JSON.parse(verifiedBlob(layout, descriptor).toString()));
   const [storedLayer] = manifest.layers;
   if (storedLayer.digest !== layer.digest || storedLayer.size !== layer.size)
     throw new Error("Worker manifest names a different layer");
-  verifiedBlob(layout, storedLayer);
   if (verifiedBlob(layout, manifest.config).toString() !== "{}")
     throw new Error("Worker manifest config is not empty");
+  return verifiedBlob(layout, storedLayer);
 }
 
-function readPrevious(previous: Previous) {
+export function readPrevious(previous: Previous) {
   const bytes = readFileSync(join(previous.layout, receiptFile));
-  if (hash(bytes) !== digest.parse(previous.receiptDigest))
+  if (hash(bytes) !== ociDigestSchema.parse(previous.receiptDigest))
     throw new Error("Previous assembly receipt digest does not match");
-  return receiptSchema.parse(JSON.parse(bytes.toString()));
+  const parsed = receiptSchema.safeParse(JSON.parse(bytes.toString()));
+  if (!parsed.success) throw new Error("Previous receipt lacks verified portable build keys");
+  if (
+    Object.values(parsed.data.workers).some(
+      (worker) => !worker.reused && worker.build.sourceRevision !== parsed.data.sourceRevision,
+    )
+  )
+    throw new Error("Previous receipt has inconsistent build origin");
+  return parsed.data;
 }
 
 export async function assembleWorkerOci(
@@ -98,9 +118,11 @@ export async function assembleWorkerOci(
     throw new Error("Incomplete or unexpected staged Worker set");
   const origin = JSON.parse(readFileSync(join(staged, buildOriginFile), "utf8"));
   if (origin === null) throw new Error("Build the staged Worker set from a clean Git checkout");
-  const build = buildOriginSchema.parse(origin);
-  if (build.sourceRevision !== sourceRevision)
+  const stagedBuild = stagedBuildSchema.parse(origin);
+  if (stagedBuild.sourceRevision !== sourceRevision)
     throw new Error("Staged Worker source differs from checkout");
+  if (JSON.stringify(Object.keys(stagedBuild.workers).sort()) !== JSON.stringify(workers))
+    throw new Error("Incomplete or unexpected staged Worker build keys");
   const prior = previous && readPrevious(previous);
 
   const scratch = mkdtempSync(join(dirname(destination), ".worker-oci-"));
@@ -122,8 +144,16 @@ export async function assembleWorkerOci(
         throw new Error(label);
       }
     };
-    const result: Receipt = { schemaVersion: 1, sourceRevision, workers: {} };
+    const result: Receipt = {
+      schemaVersion: 2,
+      sourceRevision,
+      cacheScope: stagedBuild.cacheScope,
+      workers: {},
+    };
     for (const id of workers) {
+      const { build, buildKey, reused } = stagedBuild.workers[id];
+      if (!reused && build.sourceRevision !== sourceRevision)
+        throw new Error(`${id}: fresh Worker source differs from staged checkout`);
       local(
         "python3",
         [join(import.meta.dir, "pack-worker-output.py"), join(staged, id), id, layerFile],
@@ -131,10 +161,15 @@ export async function assembleWorkerOci(
       );
       const layer = describe(readFileSync(join(scratch, layerFile)), layerType);
       const candidate = prior?.workers[id];
-      if (previous && candidate && candidate.layer.digest === layer.digest) {
+      if (
+        previous &&
+        prior?.cacheScope === stagedBuild.cacheScope &&
+        candidate?.buildKey === buildKey &&
+        candidate.layer.digest === layer.digest
+      ) {
         if (candidate.layer.size !== layer.size)
           throw new Error(`${id}: previous layer size differs`);
-        verifyWorker(previous.layout, candidate.manifest, layer);
+        verifiedWorkerLayer(previous.layout, candidate.manifest, layer);
         local(
           "oras",
           [
@@ -167,9 +202,16 @@ export async function assembleWorkerOci(
           `${id}: unable to assemble local OCI Worker`,
         );
         const manifest = describe(readFileSync(join(scratch, manifestFile)), manifestType);
-        result.workers[id] = { manifest, layer, build, reused: false };
+        result.workers[id] = { manifest, layer, build, buildKey, reused: Boolean(reused) };
       }
-      verifyWorker(layout, result.workers[id].manifest, layer);
+      if (
+        reused &&
+        (reused.manifestDigest !== result.workers[id].manifest.digest ||
+          reused.layerDigest !== layer.digest ||
+          JSON.stringify(result.workers[id].build) !== JSON.stringify(build))
+      )
+        throw new Error(`${id}: restored Worker differs from its verified OCI artifact`);
+      verifiedWorkerLayer(layout, result.workers[id].manifest, layer);
     }
 
     // ORAS's index annotations depend on the input reference. Keep logical tags
