@@ -10,6 +10,7 @@ import {
   type TokenExchangeCallbackOptions,
 } from "@cloudflare/workers-oauth-provider";
 import { serveGenerated } from "./generated/adapter";
+import { desiredRulesFetch, type DesiredRulesConfig } from "./desired-rules/dispatch";
 import { withoutRedirects, type Fetch } from "./gmail";
 import {
   GoogleGrantError,
@@ -22,7 +23,7 @@ import {
   s256,
 } from "./google";
 
-export interface Env {
+export interface Env extends DesiredRulesConfig {
   OAUTH_KV: KVNamespace;
   OAUTH_PROVIDER: OAuthHelpers;
   GOOGLE_OAUTH_CLIENT_ID: string;
@@ -111,6 +112,9 @@ export function createWorker(unsafeFetch: Fetch = (url, init) => fetch(url, init
         redirectUri: new URL("/callback", request.url).toString(),
         state,
         codeChallenge: await s256(verifier),
+        includeLabels: Boolean(
+          env.GMAIL_RULES_OWNER && env.GMAIL_RULES_SCRIPT_ID && env.GMAIL_RULES_PREVIEW_KEY,
+        ),
       }),
     );
     return new Response(null, { status: 302, headers });
@@ -233,11 +237,22 @@ export function createWorker(unsafeFetch: Fetch = (url, init) => fetch(url, init
   };
 
   const apiHandler = {
-    async fetch(request: Request, _env: Env, ctx: ExecutionContext) {
-      const { googleAccessToken } = ctx.props as TokenProps;
+    async fetch(request: Request, env: Env, ctx: ExecutionContext) {
+      const { email, googleAccessToken } = ctx.props as TokenProps;
       // OAuth already verified the caller; the generated server gets a fresh
       // per-request bearer instead of the client's token.
-      return serveGenerated(request, {}, { GOOGLE_TOKEN: googleAccessToken });
+      return serveGenerated(
+        request,
+        {},
+        {
+          GOOGLE_TOKEN: googleAccessToken,
+          GMAIL_RULES_OWNER: env.GMAIL_RULES_OWNER,
+          GMAIL_RULES_SCRIPT_ID: env.GMAIL_RULES_SCRIPT_ID,
+          GMAIL_RULES_PREVIEW_KEY: env.GMAIL_RULES_PREVIEW_KEY,
+          DESIRED_RULES_EMAIL: email,
+          [desiredRulesFetch]: fetcher,
+        },
+      );
     },
   };
 

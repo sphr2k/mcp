@@ -39,14 +39,17 @@ export class GoogleGrantError extends Error {}
 
 export function googleAuthorizeUrl(
   config: GoogleConfig,
-  options: { redirectUri: string; state: string; codeChallenge: string },
+  options: { redirectUri: string; state: string; codeChallenge: string; includeLabels?: boolean },
 ): string {
   const url = new URL(authorizeUrl);
   url.search = new URLSearchParams({
     client_id: config.GOOGLE_OAUTH_CLIENT_ID,
     redirect_uri: options.redirectUri,
     response_type: "code",
-    scope: requestedScopes().join(" "),
+    scope: [
+      ...requestedScopes(),
+      ...(options.includeLabels ? ["https://www.googleapis.com/auth/gmail.labels"] : []),
+    ].join(" "),
     // A refresh token is only returned with offline access, and reliably only with a fresh consent.
     access_type: "offline",
     prompt: "consent",

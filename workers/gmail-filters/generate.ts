@@ -7,7 +7,8 @@
  * 2. openapi-format keeps the operations in openapi/<api>.filter.yaml and applies
  *    the overlays: common.overlay.yaml, then <api>.overlay.yaml (tool names,
  *    annotations, our input rules).
- * 3. openapi-merge-cli joins the APIs into openapi.yaml (committed for review).
+ * 3. openapi-merge-cli joins the Google APIs and the local Desired Rules
+ *    contract into openapi.yaml (committed for review).
  * 4. The repository-pinned openapi-mcp-generator builds the MCP server. Outbound
  *    calls are routed to dispatch() in src/api.ts.
  */

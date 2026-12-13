@@ -46,6 +46,7 @@ interface Google {
   refreshToken?: string | null;
   refreshError?: string;
   scope?: string;
+  scriptCode?: string;
 }
 
 /** Fake Google and Gmail endpoints; records calls without real network. */
@@ -92,6 +93,14 @@ function fakeGoogle(google: Google) {
       url.startsWith("https://www.googleapis.com/drive/v3/files")
     ) {
       seen[seen.length - 1].body = typeof init?.body === "string" ? init.body : undefined;
+      if (
+        google.scriptCode &&
+        url === "https://script.googleapis.com/v1/projects/fixture-script/content"
+      ) {
+        return Response.json({
+          files: [{ name: "Code", type: "SERVER_JS", source: google.scriptCode }],
+        });
+      }
       return Response.json({ upstream: url, method: init?.method ?? "GET" });
     }
     throw new Error("unexpected network: " + url);
@@ -99,7 +108,7 @@ function fakeGoogle(google: Google) {
   return { fetcher, seen };
 }
 
-function setup(google: Google = {}) {
+function setup(google: Google = {}, overrides: Partial<Env> = {}) {
   const { fetcher, seen } = fakeGoogle(google);
   // The generated MCP server reaches Gmail through the global fetch.
   globalThis.fetch = ((url: string | URL | Request, init?: RequestInit) =>
@@ -109,6 +118,7 @@ function setup(google: Google = {}) {
     OAUTH_KV: memoryKv(),
     GOOGLE_OAUTH_CLIENT_ID: "google-client",
     GOOGLE_OAUTH_CLIENT_SECRET: "google-secret",
+    ...overrides,
   } as unknown as Env;
   const ctx = {
     waitUntil() {},
@@ -145,7 +155,7 @@ async function pkce() {
 }
 
 /** Runs DCR, consent and the Google round trip; returns the client's callback URL. */
-async function authorize({ send }: ReturnType<typeof setup>) {
+async function authorize({ send }: ReturnType<typeof setup>, withLabels = false) {
   const registration = await send("/register", {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -194,6 +204,7 @@ async function authorize({ send }: ReturnType<typeof setup>) {
       "https://www.googleapis.com/auth/script.projects",
       "https://www.googleapis.com/auth/script.processes",
       "https://www.googleapis.com/auth/drive.metadata.readonly",
+      ...(withLabels ? ["https://www.googleapis.com/auth/gmail.labels"] : []),
     ].sort(),
   );
   // Only the requested scopes; earlier, broader grants are not carried over.
@@ -295,6 +306,43 @@ test("a Google account connects, calls tools and refreshes through Google", asyn
   expect(flow.seen.find((s) => s.body?.includes("grant_type=refresh_token"))?.body).toContain(
     "refresh_token=google-refresh",
   );
+});
+
+test("the existing MCP uses its verified OAuth grant to read Desired Rules from Apps Script", async () => {
+  const scriptCode = [
+    'var BUILD = {"commit":"old"};',
+    'var RULES = {"source":{"yaml_sha256":"test"},"managed_sha256":[],"rules":[{"name":"fixture-rule"}],"filters":[]};',
+  ].join("\n");
+  const flow = setup(
+    { scriptCode },
+    {
+      GMAIL_RULES_OWNER: "owner@example.com",
+      GMAIL_RULES_SCRIPT_ID: "fixture-script",
+      GMAIL_RULES_PREVIEW_KEY: "a".repeat(32),
+    },
+  );
+  const { callback, client_id, verifier } = await authorize(flow, true);
+  const code = new URL(callback.headers.get("location")!).searchParams.get("code")!;
+  const issued = await tokens(flow.send, {
+    grant_type: "authorization_code",
+    code,
+    client_id,
+    code_verifier: verifier,
+    redirect_uri: redirectUri,
+    resource: origin + "/mcp",
+  });
+  const response = await flow.send(
+    "/mcp",
+    mcp(issued.json.access_token, "tools/call", {
+      name: "list_gmail_desired_rules",
+      arguments: {},
+    }),
+  );
+  expect(await response.text()).toContain("fixture-rule");
+  expect(flow.seen.at(-1)).toMatchObject({
+    url: "https://script.googleapis.com/v1/projects/fixture-script/content",
+    auth: "Bearer google-access-1",
+  });
 });
 
 test("missing Gmail consent or refresh token is refused", async () => {

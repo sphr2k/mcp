@@ -155,10 +155,15 @@ workers:
         - nodejs_compat
         - global_fetch_strictly_public
       name: fixture-gmail-filters
+      vars:
+        GMAIL_RULES_OWNER: owner@example.invalid
+        GMAIL_RULES_SCRIPT_ID: fixture-script
       kv:
         OAUTH_KV:
           namespace: fixture-oauth-kv
       secrets:
+        GMAIL_RULES_PREVIEW_KEY:
+          env: FIXTURE_GMAIL_RULES_PREVIEW_KEY
         GOOGLE_OAUTH_CLIENT_ID:
           env: FIXTURE_GOOGLE_OAUTH_CLIENT_ID
         GOOGLE_OAUTH_CLIENT_SECRET:

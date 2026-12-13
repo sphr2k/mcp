@@ -1,8 +1,29 @@
 {
   "inputs": [
-    { "inputFile": "build/gmail.json", "dispute": { "prefix": "Gmail" } },
-    { "inputFile": "build/script.json", "dispute": { "prefix": "Script" } },
-    { "inputFile": "build/drive.json", "dispute": { "prefix": "Drive" } }
+    {
+      "inputFile": "build/gmail.json",
+      "dispute": {
+        "prefix": "Gmail"
+      }
+    },
+    {
+      "inputFile": "build/script.json",
+      "dispute": {
+        "prefix": "Script"
+      }
+    },
+    {
+      "inputFile": "build/drive.json",
+      "dispute": {
+        "prefix": "Drive"
+      }
+    },
+    {
+      "inputFile": "desired-rules.yaml",
+      "dispute": {
+        "prefix": "DesiredRules"
+      }
+    }
   ],
   "output": "build/merged.json"
 }
