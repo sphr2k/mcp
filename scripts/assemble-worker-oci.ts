@@ -22,7 +22,7 @@ import {
   workerSourceRevision,
 } from "./worker-build-origin";
 
-const artifactType = "application/vnd.mcp-gateway.worker-build-output.v1";
+export const artifactType = "application/vnd.mcp-gateway.worker-build-output.v1";
 const layerType = "application/vnd.mcp-gateway.worker-build-output.layer.v1.tar+gzip";
 const manifestType = "application/vnd.oci.image.manifest.v1+json";
 const indexType = "application/vnd.oci.image.index.v1+json";
@@ -63,6 +63,14 @@ type Receipt = z.infer<typeof receiptSchema>;
 type Descriptor = z.infer<typeof descriptor>;
 export type Previous = { layout: string; receiptDigest: string };
 
+export function configuredWorkerNames(root: string) {
+  const { config } = loadConfig(join(root, "config/build.yaml"));
+  return [
+    ...config.servers.flatMap((server) => (server.deployment === "managed" ? [server.id] : [])),
+    ...config.workers.map((worker) => worker.id),
+  ];
+}
+
 function hash(bytes: Buffer) {
   return "sha256:" + createHash("sha256").update(bytes).digest("hex");
 }
@@ -102,6 +110,24 @@ export function readPrevious(previous: Previous) {
   )
     throw new Error("Previous receipt has inconsistent build origin");
   return parsed.data;
+}
+
+function workerIndex(workers: Receipt["workers"]) {
+  return {
+    schemaVersion: 2,
+    mediaType: indexType,
+    manifests: Object.entries(workers).map(([id, { manifest }]) => ({
+      ...manifest,
+      artifactType,
+      annotations: { [refName]: id },
+    })),
+  };
+}
+
+export function verifyWorkerOciIndex(layout: string, receipt: Receipt) {
+  const actual = JSON.parse(readFileSync(join(layout, "index.json"), "utf8"));
+  if (JSON.stringify(actual) !== JSON.stringify(workerIndex(receipt.workers)))
+    throw new Error("OCI index differs from the verified Worker receipt");
 }
 
 export async function assembleWorkerOci(
@@ -216,18 +242,7 @@ export async function assembleWorkerOci(
 
     // ORAS's index annotations depend on the input reference. Keep logical tags
     // only, so fresh assembly and local copy produce the same OCI index.
-    writeFileSync(
-      join(layout, "index.json"),
-      JSON.stringify({
-        schemaVersion: 2,
-        mediaType: indexType,
-        manifests: Object.entries(result.workers).map(([id, { manifest }]) => ({
-          ...manifest,
-          artifactType,
-          annotations: { [refName]: id },
-        })),
-      }),
-    );
+    writeFileSync(join(layout, "index.json"), JSON.stringify(workerIndex(result.workers)));
     const receipt = Buffer.from(JSON.stringify(result));
     writeFileSync(join(layout, receiptFile), receipt, { flag: "wx" });
     renameSync(layout, destination);
@@ -246,15 +261,10 @@ if (import.meta.main) {
     process.exitCode = 2;
   } else {
     const root = resolve(import.meta.dir, "..");
-    const { config } = loadConfig(join(root, "config/build.yaml"));
-    const names = [
-      ...config.servers.flatMap((server) => (server.deployment === "managed" ? [server.id] : [])),
-      ...config.workers.map((worker) => worker.id),
-    ];
     const result = await assembleWorkerOci(
       resolve(staged),
       resolve(destination),
-      names,
+      configuredWorkerNames(root),
       workerSourceRevision(root),
       previous && receiptDigest ? { layout: resolve(previous), receiptDigest } : undefined,
     );

@@ -46,13 +46,17 @@ export function workerBuildOrigin(root: string, env: NodeJS.ProcessEnv = process
   const sourceRevision = workerSourceRevision(root);
   if (env.GITHUB_ACTIONS !== "true") return buildOriginSchema.parse({ sourceRevision });
   if (sourceRevision !== env.GITHUB_SHA) throw new Error("Worker build SHA differs from checkout");
-  return buildOriginSchema.parse({
+  const jobRef = env.WORKER_BUILD_JOB_WORKFLOW_REF?.match(/^(.+)@([a-f0-9]{40})$/);
+  if (!jobRef || jobRef[2] !== env.WORKER_BUILD_JOB_WORKFLOW_SHA)
+    return buildOriginSchema.parse({ sourceRevision });
+  const hosted = buildOriginSchema.safeParse({
     sourceRevision,
     signer: {
-      workflow: env.GITHUB_WORKFLOW_REF?.split("@")[0],
-      revision: env.GITHUB_WORKFLOW_SHA,
+      workflow: jobRef[1],
+      revision: jobRef[2],
       runId: env.GITHUB_RUN_ID,
       runAttempt: env.GITHUB_RUN_ATTEMPT,
     },
   });
+  return hosted.success ? hosted.data : { sourceRevision };
 }
