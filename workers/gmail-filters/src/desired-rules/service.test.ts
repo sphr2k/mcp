@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { compile } from "./core/rules";
 import type { GFilter } from "./core/plan";
-import { previews } from "./preview";
+import { previews, previewTokens } from "./preview";
 import { projectFiles, readProject, type ScriptFile } from "./project";
 import { readRules, sha } from "./rules";
 import { desiredRules } from "./service";
@@ -283,4 +283,17 @@ test("replace_all reports validation errors by rule and cannot be published with
     "Invalid preview ID",
   );
   expect(f.writes).toEqual([]);
+});
+
+test("the seal refuses a highly compressible preview that its reader could not open", () => {
+  const tokens = previewTokens<{ expires: number; value: string }>(
+    secret,
+    "fixture",
+    owner,
+    "test",
+  );
+  const expires = Date.now() + 60_000;
+  expect(() => tokens.seal({ expires, value: "x".repeat(1_000_000) })).toThrow("too large");
+  const draft = { expires, value: "x".repeat(950_000) };
+  expect(tokens.open(tokens.seal(draft))).toEqual(draft);
 });

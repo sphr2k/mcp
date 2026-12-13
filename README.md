@@ -41,8 +41,8 @@ The existing Apps Script project runs drift detection and TTL. Its
 `RulesYaml.html` project file contains the exact UTF-8 YAML encoded as Base64
 with its SHA-256. It replaces the prior Git archive and bundle. Publication
 preserves the rest of the project and verifies both the compiled artifact and
-the YAML by reading them back. TTL publication requires the Apps Script
-configuration to remain in dry-run mode.
+the YAML by reading them back. Rule publication preserves the selected TTL
+mode. A TTL mode change has its own confirmed preview.
 
 To prepare the one-time migration, obtain an authorized export of the Apps
 Script project's current content and run
@@ -53,3 +53,14 @@ deployment sets `GMAIL_RULES_OWNER`, `GMAIL_RULES_SCRIPT_ID` and the Worker
 secret `GMAIL_RULES_PREVIEW_KEY`. Reconnect the configured Gmail account to
 grant the label scope used for filter planning. The existing Apps Script
 trigger continues to use its own Google authorization.
+
+Set `GMAIL_RULES_MAIL_TOOLS` to `true` for triage and backfill and reconnect the
+Gmail account to consent to `gmail.modify`. Backfill applies only reviewed
+user labels and TTL labels. It archives eligible Inbox mail only when
+requested and preserves starred and protected messages.
+
+TTL execution statuses use the existing Apps Script grant. For aggregate TTL
+metrics, set `GMAIL_RULES_LOG_PROJECT` to the Cloud project linked to the Apps
+Script and authorize the connector's `logging.read` scope with access to
+that project's logs. The instrumentation adds only aggregate counts. It
+reports ambiguous rule attribution under `_unattributed`.

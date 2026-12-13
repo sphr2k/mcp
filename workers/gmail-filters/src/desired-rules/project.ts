@@ -1,6 +1,7 @@
 import { Buffer } from "node:buffer";
 import { compile, desiredFilters, type Compiled } from "./core/rules";
 import { readRules, RequestError, sha } from "./rules";
+import { withTtlTelemetry } from "./ttl-telemetry";
 
 export interface ScriptFile {
   name: string;
@@ -39,6 +40,18 @@ export function readProject(files: ScriptFile[]) {
   return { code, compiled, yaml };
 }
 
+export function ttlConfig(code: string) {
+  const match = /^var CONFIG = (\{[\s\S]*?\});\r?$/m.exec(code);
+  const config = match && JSON.parse(match[1]);
+  if (!match || typeof config?.DRY_RUN !== "boolean" || config.SYNC_MODE !== "PLAN") {
+    throw new RequestError(409, "Apps Script must have a TTL mode and use drift plan mode.");
+  }
+  return {
+    match: match[0],
+    config: config as { DRY_RUN: boolean; SYNC_MODE: "PLAN"; MAX_TRASH_PER_RUN?: number },
+  };
+}
+
 export function projectFiles(
   files: ScriptFile[],
   yaml: string,
@@ -47,11 +60,7 @@ export function projectFiles(
 ): ScriptFile[] {
   const current = readProject(files);
   const revision = sha(yaml);
-  const configSource = /^var CONFIG = (\{[\s\S]*?\});\r?$/m.exec(current.code)?.[1];
-  const config = configSource && JSON.parse(configSource);
-  if (config?.DRY_RUN !== true || config?.SYNC_MODE !== "PLAN") {
-    throw new RequestError(409, "Apps Script must be in TTL dry-run and drift plan mode.");
-  }
+  ttlConfig(current.code);
   if (migrate && current.compiled.source.yaml_sha256 !== revision) {
     throw new RequestError(409, "The recovered YAML does not match the currently published rules.");
   }
@@ -80,7 +89,7 @@ export function projectFiles(
     ...files.filter(
       ({ name }) => name !== "Code" && name !== "RulesYaml" && !/^Backup_\d+$/.test(name),
     ),
-    { name: "Code", type: "SERVER_JS", source: code },
+    { name: "Code", type: "SERVER_JS", source: withTtlTelemetry(code) },
     {
       name: "RulesYaml",
       type: "HTML",

@@ -16,6 +16,7 @@ export interface Operations {
 }
 
 export const maxPreviewLength = 128_000;
+const maxPlaintextLength = 1_000_000;
 
 // Preserve line endings and comments while sending only lines absent from the
 // published YAML in full. An unchanged run is represented by its source range.
@@ -60,9 +61,21 @@ interface Preview {
   expires: number;
 }
 
-export function previews(secret: string, scriptId: string, email: string) {
+export function previewTokens<T extends { expires: number }>(
+  secret: string,
+  scriptId: string,
+  email: string,
+  purpose?: string,
+) {
   const key = createHmac("sha256", secret)
-    .update(JSON.stringify(["gmail-desired-rules-preview-v2", scriptId, email]))
+    .update(
+      JSON.stringify([
+        "gmail-desired-rules-preview-v2",
+        scriptId,
+        email,
+        ...(purpose ? [purpose] : []),
+      ]),
+    )
     .digest();
   const signature = (value: string) =>
     createHmac("sha256", secret)
@@ -71,6 +84,7 @@ export function previews(secret: string, scriptId: string, email: string) {
   const invalid = () => new RequestError(400, "Invalid preview ID.");
   function read(value: string): string {
     if (!value.startsWith("v2.")) {
+      if (purpose) throw invalid();
       // Earlier single-rule previews may still be confirmed after a Worker rollout.
       const [body, mac, extra] = value.split(".");
       if (!body || !mac || extra !== undefined) throw invalid();
@@ -87,14 +101,18 @@ export function previews(secret: string, scriptId: string, email: string) {
       const decipher = createDecipheriv("aes-256-gcm", key, data.subarray(0, 12));
       decipher.setAuthTag(data.subarray(12, 28));
       const plaintext = Buffer.concat([decipher.update(data.subarray(28)), decipher.final()]);
-      return gunzipSync(plaintext, { maxOutputLength: 1_000_000 }).toString("utf8");
+      return gunzipSync(plaintext, { maxOutputLength: maxPlaintextLength }).toString("utf8");
     } catch {
       throw invalid();
     }
   }
   return {
-    seal(draft: Preview) {
-      const plaintext = gzipSync(JSON.stringify(draft));
+    seal(draft: T) {
+      const source = Buffer.from(JSON.stringify(draft));
+      if (source.length > maxPlaintextLength) {
+        throw new RequestError(422, "The preview is too large to publish.");
+      }
+      const plaintext = gzipSync(source);
       const iv = randomBytes(12);
       const cipher = createCipheriv("aes-256-gcm", key, iv);
       const data = Buffer.concat([cipher.update(plaintext), cipher.final()]);
@@ -106,9 +124,13 @@ export function previews(secret: string, scriptId: string, email: string) {
     },
     open(value: string) {
       if (value.length > maxPreviewLength) throw invalid();
-      const draft = JSON.parse(read(value)) as Preview;
+      const draft = JSON.parse(read(value)) as T;
       if (draft.expires < Date.now()) throw new RequestError(409, "The preview expired.");
       return draft;
     },
   };
+}
+
+export function previews(secret: string, scriptId: string, email: string) {
+  return previewTokens<Preview>(secret, scriptId, email);
 }
