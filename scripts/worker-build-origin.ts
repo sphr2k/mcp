@@ -1,0 +1,39 @@
+import { execFileSync } from "node:child_process";
+import { z } from "zod";
+
+const revision = z.string().regex(/^[a-f0-9]{40}$/);
+export const buildOriginSchema = z.strictObject({
+  sourceRevision: revision,
+  signer: z
+    .strictObject({
+      workflow: z.string().regex(/^[\w.-]+\/[\w.-]+\/\.github\/workflows\/[\w.-]+\.ya?ml$/),
+      revision,
+      runId: z.string().regex(/^[1-9][0-9]*$/),
+      runAttempt: z.string().regex(/^[1-9][0-9]*$/),
+    })
+    .optional(),
+});
+export type WorkerBuildOrigin = z.infer<typeof buildOriginSchema>;
+export const buildOriginFile = ".build-origin.json";
+
+export function workerSourceRevision(root: string) {
+  return execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
+}
+
+/** Capture the actual build invocation before the portable build clears its environment. */
+export function workerBuildOrigin(root: string, env: NodeJS.ProcessEnv = process.env) {
+  const status = execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" });
+  if (status.trim()) return null;
+  const sourceRevision = workerSourceRevision(root);
+  if (env.GITHUB_ACTIONS !== "true") return buildOriginSchema.parse({ sourceRevision });
+  if (sourceRevision !== env.GITHUB_SHA) throw new Error("Worker build SHA differs from checkout");
+  return buildOriginSchema.parse({
+    sourceRevision,
+    signer: {
+      workflow: env.GITHUB_WORKFLOW_REF?.split("@")[0],
+      revision: env.GITHUB_WORKFLOW_SHA,
+      runId: env.GITHUB_RUN_ID,
+      runAttempt: env.GITHUB_RUN_ATTEMPT,
+    },
+  });
+}
