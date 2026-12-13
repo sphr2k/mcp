@@ -4,10 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "vp check --deny-warnings && bun run check:versions && bun run typecheck && bun run test && bun run check:workers && bun run check:services && bun run check:deploy",
+    "check": "vp check --deny-warnings && bun run check:versions && bun run typecheck && bun run test && bun run check:workers && bun run check:deploy",
     "check:versions": "bun scripts/check-versions.ts",
     "check:workers": "bun scripts/check-workers.ts",
-    "check:services": "cd services/gmail-desired-rules && npm ci --no-audit --no-fund && npm run build && npm run typecheck && bun test",
     "check:deploy": "bun scripts/check-deploy.ts",
     "package:workers": "bun --no-env-file scripts/package-worker-set.ts",
     "package:worker-oci": "bun --no-env-file scripts/assemble-worker-oci.ts",

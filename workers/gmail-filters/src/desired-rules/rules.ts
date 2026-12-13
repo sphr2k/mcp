@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { isSeq, parseDocument } from "yaml";
-import { lint, normalizeState, type Rule } from "./core/rules.ts";
-import { pyJson } from "./core/util.ts";
+import { lint, normalizeState, type Rule } from "./core/rules";
+import { pyJson } from "./core/util";
 
 export const sha = (text: string) => createHash("sha256").update(text).digest("hex");
 

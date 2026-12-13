@@ -11,7 +11,7 @@ import {
   FORBIDDEN_SYSTEM,
   has,
   W,
-} from "./util.ts";
+} from "./util";
 
 export const CRIT_KEYS = [
   "from",

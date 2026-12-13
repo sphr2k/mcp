@@ -142,31 +142,6 @@ servers:
     deployment: managed
     adapter:
       mode: native
-  - id: gmail-desired-rules
-    name: gmail-desired-rules
-    deployment: managed
-    source:
-      type: local
-      path: ../workers/gmail-desired-rules
-    worker:
-      name: fixture-gmail-desired-rules
-      entrypoint: src/gateway.ts
-      compatibilityDate: 2026-12-12
-      compatibilityFlags:
-        - nodejs_compat
-      path: /mcp
-      vars:
-        API_BASE_URL: https://gmail-desired-rules.example.invalid
-      secrets:
-        GMAILDESIREDRULES_TOKEN:
-          env: FIXTURE_GMAILDESIREDRULES_TOKEN
-    adapter:
-      mode: native
-    auth:
-      type: access-service-token
-      clientIdEnv: FIXTURE_CLIENT_ID
-      clientSecretEnv: FIXTURE_CLIENT_SECRET
-    enabled: true
 workers:
   - id: gmail-filters
     name: gmail-filters
@@ -180,10 +155,15 @@ workers:
         - nodejs_compat
         - global_fetch_strictly_public
       name: fixture-gmail-filters
+      vars:
+        GMAIL_RULES_OWNER: owner@example.invalid
+        GMAIL_RULES_SCRIPT_ID: fixture-script
       kv:
         OAUTH_KV:
           namespace: fixture-oauth-kv
       secrets:
+        GMAIL_RULES_PREVIEW_KEY:
+          env: FIXTURE_GMAIL_RULES_PREVIEW_KEY
         GOOGLE_OAUTH_CLIENT_ID:
           env: FIXTURE_GOOGLE_OAUTH_CLIENT_ID
         GOOGLE_OAUTH_CLIENT_SECRET:

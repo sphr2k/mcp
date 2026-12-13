@@ -1,2 +1,0 @@
-service: gmail-desired-rules
-runtime: nodejs24

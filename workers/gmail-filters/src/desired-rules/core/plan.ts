@@ -1,6 +1,6 @@
 // desired filters vs live Gmail filters -> plan. Pure fingerprint match, no heuristics.
-import { fingerprint, type Desired, type Compiled } from "./rules.ts";
-import { uniqSorted, isUserLabel, FORBIDDEN_SYSTEM, norm, pyJson, pyStr } from "./util.ts";
+import { fingerprint, type Desired, type Compiled } from "./rules";
+import { uniqSorted, isUserLabel, FORBIDDEN_SYSTEM, norm, pyJson, pyStr } from "./util";
 
 export interface GFilter {
   id: string;

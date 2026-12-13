@@ -3,12 +3,12 @@ info:
   title: Gmail Desired Rules
   version: 1.0.0
 servers:
-  - url: https://gmail-desired-rules.example.invalid
-security:
-  - GmailDesiredRules: []
+  - url: https://gmail-desired-rules.invalid
 paths:
   /rules:
     get:
+      servers: [{ url: "https://gmail-desired-rules.invalid" }]
+      security: [{ google: [] }]
       operationId: list_gmail_desired_rules
       description: List the desired rules and the verified Gmail and Apps Script revisions.
       x-mcp-annotations:
@@ -18,6 +18,8 @@ paths:
           description: Desired rules and publication state.
   /rules/{name}:
     get:
+      servers: [{ url: "https://gmail-desired-rules.invalid" }]
+      security: [{ google: [] }]
       operationId: get_gmail_desired_rule
       description: Read a desired rule and its rendered Gmail filters.
       x-mcp-annotations:
@@ -35,6 +37,8 @@ paths:
           description: Rule and filters at the current desired revision.
   /preview:
     post:
+      servers: [{ url: "https://gmail-desired-rules.invalid" }]
+      security: [{ google: [] }]
       operationId: preview_gmail_desired_rules
       description: Preview one add, update or remove. Show the rule diff and Gmail plan before asking the user to confirm publication.
       x-mcp-annotations:
@@ -50,6 +54,8 @@ paths:
           description: Preview ID, candidate revision, rule diff, Gmail plan and any blockers.
   /publish:
     post:
+      servers: [{ url: "https://gmail-desired-rules.invalid" }]
+      security: [{ google: [] }]
       operationId: publish_gmail_desired_rules
       description: After user confirmation, publish the reviewed preview to Gmail and Apps Script. Retry the same preview ID to resume a partial publication.
       x-mcp-annotations:
@@ -66,15 +72,12 @@ paths:
               properties:
                 preview_id:
                   type: string
-                  pattern: "^[0-9a-f-]{36}$"
+                  minLength: 32
+                  maxLength: 128000
       responses:
         "200":
           description: Publication status and verified revision for each destination.
 components:
-  securitySchemes:
-    GmailDesiredRules:
-      type: http
-      scheme: bearer
   schemas:
     Change:
       type: object

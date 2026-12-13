@@ -24,3 +24,29 @@ The [API description](workers/gmail-filters/openapi.yaml) credits Google
 under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 The DHL Worker uses the [DHL Shipment Tracking API](https://developer.dhl.com/api-reference/shipment-tracking)
 with a local OpenAPI overlay.
+
+## Gmail Desired Rules
+
+`gmail-filters` includes the generated Desired Rules tools for the configured
+Google account. Their TypeScript adapter reuses the connector's Google OAuth
+grant to preview a rule change, apply the reviewed Gmail filter plan and
+verify the two destinations separately. The Worker signs previews so that a
+retry can apply remaining approved changes without requiring Worker storage.
+
+The existing Apps Script project runs drift detection and TTL. Its
+`Code.gs` keeps the same runtime and receives the compiled rules. The
+`RulesYaml.html` project file contains the exact UTF-8 YAML encoded as Base64
+with its SHA-256. It replaces the prior Git archive and bundle. Publication
+preserves the rest of the project and verifies both the compiled artifact and
+the YAML by reading them back. TTL publication requires the Apps Script
+configuration to remain in dry-run mode.
+
+To prepare the one-time migration, obtain an authorized export of the Apps
+Script project's current content and run
+`bun workers/gmail-filters/migrate-desired-rules.ts PROJECT_JSON RULES_YAML OUTPUT_JSON`.
+The command writes a local `projects.updateContent` payload only. It checks
+the recovered YAML against the existing compiled rule checksum. The approved
+deployment sets `GMAIL_RULES_OWNER`, `GMAIL_RULES_SCRIPT_ID` and the Worker
+secret `GMAIL_RULES_PREVIEW_KEY`. Reconnect the configured Gmail account to
+grant the label scope used for filter planning. The existing Apps Script
+trigger continues to use its own Google authorization.
