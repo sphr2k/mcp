@@ -11,6 +11,9 @@ import {
   verifyWorkerOciIndex,
 } from "./assemble-worker-oci";
 
+import { type WorkerCacheEvidence, workerCacheComment } from "./worker-build-cache-evidence";
+import { workerCacheScope } from "./worker-build-origin";
+
 const syftVersion = "1.57.2";
 const javascriptInputs = ["package.json", "bun.lock"];
 const pythonInputs = ["pyproject.toml", "uv.lock", "pylock.toml"];
@@ -134,7 +137,7 @@ function scanInputs(
   return { digests, gitlinks, lock: python ? "uv.lock" : "bun.lock" };
 }
 
-function workerSpdx(report: string, name: string, lock: string) {
+function workerSpdx(report: string, name: string, lock: string, evidence?: WorkerCacheEvidence) {
   const spdx = JSON.parse(report);
   if (
     spdx.spdxVersion !== "SPDX-2.3" ||
@@ -165,13 +168,21 @@ function workerSpdx(report: string, name: string, lock: string) {
     )
   )
     throw new Error(`${name}: Syft found no versioned packages in the pinned Worker lockfile`);
+  if (evidence) spdx.comment = workerCacheComment(spdx.comment, evidence);
   validatePortableStrings(spdx);
   return JSON.stringify(spdx);
 }
 
-export function packageWorkerSpdx(checkout: string, assembly: Previous, destination: string) {
+export function packageWorkerSpdx(
+  checkout: string,
+  assembly: Previous,
+  destination: string,
+  bindFrozenBuild?: true,
+) {
   if (existsSync(destination)) throw new Error("Worker SPDX output already exists");
   const receipt = readPrevious(assembly);
+  if (bindFrozenBuild && receipt.cacheScope !== workerCacheScope(true))
+    throw new Error("Worker SPDX cache evidence requires the current frozen scope");
   verifyWorkerOciIndex(assembly.layout, receipt);
   const git = gitBlobReader(checkout, receipt.sourceRevision);
   const config = schema.parse(parse(git.read("config/build.yaml").toString()));
@@ -242,6 +253,13 @@ export function packageWorkerSpdx(checkout: string, assembly: Previous, destinat
         ),
         id,
         inputs.lock,
+        bindFrozenBuild && {
+          worker: id,
+          sourceRevision: worker.build.sourceRevision,
+          manifestDigest: worker.manifest.digest,
+          buildKey: worker.buildKey,
+          cacheScope: receipt.cacheScope,
+        },
       );
       const file = id + ".spdx.json";
       writeFileSync(join(output, file), report, { flag: "wx" });

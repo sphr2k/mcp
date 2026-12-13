@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -19,19 +20,20 @@ import {
   buildOriginSchema,
   ociDigestSchema,
   stagedBuildSchema,
+  workerCacheScope,
   workerSourceRevision,
 } from "./worker-build-origin";
 
 export const artifactType = "application/vnd.mcp-gateway.worker-build-output.v1";
 const layerType = "application/vnd.mcp-gateway.worker-build-output.layer.v1.tar+gzip";
-const manifestType = "application/vnd.oci.image.manifest.v1+json";
+export const manifestType = "application/vnd.oci.image.manifest.v1+json";
 const indexType = "application/vnd.oci.image.index.v1+json";
 const emptyType = "application/vnd.oci.empty.v1+json";
-const refName = "org.opencontainers.image.ref.name";
+export const refName = "org.opencontainers.image.ref.name";
 const receiptFile = "assembly.json";
 
 const name = z.string().regex(/^[a-z0-9][a-z0-9-]*$/);
-const descriptor = z.object({
+export const descriptor = z.object({
   digest: ociDigestSchema,
   size: z.number().int().positive(),
   mediaType: z.string(),
@@ -59,7 +61,7 @@ const manifestSchema = z.object({
   layers: z.tuple([descriptor.extend({ mediaType: z.literal(layerType) })]),
 });
 
-type Receipt = z.infer<typeof receiptSchema>;
+export type Receipt = z.infer<typeof receiptSchema>;
 type Descriptor = z.infer<typeof descriptor>;
 export type Previous = { layout: string; receiptDigest: string };
 
@@ -81,19 +83,25 @@ function describe<T extends string>(bytes: Buffer, mediaType: T) {
 
 function verifiedBlob(layout: string, value: Descriptor) {
   const file = join(layout, "blobs/sha256", value.digest.slice("sha256:".length));
+  if (!lstatSync(file).isFile()) throw new Error("OCI blob must be a regular file");
   const bytes = readFileSync(file);
   if (bytes.length !== value.size || hash(bytes) !== value.digest)
     throw new Error("OCI blob does not match its descriptor");
   return bytes;
 }
 
-export function verifiedWorkerLayer(layout: string, descriptor: Descriptor, layer: Descriptor) {
+export function verifiedWorkerManifest(layout: string, descriptor: Descriptor) {
   const manifest = manifestSchema.parse(JSON.parse(verifiedBlob(layout, descriptor).toString()));
+  if (verifiedBlob(layout, manifest.config).toString() !== "{}")
+    throw new Error("Worker manifest config is not empty");
+  return manifest;
+}
+
+export function verifiedWorkerLayer(layout: string, descriptor: Descriptor, layer: Descriptor) {
+  const manifest = verifiedWorkerManifest(layout, descriptor);
   const [storedLayer] = manifest.layers;
   if (storedLayer.digest !== layer.digest || storedLayer.size !== layer.size)
     throw new Error("Worker manifest names a different layer");
-  if (verifiedBlob(layout, manifest.config).toString() !== "{}")
-    throw new Error("Worker manifest config is not empty");
   return verifiedBlob(layout, storedLayer);
 }
 
@@ -188,6 +196,7 @@ export async function assembleWorkerOci(
       const layer = describe(readFileSync(join(scratch, layerFile)), layerType);
       const candidate = prior?.workers[id];
       if (
+        (reused || stagedBuild.cacheScope !== workerCacheScope(true)) &&
         previous &&
         prior?.cacheScope === stagedBuild.cacheScope &&
         candidate?.buildKey === buildKey &&

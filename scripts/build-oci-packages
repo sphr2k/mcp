@@ -70,7 +70,7 @@ async function buildPackages([output, policy, qualification, ci, ...rest]) {
       "PATH", "BUN_INSTALL_CACHE_DIR", "UV_CACHE_DIR", "UV_OFFLINE", "UV_PYTHON_INSTALL_DIR",
       "GITHUB_ACTIONS", "GITHUB_REPOSITORY", "GITHUB_REF", "GITHUB_REF_PROTECTED", "GITHUB_SHA",
       "GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT", "OCI_BUILD_JOB_WORKFLOW_REF",
-      "OCI_BUILD_JOB_WORKFLOW_SHA",
+      "OCI_BUILD_JOB_WORKFLOW_SHA", "OCI_PREVIOUS_PACKAGES",
     ];
     for (const key of Object.keys(process.env)) if (!keep.includes(key)) delete process.env[key];
     Object.assign(process.env, {
@@ -90,14 +90,19 @@ async function buildPackages([output, policy, qualification, ci, ...rest]) {
     const { artifactType, assembleWorkerOci, verifiedWorkerLayer } = await import("./assemble-worker-oci.ts");
     const { packageWorkerSpdx } = await import("./package-worker-spdx.ts");
     const { prepareWorkerReleaseRecord } = await import("./prepare-worker-release-record.ts");
+    const { restorePreviousWorkerPackages } = await import("./previous-worker-packages.ts");
     const { workerBuildOrigin } = await import("./worker-build-origin.ts");
     const origin = workerBuildOrigin(root);
-    if (!origin?.signer || origin.signer.workflow !== builder)
+    if (!origin?.signer || origin.signer.workflow !== builder ||
+        process.env.GITHUB_REPOSITORY !== "sphr2k/mcp" ||
+        process.env.GITHUB_REF !== "refs/heads/main" ||
+        process.env.GITHUB_REF_PROTECTED !== "true")
       throw new Error("Pinned shared build job identity is required");
     const { config } = loadConfig(join(root, "config/build.yaml"));
     const targets = [...config.servers.filter(({ deployment }) => deployment === "managed"), ...config.workers];
     const names = targets.map(({ id }) => id).sort();
-    const { components } = json(policy);
+    const policyJson = readFileSync(policy, "utf8");
+    const { components } = JSON.parse(policyJson);
     assert.deepEqual(Object.keys(components).sort(), names);
     for (const name of names) {
       const component = components[name];
@@ -108,17 +113,25 @@ async function buildPackages([output, policy, qualification, ci, ...rest]) {
       assert.deepEqual(component.qualificationTests, ["oci-inventory"]);
       assert.deepEqual(component.reuseTests, ["oci-previous-release"]);
     }
+    const previousDirectory = process.env.OCI_PREVIOUS_PACKAGES;
+    delete process.env.OCI_PREVIOUS_PACKAGES;
+    const ciOrigin = workerBuildOrigin(ci, {});
+    if (!ciOrigin || ciOrigin.sourceRevision !== json(qualification).revision)
+      throw new Error("Shared CI checkout must be clean and match the qualification revision");
+    const cache = previousDirectory
+      ? restorePreviousWorkerPackages(previousDirectory, join(scratch, "previous"), policyJson, ci, names, origin.sourceRevision)
+      : undefined;
     prepareFrozenWorkers(root, targets);
     const staged = join(scratch, "staged");
     run(bun, [
-      "--no-env-file", "scripts/package-worker-set.ts", staged, "--frozen-worker-dependencies",
+      "--no-env-file", "-e",
+      'import { packageWorkerSet } from "./scripts/package-worker-set.ts"; await packageWorkerSet(...JSON.parse(process.argv[1]), true);',
+      JSON.stringify([root, staged, cache?.previous]),
     ]);
     const layout = join(scratch, "layout");
-    const { receipt, receiptDigest } = await assembleWorkerOci(staged, layout, names, origin.sourceRevision);
-    for (const name of names) {
-      assert.equal(receipt.workers[name].reused, false);
-      assert.deepEqual(receipt.workers[name].build, origin);
-    }
+    const { receipt, receiptDigest } = await assembleWorkerOci(staged, layout, names, origin.sourceRevision, cache?.previous);
+    const fresh = names.filter((name) => !receipt.workers[name].reused);
+    for (const name of fresh) assert.deepEqual(receipt.workers[name].build, origin);
     const checkoutName = basename(root);
     const paths = [
       root, scratch, basename(scratch), `${checkoutName}/workers/`, `${checkoutName}/node_modules/`,
@@ -135,8 +148,8 @@ async function buildPackages([output, policy, qualification, ci, ...rest]) {
       }
     }
     const reports = join(scratch, "spdx");
-    const { generated } = packageWorkerSpdx(root, { layout, receiptDigest }, reports);
-    assert.deepEqual(Object.keys(generated).sort(), names);
+    const { generated } = packageWorkerSpdx(root, { layout, receiptDigest }, reports, true);
+    assert.deepEqual(Object.keys(generated).sort(), fresh);
     const record = join(scratch, "record.json");
     prepareWorkerReleaseRecord(root, { layout, receiptDigest }, policy, qualification, ci, record);
 
@@ -153,7 +166,13 @@ async function buildPackages([output, policy, qualification, ci, ...rest]) {
     mkdirSync(finalSpdx);
     for (const name of names) {
       const report = `${name}.spdx.json`;
-      copyFileSync(join(reports, report), join(finalSpdx, report));
+      if (receipt.workers[name].reused) {
+        const original = cache?.reports.get(name);
+        assert(original, `${name}: missing original SPDX report`);
+        writeFileSync(join(finalSpdx, report), original, { flag: "wx" });
+      } else {
+        copyFileSync(join(reports, report), join(finalSpdx, report));
+      }
     }
     copyFileSync(record, join(finalDirectory, "record.json"));
     if (existsSync(output)) throw new Error("Build output already exists");

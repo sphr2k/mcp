@@ -16,12 +16,16 @@ import {
   artifactType,
   assembleWorkerOci,
   configuredWorkerNames,
+  readPrevious,
 } from "../scripts/assemble-worker-oci";
+import { restorePreviousWorkerPackages } from "../scripts/previous-worker-packages";
+import { workerCacheComment } from "../scripts/worker-build-cache-evidence";
 import { writePrebuiltWorker } from "../scripts/package-worker-set";
 import {
   buildOriginFile,
   type WorkerBuildOrigin,
   workerBuildOrigin,
+  workerCacheScope,
 } from "../scripts/worker-build-origin";
 
 const ciCheckout = process.env.WORKER_RELEASE_CI_CHECKOUT;
@@ -318,3 +322,125 @@ prepareWorkerReleaseRecord(...${JSON.stringify([
   },
   25_000,
 );
+
+withValidator("restores original frozen build evidence only from the verified input", async () => {
+  const directory = mkdtempSync(join(tmpdir(), "gateway-prior-packages-"));
+  const names = ["cacheable", "legacy"];
+  const old = { sourceRevision: "a".repeat(40), signer: builder };
+  const current = "b".repeat(40);
+  const qualifier = {
+    workflow: "sphr2k/ci/.github/workflows/qualify-continuous.yml",
+    revision: "c".repeat(40),
+    runId: "9",
+    runAttempt: "1",
+  };
+  const cacheScope = workerCacheScope(true);
+  try {
+    const staged = join(directory, "staged");
+    await stage(staged, names, old, "cacheable", "old");
+    const layout = join(directory, "layout");
+    const { receipt } = await assembleWorkerOci(staged, layout, names, old.sourceRevision);
+    const policy = {
+      qualifiers: { [qualifier.workflow]: [qualifier.revision] },
+      components: Object.fromEntries(
+        names.map((name) => [
+          name,
+          {
+            kind: "oci",
+            repository: "ghcr.io/sphr2k/mcp/" + name,
+            artifactType,
+            builders: { [builder.workflow]: [builder.revision] },
+            buildTests: ["oci-package-build"],
+            qualificationTests: ["oci-inventory"],
+            reuseTests: ["oci-previous-release"],
+          },
+        ]),
+      ),
+    };
+    writeFileSync(
+      join(directory, "record.json"),
+      JSON.stringify({
+        schemaVersion: 2,
+        profile: "continuous",
+        sourceRepository: "sphr2k/mcp",
+        sourceRef: "refs/heads/main",
+        sourceRevision: old.sourceRevision,
+        qualification: qualifier,
+        artifacts: Object.fromEntries(
+          names.map((name) => [
+            name,
+            {
+              repository: policy.components[name].repository,
+              digest: receipt.workers[name].manifest.digest,
+              mediaType: receipt.workers[name].manifest.mediaType,
+              build: { ...old, transport: "ghcr-v1" },
+            },
+          ]),
+        ),
+      }),
+    );
+    mkdirSync(join(directory, "spdx"));
+    const report = (name: string, comment?: string) =>
+      JSON.stringify({ spdxVersion: "SPDX-2.3", name, comment });
+    const reportPath = join(directory, "spdx/cacheable.spdx.json");
+    const priorWorker = receipt.workers.cacheable;
+    const evidence = {
+      worker: "cacheable",
+      sourceRevision: old.sourceRevision,
+      manifestDigest: priorWorker.manifest.digest,
+      buildKey: priorWorker.buildKey,
+      cacheScope,
+    };
+    const comment = workerCacheComment("Existing SPDX comment.", evidence);
+    expect(comment.startsWith("Existing SPDX comment.\n")).toBe(true);
+    const original = report("cacheable", comment);
+    writeFileSync(reportPath, original);
+    writeFileSync(
+      join(directory, "spdx/legacy.spdx.json"),
+      report("legacy", "Unmarked prior build."),
+    );
+    const restore = (cache: string, sourceRevision = current) =>
+      restorePreviousWorkerPackages(
+        directory,
+        join(directory, cache),
+        JSON.stringify(policy),
+        ciCheckout!,
+        names,
+        sourceRevision,
+      );
+
+    const restored = restore("valid");
+    expect(restored).toBeDefined();
+    expect(restored!.reports.get("cacheable")?.toString()).toBe(original);
+    expect(restored!.reports.has("legacy")).toBe(false);
+    expect(readPrevious(restored!.previous).workers).toEqual({
+      cacheable: { ...priorWorker, reused: true },
+    });
+    expect(restore("same-source", old.sourceRevision)).toBeUndefined();
+
+    writeFileSync(
+      reportPath,
+      report(
+        "cacheable",
+        workerCacheComment(undefined, { ...evidence, cacheScope: "other scope" }),
+      ),
+    );
+    expect(restore("foreign-scope")).toBeUndefined();
+    writeFileSync(
+      reportPath,
+      report("cacheable", workerCacheComment(undefined, { ...evidence, sourceRevision: current })),
+    );
+    expect(() => restore("wrong-source")).toThrow("differs from the release record");
+    writeFileSync(reportPath, report("cacheable", comment + "\n" + comment));
+    expect(() => restore("duplicate")).toThrow("Duplicate Worker SPDX build cache evidence");
+    writeFileSync(reportPath, report("cacheable", comment.replace(evidence.buildKey, "invalid")));
+    expect(() => restore("invalid-key")).toThrow();
+    writeFileSync(reportPath, original);
+    const layer = join(layout, "blobs/sha256", priorWorker.layer.digest.slice(7));
+    rmSync(layer);
+    writeFileSync(layer, "damaged layer");
+    expect(() => restore("damaged")).toThrow("OCI blob does not match its descriptor");
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});

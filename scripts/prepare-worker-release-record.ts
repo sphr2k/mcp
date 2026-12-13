@@ -23,8 +23,10 @@ sys.path.insert(0, sys.argv[1])
 import continuous
 import finalize
 
-repo, record, policy_json, qualification_json = json.load(sys.stdin)
-record["qualification"] = continuous.read_record(qualification_json)
+repo, record_json, policy_json, qualification_json = json.load(sys.stdin)
+record = continuous.read_record(record_json)
+if qualification_json is not None:
+    record["qualification"] = continuous.read_record(qualification_json)
 continuous.validate_record(repo, record, continuous.read_record(policy_json))
 sys.stdout.write(finalize.record_text(record))
 `;
@@ -115,17 +117,29 @@ export function prepareWorkerReleaseRecord(
     qualification,
     artifacts,
   };
-  const validated = execFileSync(
+  writeFileSync(
+    destination,
+    validateWorkerReleaseRecord(JSON.stringify(record), policyJson, ciCheckout, qualificationJson),
+    { flag: "wx" },
+  );
+}
+
+export function validateWorkerReleaseRecord(
+  recordJson: string,
+  policyJson: string,
+  ciCheckout: string,
+  qualificationJson?: string,
+) {
+  return execFileSync(
     "python3",
     ["-I", "-B", "-c", validateRecord, join(ciCheckout, "scripts", "release")],
     {
-      input: JSON.stringify([sourceRepository, record, policyJson, qualificationJson]),
+      input: JSON.stringify([sourceRepository, recordJson, policyJson, qualificationJson]),
       encoding: "utf8",
       stdio: ["pipe", "pipe", "inherit"],
       timeout: 30_000,
     },
   );
-  writeFileSync(destination, validated, { flag: "wx" });
 }
 
 if (import.meta.main) {
