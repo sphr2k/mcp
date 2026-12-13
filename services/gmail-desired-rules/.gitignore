@@ -1,0 +1,4 @@
+dist/
+rules.yaml
+managed.json
+deploy.json

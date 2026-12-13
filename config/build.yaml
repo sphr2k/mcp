@@ -142,6 +142,31 @@ servers:
     deployment: managed
     adapter:
       mode: native
+  - id: gmail-desired-rules
+    name: gmail-desired-rules
+    deployment: managed
+    source:
+      type: local
+      path: ../workers/gmail-desired-rules
+    worker:
+      name: fixture-gmail-desired-rules
+      entrypoint: src/gateway.ts
+      compatibilityDate: 2026-12-12
+      compatibilityFlags:
+        - nodejs_compat
+      path: /mcp
+      vars:
+        API_BASE_URL: https://gmail-desired-rules.example.invalid
+      secrets:
+        GMAILDESIREDRULES_TOKEN:
+          env: FIXTURE_GMAILDESIREDRULES_TOKEN
+    adapter:
+      mode: native
+    auth:
+      type: access-service-token
+      clientIdEnv: FIXTURE_CLIENT_ID
+      clientSecretEnv: FIXTURE_CLIENT_SECRET
+    enabled: true
 workers:
   - id: gmail-filters
     name: gmail-filters
