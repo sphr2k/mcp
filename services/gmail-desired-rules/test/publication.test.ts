@@ -14,6 +14,7 @@ settings:
   protected_labels: [Protected]
 labels:
 - name: Updates
+- name: Other Updates
 - name: TTL/7d
 - name: Protected
 rules:
@@ -36,6 +37,7 @@ function fixture() {
       { id: "Label_1", name: "Updates" },
       { id: "Label_2", name: "TTL/7d" },
       { id: "Label_3", name: "Protected" },
+      { id: "Label_4", name: "Other Updates" },
     ],
     filters: [
       {
@@ -228,6 +230,28 @@ test("resumes a Gmail mutation whose response timed out after the filter was cre
   const retry = await (await f.request("/publish", input)).json();
   expect(retry).toMatchObject({ publication: "verified", gmail_revision: preview.revision });
   expect(f.writes).toEqual(["create", "create", "delete:old", "script"]);
+});
+
+test("publishes a TTL filter shared by rules with different sorting labels only once", async () => {
+  const f = fixture();
+  f.allowScript();
+  const preview = await (
+    await f.request("/preview", {
+      action: "add",
+      rule: {
+        ...change.rule,
+        name: "other-newsletters",
+        from: "updates@example.test",
+        labels: ["Other Updates"],
+      },
+    })
+  ).json();
+  expect(
+    preview.gmail_plan.create.filter(({ add }: { add: string[] }) => add.includes("TTL/7d")),
+  ).toHaveLength(1);
+  const published = await (await f.request("/publish", { preview_id: preview.preview_id })).json();
+  expect(published).toMatchObject({ publication: "verified", gmail_revision: preview.revision });
+  expect(f.writes).toEqual(["create", "create", "script"]);
 });
 
 test("rejects a stale Gmail preview before saving or mutating the publication", async () => {

@@ -64,13 +64,17 @@ export function computePlan(
     if (!byFp.has(l.fp)) byFp.set(l.fp, []);
     byFp.get(l.fp)!.push(l);
   }
-  const want = new Set(desired.map((d) => d.fp));
+  const want = new Set<string>();
   const keep: Desired[] = [],
     create: Desired[] = [],
     del: Live[] = [],
     unmanaged: Live[] = [];
   let dupes: Live[] = [];
-  for (const d of desired) (byFp.has(d.fp) ? keep : create).push(d);
+  for (const d of desired) {
+    if (want.has(d.fp)) continue;
+    want.add(d.fp);
+    (byFp.has(d.fp) ? keep : create).push(d);
+  }
   byFp.forEach((ls, fp) => {
     if (want.has(fp)) {
       dupes = dupes.concat(ls.slice(1));
