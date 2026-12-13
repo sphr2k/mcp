@@ -1,8 +1,8 @@
 import { computePlan, type Plan } from "./core/plan";
-import { desiredFilters, type State } from "./core/rules";
+import { desiredFilters, type Desired, type State } from "./core/rules";
 import { userLabels } from "./core/util";
 import { applyPlan, type Google, type Mailbox } from "./google";
-import { previews, type Operations } from "./preview";
+import { maxPreviewLength, previews, restoreYaml, yamlDelta, type Operations } from "./preview";
 import { projectFiles, readProject, scriptHash } from "./project";
 import { editRules, readRules, record, RequestError, sha } from "./rules";
 
@@ -34,6 +34,39 @@ const operations = (p: Plan) => ({
   remove: p.del.map(({ id, fp }) => JSON.stringify([id, fp])).sort(),
   labels: [...p.missingLabels].sort(),
 });
+
+function describePlan(p: Plan, previous: Desired[], includeCriteria: boolean) {
+  const oldNames = new Map(previous.map(({ fp, name }) => [fp, name]));
+  const filter = ({ criteria, add, rem }: Desired | Plan["del"][number]) => ({
+    add,
+    rem,
+    ...(includeCriteria ? { criteria } : {}),
+  });
+  const create = [];
+  const replace = [];
+  const remove = new Set(p.del);
+  for (const added of p.create) {
+    const next = { name: added.name, ...filter(added) };
+    const original = [...remove].find((item) => oldNames.get(item.fp) === added.name);
+    if (!original) {
+      create.push(next);
+      continue;
+    }
+    replace.push({ previous: { id: original.id, ...filter(original) }, next });
+    remove.delete(original);
+  }
+  return {
+    create,
+    remove: [...remove].map((item) => ({
+      id: item.id,
+      name: oldNames.get(item.fp),
+      ...filter(item),
+    })),
+    replace,
+    labels_to_create: p.missingLabels,
+    counts: { create: create.length, delete: remove.size, replace: replace.length },
+  };
+}
 
 function guards(p: Plan): string[] {
   const blockers: string[] = [];
@@ -91,17 +124,21 @@ export function desiredRules(google: Google, tokens: ReturnType<typeof previews>
     async preview(change: unknown) {
       const [files, gmail] = await Promise.all([google.readScript(), google.readMailbox()]);
       const current = readProject(files);
-      const { yaml, diff, st, warnings } = editRules(requireYaml(current.yaml), change);
+      const base = requireYaml(current.yaml);
+      const { yaml, diff, st, warnings } = editRules(base, change);
       const p = plan(st, gmail, current.compiled.managed_sha256);
       const blockers = guards(p);
       const built = new Date().toISOString();
       const revision = sha(yaml);
       const target = scriptHash(projectFiles(files, yaml, built));
+      const includeCriteria = record(change) && change.include_criteria === true;
+      const isReplacement = record(change) && change.action === "replace_all";
       return {
         preview_id: blockers.length
           ? null
           : tokens.seal({
-              change,
+              change: isReplacement ? null : change,
+              ...(isReplacement ? { replacement: yamlDelta(base, yaml) } : {}),
               revision,
               project: scriptHash(files),
               target,
@@ -114,11 +151,7 @@ export function desiredRules(google: Google, tokens: ReturnType<typeof previews>
         warnings,
         blockers,
         diff,
-        gmail_plan: {
-          create: p.create.map(({ name, criteria, add, rem }) => ({ name, criteria, add, rem })),
-          remove: p.del.map(({ id, criteria, add, rem }) => ({ id, criteria, add, rem })),
-          labels_to_create: p.missingLabels,
-        },
+        gmail_plan: describePlan(p, current.compiled.filters, includeCriteria),
       };
     },
     async publish(input: unknown) {
@@ -126,7 +159,7 @@ export function desiredRules(google: Google, tokens: ReturnType<typeof previews>
         !record(input) ||
         Object.keys(input).length !== 1 ||
         typeof input.preview_id !== "string" ||
-        input.preview_id.length > 128_000
+        input.preview_id.length > maxPreviewLength
       )
         throw new RequestError(400, "A valid preview_id is required.");
       const draft = tokens.open(input.preview_id);
@@ -137,10 +170,13 @@ export function desiredRules(google: Google, tokens: ReturnType<typeof previews>
       if (!done && currentHash !== draft.project) {
         throw new RequestError(409, "Apps Script has changed since the preview.");
       }
-      const change = done
-        ? { st: readRules(requireYaml(current.yaml)).st, yaml: requireYaml(current.yaml) }
-        : editRules(requireYaml(current.yaml), draft.change);
-      const { st, yaml } = change;
+      const base = requireYaml(current.yaml);
+      const yaml = done
+        ? base
+        : draft.replacement
+          ? restoreYaml(base, draft.replacement)
+          : editRules(base, draft.change).yaml;
+      const { st } = readRules(yaml);
       const artifact = done ? files : projectFiles(files, yaml, draft.built);
       if (sha(yaml) !== draft.revision || scriptHash(artifact) !== draft.target) {
         throw new RequestError(409, "The preview no longer produces the same revision.");

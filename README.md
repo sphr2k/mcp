@@ -32,6 +32,9 @@ Google account. Their TypeScript adapter reuses the connector's Google OAuth
 grant to preview a rule change, apply the reviewed Gmail filter plan and
 verify the two destinations separately. The Worker signs previews so that a
 retry can apply remaining approved changes without requiring Worker storage.
+Use `replace_all` with the full YAML to adopt a revision already applied to
+Gmail. The Worker compares the candidate with the live filters, keeps matching
+filters and preserves the exact YAML bytes on publication.
 
 The existing Apps Script project runs drift detection and TTL. Its
 `Code.gs` keeps the same runtime and receives the compiled rules. The

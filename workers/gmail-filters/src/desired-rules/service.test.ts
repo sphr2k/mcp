@@ -164,7 +164,11 @@ test("an already verified publication binds later deletions to the reviewed Gmai
   const f = fixture();
   const initial = await f.service.preview(add);
   await f.service.publish({ preview_id: initial.preview_id });
-  const remove = await f.service.preview({ action: "remove", name: "other-newsletters" });
+  const remove = await f.service.preview({
+    action: "remove",
+    name: "other-newsletters",
+    include_criteria: true,
+  });
   expect(remove.gmail_plan.remove).toHaveLength(1);
   const newLabelFilter = remove.gmail_plan.remove[0];
   f.mailbox.filters.push({
@@ -199,7 +203,84 @@ test("a modified preview ID cannot authorize a Gmail write", async () => {
   const f = fixture();
   const preview = await f.service.preview(add);
   const original = preview.preview_id!;
-  const changed = (original[0] === "a" ? "b" : "a") + original.slice(1);
+  const changed = original.slice(0, 3) + (original[3] === "a" ? "b" : "a") + original.slice(4);
   await expect(f.service.publish({ preview_id: changed })).rejects.toThrow("Invalid preview ID");
+  expect(f.writes).toEqual([]);
+});
+
+test("replace_all adopts live filters, writes the exact YAML, then plans only the edited rule", async () => {
+  const f = fixture();
+  const target =
+    yaml.replace("updates@example.test", "patched@example.test") +
+    `
+- name: status
+  purpose: Status alerts
+  risk: low
+  from: status@example.test
+  labels: [Other Updates]
+`;
+  const exact = target.replaceAll("\n", "\r\n");
+  const targetRules = readRules(exact).st;
+  const rendered = compile(targetRules, {
+    commit: "target",
+    built,
+    yamlSha: sha(exact),
+    managedSha: [],
+  }).filters;
+  const labelIds = new Map(f.mailbox.labels.map(({ name, id }) => [name, id]));
+  f.mailbox.filters.push(
+    ...rendered.map(({ criteria, add, rem }, index) => ({
+      id: "live-" + index,
+      criteria,
+      action: {
+        addLabelIds: add.map((name) => labelIds.get(name) ?? name),
+        removeLabelIds: rem.map((name) => labelIds.get(name) ?? name),
+      },
+    })),
+  );
+  const preview = await f.service.preview({ action: "replace_all", yaml: exact });
+  expect(preview.diff).toMatchObject({
+    added: ["status"],
+    removed: [],
+    changed: [{ name: "newsletters", fields: { from: { changed: true } } }],
+  });
+  expect(preview.revision).toBe(sha(exact));
+  expect(preview.gmail_plan.counts).toEqual({ create: 0, delete: 0, replace: 0 });
+  expect(preview.preview_id).toStartWith("v2.");
+  expect(f.writes).toEqual([]);
+  expect(await f.service.publish({ preview_id: preview.preview_id })).toMatchObject({
+    revision: sha(exact),
+    gmail_revision: sha(exact),
+    apps_script_revision: sha(exact),
+  });
+  expect(f.writes).toEqual(["script"]);
+  expect(readProject(f.script()).yaml).toBe(exact);
+  expect(await f.service.read()).toMatchObject({ source: { yaml_sha256: sha(exact) } });
+
+  const next = await f.service.preview({
+    action: "update",
+    name: "status",
+    rule: {
+      purpose: "Status alerts",
+      risk: "low",
+      from: "new-status@example.test",
+      labels: ["Other Updates"],
+    },
+  });
+  expect(next.gmail_plan.counts).toEqual({ create: 0, delete: 0, replace: 1 });
+  expect(next.gmail_plan.replace[0]).toMatchObject({ next: { name: "status" } });
+  expect(next.gmail_plan.replace[0].next).not.toHaveProperty("criteria");
+});
+
+test("replace_all reports validation errors by rule and cannot be published with another identity", async () => {
+  const f = fixture();
+  const invalid = yaml.replace("  ttl: 7d", "  ttl: 10d\n  primary: false");
+  await expect(f.service.preview({ action: "replace_all", yaml: invalid })).rejects.toThrow(
+    /newsletters: ttl.*\nnewsletters: primary/,
+  );
+  const preview = await f.service.preview({ action: "replace_all", yaml });
+  expect(() => previews(secret, "other-project", owner).open(preview.preview_id!)).toThrow(
+    "Invalid preview ID",
+  );
   expect(f.writes).toEqual([]);
 });

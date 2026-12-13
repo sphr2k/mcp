@@ -802,7 +802,7 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
     "preview_gmail_desired_rules",
     {
       name: "preview_gmail_desired_rules",
-      description: `Preview one add, update or remove. Show the rule diff and Gmail plan before asking the user to confirm publication.`,
+      description: `Preview a single rule edit or replace the entire rules.yaml. Use replace_all to reconcile a complete desired revision with existing live Gmail filters. Show the rule diff and live Gmail plan before asking the user to confirm publication.`,
       inputSchema: {
         type: "object",
         properties: {
@@ -811,7 +811,18 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
             additionalProperties: false,
             required: ["action"],
             properties: {
-              action: { type: "string", enum: ["add", "update", "remove"] },
+              action: { type: "string", enum: ["add", "update", "remove", "replace_all"] },
+              yaml: {
+                type: "string",
+                maxLength: 128000,
+                description:
+                  "The exact complete rules.yaml for replace_all. Preserve formatting and line endings.",
+              },
+              include_criteria: {
+                type: "boolean",
+                description:
+                  "Include full filter criteria and changed criteria values when requested.",
+              },
               name: {
                 type: "string",
                 maxLength: 200,
