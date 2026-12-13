@@ -107,12 +107,19 @@ async function restoreWorker(layer: Buffer, target: string, name: string, scratc
   }
 }
 
-export async function packageWorkerSet(root: string, destination: string, previous?: Previous) {
+export async function packageWorkerSet(
+  root: string,
+  destination: string,
+  previous?: Previous,
+  frozenWorkerDependencies?: true,
+) {
   if (existsSync(destination)) throw new Error("Worker set output already exists");
   const origin = workerBuildOrigin(root);
   if (previous && !origin) throw new Error("Reuse requires a clean Git checkout");
+  if (previous && frozenWorkerDependencies)
+    throw new Error("The frozen Worker build only supports a cold build");
   const prior = previous && readPrevious(previous);
-  const cacheScope = workerCacheScope();
+  const cacheScope = workerCacheScope() + (frozenWorkerDependencies ? "/frozen-v1" : "");
   const priorWorkers = prior?.cacheScope === cacheScope ? Object.entries(prior.workers) : [];
   const byKey = new Map(priorWorkers.map(([name, worker]) => [worker.buildKey, { name, worker }]));
   if (byKey.size !== priorWorkers.length) throw new Error("Duplicate previous Worker build key");
@@ -140,6 +147,7 @@ export async function packageWorkerSet(root: string, destination: string, previo
     const restoredNames = new Map<Artifact, string>();
     const workers = await buildWorkers(root, {
       portable: true,
+      frozenWorkerDependencies,
       // The build store calls get before the compiler. This adapter can only
       // read a pinned local Build Output layout, never legacy release JSON.
       remote: previous && {
@@ -192,9 +200,10 @@ export async function packageWorkerSet(root: string, destination: string, previo
 
 if (import.meta.main) {
   const [destination, previous, receiptDigest, ...rest] = process.argv.slice(2);
-  if (!destination || Boolean(previous) !== Boolean(receiptDigest) || rest.length) {
+  const frozen = previous === "--frozen-worker-dependencies" && !receiptDigest;
+  if (!destination || (!frozen && Boolean(previous) !== Boolean(receiptDigest)) || rest.length) {
     console.error(
-      "Usage: bun run package:workers <new-output-directory> [<previous-layout> <receipt-sha256>]",
+      "Usage: bun run package:workers <new-output-directory> [<previous-layout> <receipt-sha256> | --frozen-worker-dependencies]",
     );
     process.exitCode = 2;
   } else {
@@ -202,6 +211,7 @@ if (import.meta.main) {
       resolve(import.meta.dir, ".."),
       resolve(destination),
       previous && receiptDigest ? { layout: resolve(previous), receiptDigest } : undefined,
+      frozen || undefined,
     );
   }
 }

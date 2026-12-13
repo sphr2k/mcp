@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { readBuildOutput } from "@cloudflare/build-output-utils";
 import { CloudflareBuild } from "../src/cli/cloudflare-build";
 import {
@@ -28,6 +28,8 @@ export type Artifact = {
 export interface BuildOptions {
   /** Build a code-only set using logical IDs and omitting deployment bindings. */
   portable?: true;
+  /** Link dependencies installed from the checked-out Worker lockfiles. */
+  frozenWorkerDependencies?: true;
   /** Reuse artifacts whose inputs are unchanged. Omit to always build. */
   cacheDir?: string;
   /** Progress lines without build output, which may contain secrets. */
@@ -58,6 +60,7 @@ const controllerFiles = [
 export function artifactCache(root: string, options: BuildOptions) {
   const controller = createHash("sha256");
   if (options.portable) controller.update("portable-worker-v1\0");
+  if (options.frozenWorkerDependencies) controller.update("frozen-worker-dependencies-v1\0");
   for (const file of controllerFiles)
     controller.update(file).update(readFileSync(join(root, file)));
   const digest = controller.digest("hex");
@@ -106,6 +109,8 @@ async function step<T>(
 }
 
 export async function buildWorkers(root: string, options: BuildOptions = {}) {
+  if (options.frozenWorkerDependencies && !options.portable)
+    throw new Error("Frozen Worker dependencies are only available for portable builds");
   const { config, baseDir } = loadConfig(
     join(root, options.portable ? "config/build.yaml" : "config/portal.yaml"),
   );
@@ -139,7 +144,15 @@ export async function buildWorkers(root: string, options: BuildOptions = {}) {
         const hit = await cache.get(fingerprint);
         if (hit) return hit;
         source.fingerprint = fingerprint;
-        const build = prepareBuild(server, source);
+        let frozenModules: { worker: string; tooling: string } | undefined;
+        if (options.frozenWorkerDependencies) {
+          if (server.source.type !== "local") throw new Error("Frozen builds need a local Worker");
+          frozenModules = {
+            worker: resolve(baseDir, server.source.path, "node_modules"),
+            tooling: join(root, "node_modules"),
+          };
+        }
+        const build = prepareBuild(server, source, frozenModules);
         const { bundleDir, manifest, hasAssets } = await cloudflare.buildWorker({
           ...build,
           name: worker.name,
