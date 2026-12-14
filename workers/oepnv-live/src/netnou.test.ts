@@ -94,7 +94,7 @@ test("duplicates fail closed and mode and radius filters precede matching", () =
       new StationIndex(
         fixture([
           { ...bonn, lat: 51 },
-          { ...bonn, modes: ["bus"] },
+          { ...bonn, modes: ["bus"], lat: 50.727 },
         ]),
       ),
       bonn,
@@ -169,4 +169,27 @@ test("revalidates cached index using ETag, replaces it on feed changes", async (
   now += 600001;
   expect(await api.find(bonn)).toMatchObject({ status: "not_found", indexVersion: '"b"' });
   expect(requests).toBe(3);
+});
+
+test("close unique exact names may override inconsistent modes with a warning", () => {
+  const target = { ...bonn, modes: ["subway"] };
+  expect(resolve(new StationIndex(fixture([target])), bonn)).toMatchObject({
+    status: "matched",
+    method: "exact_mode_mismatch",
+    warnings: [{ code: "mode_mismatch", sourceModes: ["tram"], targetModes: ["subway"] }],
+  });
+  expect(
+    resolve(new StationIndex(fixture([target, { ...target, lat: 50.7256 }])), bonn),
+  ).toMatchObject({ status: "ambiguous" });
+  expect(resolve(new StationIndex(fixture([{ ...target, lat: 50.727 }])), bonn)).toMatchObject({
+    status: "not_found",
+  });
+  expect(
+    resolve(new StationIndex(fixture([{ ...target, name: "Bonn Bundesrechnungshof" }])), bonn),
+  ).toMatchObject({ status: "not_found" });
+  expect(resolve(new StationIndex(fixture([target, bonn])), bonn)).toMatchObject({
+    status: "matched",
+    method: "exact",
+    stop: bonn,
+  });
 });

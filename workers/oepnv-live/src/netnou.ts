@@ -89,8 +89,7 @@ export class StationIndex {
       this.longitudes[i] = lon;
     }
   }
-  nearby(input: ResolveInput) {
-    const radius = 500;
+  nearby(input: ResolveInput, radius = 500) {
     const dLat = radius / 110000;
     const dLon = radius / (110000 * Math.max(0.000001, Math.cos((input.lat * Math.PI) / 180)));
     const result: { stop: Stop; distanceMeters: number }[] = [];
@@ -161,6 +160,26 @@ export function resolve(index: StationIndex, input: ResolveInput) {
   const exact = candidates.filter((c) => exactName(c.stop.name) === exactName(input.name));
   if (exact.length === 1) return match(exact[0], "exact", 100);
   if (exact.length > 1) return uncertain("ambiguous", exact);
+  // A unique close exact name is stronger station-identity evidence than
+  // inconsistent upstream transport taxonomies. Never relax modes for fuzzy matches.
+  if (input.modes?.length) {
+    const closeExact = index
+      .nearby({ ...input, modes: [] }, 100)
+      .filter((c) => exactName(c.stop.name) === exactName(input.name));
+    if (closeExact.length > 1) return uncertain("ambiguous", closeExact);
+    if (closeExact.length === 1 && !compatible(input.modes, closeExact[0].stop.modes)) {
+      return {
+        ...match(closeExact[0], "exact_mode_mismatch", 100),
+        warnings: [
+          {
+            code: "mode_mismatch",
+            sourceModes: input.modes,
+            targetModes: closeExact[0].stop.modes,
+          },
+        ],
+      };
+    }
+  }
   const normal = candidates.filter((c) =>
     variants(input.name, c.stop.town).some((v) => variants(c.stop.name, c.stop.town).includes(v)),
   );
