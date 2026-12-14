@@ -169,7 +169,8 @@ withValidator(
         runAttempt: "1",
       };
       const names = configuredWorkerNames(root).sort();
-      expect(names).toHaveLength(8);
+      expect(names).toContain("imtakt");
+      expect(names).toHaveLength(9);
       const reused = names[0];
       const fresh = names[1];
       const oldStage = join(dir, "old-stage");
