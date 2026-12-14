@@ -19,13 +19,16 @@ Find a practical, reliable journey, not merely the fastest scheduled train. Opti
 
 Inspect available tools and schemas rather than assuming a namespace or parameter spelling. Parallelize independent read-only calls if supported.
 
-| Domain             | Preferred tools                                                               | Responsibility                                                                                           |
-| ------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
-| German railway     | `imtakt_find`, `imtakt_plan`, `imtakt_show`, `imtakt_status`, `imtakt_follow` | Stations, schedules, live times, cancellations, platforms, transfer and historical arrival distributions |
-| Geographic routing | `google_maps_search_places`, `google_maps_compute_routes`                     | Geocoding, actual walking/cycling/driving routes and travel durations; local transit when necessary      |
-| Bikesharing        | `welo_list_networks`, `welo_find_nearby_bikes`, `welo_find_bike`              | Live bikes, station inventory, coordinates, bike IDs and deep links                                      |
+| Domain             | Preferred tools                                                                    | Responsibility                                                                                           |
+| ------------------ | ---------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| German railway     | `imtakt_find`, `imtakt_plan`, `imtakt_show`, `imtakt_status`, `imtakt_follow`      | Stations, schedules, live times, cancellations, platforms, transfer and historical arrival distributions |
+| Local departures   | `oepnv-live_departures`, `oepnv-live_find`, `oepnv-live_trip`, `oepnv-live_status` | Independent local transit departures and skipped-stop/cancellation checks                                |
+| Geographic routing | `google_maps_search_places`, `google_maps_compute_routes`                          | Geocoding, actual walking/cycling/driving routes and travel durations; local transit when necessary      |
+| Bikesharing        | `welo_list_networks`, `welo_find_nearby_bikes`, `welo_find_bike`                   | Live bikes, station inventory, coordinates, bike IDs and deep links                                      |
 
 Tools may be prefixed by the MCP gateway. Read returned timestamps, field semantics and units. See [references/tools.md](references/tools.md) for known interfaces and caveats if needed. Prefer specialist tools to generic searches; use verified alternatives if unavailable and explain degradation. An enabled MCP server does not establish that its tools are callable. Empty or failed discovery does not prove that no bikes or trains exist.
+
+For local transit departures, prefer the ÖPNV.live board when available, particularly Bonn/Rhein-Sieg. Resolve the station with ImTakt first and pass its returned original name, coordinates (map ImTakt `lng` to `lon`) and modes to the ÖPNV.live tool. Do not retry an ambiguous mapping by guessing. A null delay is unconfirmed; an explicitly cancelled departure is not a viable boarding option. ImTakt remains primary for routing and historical reliability. Check relevant local legs without live confirmation against ÖPNV.live; surface conflicting or missing evidence rather than declaring them confirmed.
 
 ## 3. Generate viable candidate journeys
 
