@@ -27,6 +27,8 @@ Inspect available tools and schemas rather than assuming a namespace or paramete
 
 Tools may be prefixed by the MCP gateway. Read returned timestamps, field semantics and units. See [references/tools.md](references/tools.md) for known interfaces and caveats if needed. Prefer specialist tools to generic searches; use verified alternatives if unavailable and explain degradation. An enabled MCP server does not establish that its tools are callable. Empty or failed discovery does not prove that no bikes or trains exist.
 
+The managed ImTakt upstream automatically enriches status, plan, show and follow with ÖPNV.live when supported. Use these same tools; no second agent tool call is needed. Treat `operationalStatus: cancelled` or `usable: false` as excluding an option, regardless of original risk scores. An unknown status is not a confirmation; keep original ImTakt predictions distinct from supplementary evidence and do not infer missing departures are cancelled. Historical reliability and transfer probabilities remain ImTakt's original estimates.
+
 ## 3. Generate viable candidate journeys
 
 1. Identify plausible access and egress stations, including alternative rail stations on the same corridor. Compare the time to board the same train from different stations; account for route direction and station access. Do not compare distances to the wrong station entrance.

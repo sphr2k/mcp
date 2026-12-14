@@ -92,6 +92,24 @@ servers:
     deployment: managed
     adapter:
       mode: native
+  - id: imtakt
+    name: imtakt
+    source:
+      type: local
+      path: ../workers/oepnv-live
+    worker:
+      entrypoint: src/index.ts
+      compatibilityDate: 2026-12-12
+      compatibilityFlags:
+        - nodejs_compat
+      name: fixture-imtakt
+    auth:
+      type: access-service-token
+      clientIdEnv: FIXTURE_CLIENT_ID
+      clientSecretEnv: FIXTURE_CLIENT_SECRET
+    deployment: managed
+    adapter:
+      mode: native
   - id: skills
     name: skills
     source:
