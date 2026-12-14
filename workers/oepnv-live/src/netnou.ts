@@ -112,14 +112,14 @@ export class StationIndex {
     return result;
   }
 }
-function distance(a: ResolveInput, b: Stop) {
+export function distance(a: ResolveInput, b: Stop) {
   const rad = Math.PI / 180;
   const h =
     Math.sin(((a.lat - b.lat) * rad) / 2) ** 2 +
     Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(((a.lon - b.lon) * rad) / 2) ** 2;
   return 6371000 * 2 * Math.asin(Math.min(1, Math.sqrt(h)));
 }
-function compatible(input: string[] | undefined, target: string[]) {
+export function compatible(input: string[] | undefined, target: string[]) {
   if (!input?.length) return true;
   return input.some(
     (m) =>
@@ -248,11 +248,14 @@ export class Netnou {
     const { index, etag } = await this.index();
     return { ...resolve(index, input), indexVersion: etag, attribution };
   }
-  async departures(input: ResolveInput) {
+  async departures(input: ResolveInput, later = false) {
     const mapping = await this.find(input);
     if (mapping.status !== "matched") return mapping;
     const { stop } = mapping;
-    const response = await this.request("/api/departures", { at: `${stop.lat},${stop.lon}` });
+    const response = await this.request("/api/departures", {
+      at: `${stop.lat},${stop.lon}`,
+      ...(later ? { later: "1" } : {}),
+    });
     if (response.status === 404) {
       this.cache = undefined;
       return { status: "index_changed", attribution };
