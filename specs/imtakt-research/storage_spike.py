@@ -42,10 +42,14 @@ def main():
              departure_is_canceled cancelled FROM src WHERE departure_planned_time IS NOT NULL
     """)
     n_events = con.execute("SELECT count(*) FROM events").fetchone()[0]
+    # Delay quantiles/buckets ONLY over ran (non-cancelled) events; cancellations
+    # are reported separately with the planned-events denominator (n).
     stats = con.execute("""
       SELECT train_type, ev, count(*) n,
              sum(cancelled::int) cancelled,
-             quantile_cont(delay_min, 0.5) p50, quantile_cont(delay_min, 0.8) p80, quantile_cont(delay_min, 0.9) p90,
+             quantile_cont(delay_min, 0.5) FILTER (WHERE NOT cancelled) p50,
+             quantile_cont(delay_min, 0.8) FILTER (WHERE NOT cancelled) p80,
+             quantile_cont(delay_min, 0.9) FILTER (WHERE NOT cancelled) p90,
              avg(CASE WHEN NOT cancelled AND delay_min<=5 THEN 1.0 ELSE 0 END) punctual_le5_all,
              avg(CASE WHEN delay_min<=5 THEN 1.0 ELSE 0 END) FILTER (WHERE NOT cancelled) punctual_le5_ran
       FROM events GROUP BY all ORDER BY train_type, ev
@@ -54,13 +58,16 @@ def main():
       CREATE TEMP TABLE agg AS
       SELECT train_type, eva, cast(extract(dow from planned) AS int) dow, ev,
              count(*) n, sum(cancelled::int) n_cancelled,
-             sum(CASE WHEN delay_min<=0 THEN 1 ELSE 0 END) b_le0,
-             sum(CASE WHEN delay_min BETWEEN 1 AND 5 THEN 1 ELSE 0 END) b_1_5,
-             sum(CASE WHEN delay_min BETWEEN 6 AND 15 THEN 1 ELSE 0 END) b_6_15,
-             sum(CASE WHEN delay_min BETWEEN 16 AND 30 THEN 1 ELSE 0 END) b_16_30,
-             sum(CASE WHEN delay_min BETWEEN 31 AND 60 THEN 1 ELSE 0 END) b_31_60,
-             sum(CASE WHEN delay_min>60 THEN 1 ELSE 0 END) b_gt60,
-             quantile_cont(delay_min, 0.5) p50, quantile_cont(delay_min, 0.8) p80, quantile_cont(delay_min, 0.9) p90
+             count(*) FILTER (WHERE NOT cancelled) n_ran,
+             sum(CASE WHEN NOT cancelled AND delay_min<=0 THEN 1 ELSE 0 END) b_le0,
+             sum(CASE WHEN NOT cancelled AND delay_min BETWEEN 1 AND 5 THEN 1 ELSE 0 END) b_1_5,
+             sum(CASE WHEN NOT cancelled AND delay_min BETWEEN 6 AND 15 THEN 1 ELSE 0 END) b_6_15,
+             sum(CASE WHEN NOT cancelled AND delay_min BETWEEN 16 AND 30 THEN 1 ELSE 0 END) b_16_30,
+             sum(CASE WHEN NOT cancelled AND delay_min BETWEEN 31 AND 60 THEN 1 ELSE 0 END) b_31_60,
+             sum(CASE WHEN NOT cancelled AND delay_min>60 THEN 1 ELSE 0 END) b_gt60,
+             quantile_cont(delay_min, 0.5) FILTER (WHERE NOT cancelled) p50,
+             quantile_cont(delay_min, 0.8) FILTER (WHERE NOT cancelled) p80,
+             quantile_cont(delay_min, 0.9) FILTER (WHERE NOT cancelled) p90
       FROM events GROUP BY all
     """)
     n_agg = con.execute("SELECT count(*) FROM agg").fetchone()[0]
@@ -69,7 +76,7 @@ def main():
     t_import = time.perf_counter()
     con.execute("INSTALL sqlite; LOAD sqlite;")
     con.execute(f"ATTACH '{dbpath}' AS s (TYPE sqlite)")
-    con.execute("CREATE TABLE s.stop_stats (train_type TEXT, eva INTEGER, dow INTEGER, ev TEXT, n INTEGER, n_cancelled INTEGER, b_le0 INTEGER, b_1_5 INTEGER, b_6_15 INTEGER, b_16_30 INTEGER, b_31_60 INTEGER, b_gt60 INTEGER, p50 DOUBLE, p80 DOUBLE, p90 DOUBLE)")
+    con.execute("CREATE TABLE s.stop_stats (train_type TEXT, eva INTEGER, dow INTEGER, ev TEXT, n INTEGER, n_cancelled INTEGER, n_ran INTEGER, b_le0 INTEGER, b_1_5 INTEGER, b_6_15 INTEGER, b_16_30 INTEGER, b_31_60 INTEGER, b_gt60 INTEGER, p50 DOUBLE, p80 DOUBLE, p90 DOUBLE)")
     con.execute("INSERT INTO s.stop_stats SELECT * FROM agg")
     con.execute("DETACH s")
     _db = sqlite3.connect(dbpath)

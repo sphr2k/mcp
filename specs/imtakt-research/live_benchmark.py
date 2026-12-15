@@ -1,0 +1,245 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["duckdb"]
+# ///
+"""#36 independent live matching benchmark: Transitous/MOTIS (live source that
+works from this host) vs IRIS/piebro raw for service day 2026-12-14.
+
+Ground truth is generated INDEPENDENTLY of candidate rule A: a Transitous trip
+and an IRIS ride are paired by ordered EVA-sequence alignment (LCS) plus a
+loose +/-30 min planned-time gate at the first common stop. Event-level GT =
+aligned stops with planned times within 15 minutes. Rule A (exact
+type+number+EVA+planned-minute+event, unique candidate) is then scored
+against that GT. This avoids the circularity of defining GT by rule A itself
+(review point on PR #37).
+
+Run after capture-live.mjs:
+  uv run specs/imtakt-research/live_benchmark.py
+Output: results/live-benchmark.json
+"""
+import hashlib, json, math, re, urllib.request, xml.etree.ElementTree as ET
+from collections import Counter, defaultdict
+from datetime import datetime, date
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent
+CACHE = ROOT / "cache"; RESULTS = ROOT / "results"
+CACHE.mkdir(exist_ok=True); RESULTS.mkdir(exist_ok=True)
+DAY = date(2026, 12, 14)
+HF_API = "https://huggingface.co/api/datasets/piebro/deutsche-bahn-data"
+
+def fetch(url, dest):
+    if not dest.exists() or dest.stat().st_size == 0:
+        print("download", dest.name)
+        urllib.request.urlretrieve(url, dest)
+    return dest
+
+def gtfs_type(pn):
+    return {"ECE": "EC", "IC": "IC", "ICE": "ICE", "RE": "RE", "RB": "RB", "S": "S"}.get(pn)
+
+def load_transitous():
+    d = json.loads((RESULTS / "live-capture-2026-12-14.json").read_text())
+    trips = []
+    for tid, wrap in d["trips"].items():
+        t = wrap.get("trip") or {}
+        line = t.get("line") or {}
+        stops = []
+        for s in t.get("stopovers") or []:
+            st = s.get("stop") or {}
+            eva = (st.get("station") or {}).get("id")
+            stops.append(dict(eva=int(eva) if str(eva).isdigit() else None,
+                              name=(st.get("station") or {}).get("name") or st.get("name", ""),
+                              arr=(s.get("plannedArrival") or "")[:16] or None,
+                              dep=(s.get("plannedDeparture") or "")[:16] or None))
+        if not stops: continue
+        name = line.get("name", "")
+        m = re.search(r"\((\d+)\)", name) or re.search(r"(\d+)\s*$", name)  # "RB27 (10868)" vs "ICE 712"
+        trips.append(dict(trip_id=tid, type=gtfs_type(line.get("productName")),
+                          product=line.get("productName"), number=m.group(1).lstrip("0") if m else None,
+                          line_name=name, stops=stops))
+    return trips
+
+def load_iris_rides(con):
+    files = []
+    for day in ("13", "14"):
+        with urllib.request.urlopen(f"{HF_API}/tree/main/raw_data/year%3D2026/month%3D12/day%3D{day}") as r:
+            for x in json.load(r): files.append(x["path"])
+    stops = {}  # stop_id -> dict (planned, first snapshot wins; plan is static)
+    for path in files:
+        dest = CACHE / ("piebro-" + path.split("/")[-1])
+        fetch("https://huggingface.co/datasets/piebro/deutsche-bahn-data/resolve/main/" + path, dest)
+        for api, url, resp in con.execute(f"SELECT api_name, url, response_data FROM '{dest}' WHERE api_name LIKE '%/plan'").fetchall():
+            if not resp: continue
+            try: root = ET.fromstring(resp.encode("utf-8"))
+            except ET.ParseError: continue
+            m_url = re.search(r"/plan/(\d+)/", url or "")
+            url_eva = m_url.group(1) if m_url else None  # 2026 format: eva only in request URL
+            for s in root.iter("s"):
+                sid = s.get("id")
+                eva = s.get("eva") or root.get("eva") or url_eva
+                if sid in stops or not eva: continue
+                tl = s.find("tl")
+                m = re.match(r"(.+)-(\d{6})(\d{4})-(\d+)$", sid or "")
+                if not m: continue
+                def pt(tag):
+                    el = s.find(tag)
+                    if el is None or not el.get("pt"): return None
+                    return datetime.strptime(el.get("pt"), "%y%m%d%H%M").strftime("%Y-%m-%dT%H:%M")
+                # ride instance = dailyTripId + start date (dailyTripId alone repeats daily)
+                stops[sid] = dict(stop_id=sid, ride=f"{m.group(1)}-{m.group(2)}", idx=int(m.group(4)),
+                                  service_date=f"20{m.group(2)[:2]}-{m.group(2)[2:4]}-{m.group(2)[4:6]}",
+                                  eva=int(eva), station=root.get("station", ""),
+                                  type=(tl.get("c") if tl is not None else None),
+                                  number=(tl.get("n", "").lstrip("0") or None) if tl is not None else None,
+                                  arr=pt("ar"), dep=pt("dp"))
+    rides = defaultdict(list)
+    for st in stops.values(): rides[st["ride"]].append(st)
+    for r in rides.values(): r.sort(key=lambda x: x["idx"])
+    return {rid: rs for rid, rs in rides.items()
+            if any((s["arr"] or s["dep"] or "")[:10] == DAY.isoformat() for s in rs)}
+
+def lcs_alignment(a, b):
+    n, m = len(a), len(b)
+    dp = [[0] * (m + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m - 1, -1, -1):
+            dp[i][j] = dp[i + 1][j + 1] + 1 if a[i] == b[j] else max(dp[i + 1][j], dp[i][j + 1])
+    pairs, i, j = [], 0, 0
+    while i < n and j < m:
+        if a[i] == b[j]: pairs.append((i, j)); i += 1; j += 1
+        elif dp[i + 1][j] >= dp[i][j + 1]: i += 1
+        else: j += 1
+    return pairs
+
+def minutes(a, b):
+    return abs((datetime.fromisoformat(a) - datetime.fromisoformat(b)).total_seconds()) / 60
+
+def wilson(k, n):
+    if not n: return [None, None]
+    z, p = 1.96, k / n; den = 1 + z * z / n
+    c = (p + z * z / (2 * n)) / den
+    h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
+    return [round(max(0, c - h), 4), round(min(1, c + h), 4)]
+
+def main():
+    import duckdb
+    con = duckdb.connect()
+    tt = load_transitous()
+    rides = load_iris_rides(con)
+    ride_evas = {rid: [s["eva"] for s in rs] for rid, rs in rides.items()}
+    eva_to_rides = defaultdict(set)
+    for rid, evs in ride_evas.items():
+        for e in set(evs): eva_to_rides[e].add(rid)
+
+    # --- independent GT via EVA-sequence alignment ---
+    gt_trips = {}   # transitous trip_id -> iris ride_id
+    gt_events = {}  # (trip_id, stop_i, event) -> iris stop_id
+    trip_reject = Counter()
+    for tr in tt:
+        if not tr["type"]: trip_reject["non_iris_category"] += 1; continue
+        tevas = [(i, s["eva"]) for i, s in enumerate(tr["stops"]) if s["eva"]]
+        if len(tevas) < 3: trip_reject["<3_eva_stops"] += 1; continue
+        cand = Counter()
+        for _, e in tevas: cand.update(eva_to_rides.get(e, ()))
+        scored = []
+        for rid, _ in cand.most_common(60):
+            pairs = lcs_alignment([e for _, e in tevas], ride_evas[rid])
+            if len(pairs) < 3: continue
+            diffs = []
+            for ti2, ri2 in pairs:
+                ts2 = tr["stops"][tevas[ti2][0]]
+                is2 = rides[rid][ri2]
+                for tk, ik in (("dep", "dep"), ("arr", "arr")):
+                    if ts2[tk] and is2[ik]: diffs.append(minutes(ts2[tk], is2[ik]))
+            if not diffs or sorted(diffs)[len(diffs) // 2] > 10: continue  # median aligned diff gate (frequent S-Bahn runs)
+            scored.append((len(pairs), rid, pairs))
+        scored.sort(reverse=True)
+        if not scored or scored[0][0] < 4: trip_reject["no_sequence_match"] += 1; continue
+        if len(scored) > 1 and scored[1][0] >= scored[0][0]: trip_reject["sequence_ambiguous"] += 1; continue
+        score, rid, pairs = scored[0]
+        if score < 0.6 * len(tevas): trip_reject["sequence_coverage<60%"] += 1; continue
+        gt_trips[tr["trip_id"]] = rid
+        for ti, ri in pairs:
+            tstop_i = tevas[ti][0]; is_ = rides[rid][ri]
+            for ev, tk, ik in (("arrival", "arr", "arr"), ("departure", "dep", "dep")):
+                if tr["stops"][tstop_i][tk] and is_[ik] and minutes(tr["stops"][tstop_i][tk], is_[ik]) <= 15:
+                    gt_events[(tr["trip_id"], tstop_i, ev)] = is_["stop_id"]
+
+    # --- rule evaluation ---
+    def iris_key(s, ev, rule):
+        parts = []
+        if "type" in rule: parts.append(s["type"])
+        if "number" in rule: parts.append(s["number"])
+        return (tuple(parts), s["eva"], s["arr"] if ev == "arrival" else s["dep"], ev)
+    def tt_key(tr, s, ev, rule):
+        parts = []
+        if "type" in rule: parts.append(tr["type"])
+        if "number" in rule: parts.append(tr["number"])
+        return (tuple(parts), s["eva"], s["arr"] if ev == "arrival" else s["dep"], ev)
+
+    def evaluate(rule):
+        idx = defaultdict(list)
+        for rid, rs in rides.items():
+            for s in rs:
+                for ev in ("arrival", "departure"):
+                    if s["arr" if ev == "arrival" else "dep"]: idx[iris_key(s, ev, rule)].append(s["stop_id"])
+        # Score ONLY on GT-paired trips (truth known). Predictions on unpaired
+        # trips are unverifiable, not false positives (review point PR #37).
+        out = {}
+        for split in ("dev", "holdout", "all"):
+            tp = fp = fn = amb = unverifiable = 0
+            by_cat_split = defaultdict(lambda: dict(tp=0, fp=0, fn=0))
+            for tr in tt:
+                in_gt = tr["trip_id"] in gt_trips
+                if split != "all" and ("holdout" if hashlib.sha256(tr["trip_id"].encode()).digest()[0] % 2 else "dev") != split: continue
+                for i, s in enumerate(tr["stops"]):
+                    if not s["eva"]: continue
+                    for ev in ("arrival", "departure"):
+                        if not s["arr" if ev == "arrival" else "dep"]: continue
+                        cands = idx.get(tt_key(tr, s, ev, rule), [])
+                        if not in_gt:
+                            if len(cands) == 1: unverifiable += 1
+                            continue
+                        truth = gt_events.get((tr["trip_id"], i, ev))
+                        cat = by_cat_split[tr["type"]]
+                        if len(cands) > 1: amb += 1
+                        if len(cands) == 1 and truth and cands[0] == truth: tp += 1; cat["tp"] += 1
+                        elif len(cands) == 1:
+                            fp += 1; cat["fp"] += 1
+                            if truth: fn += 1; cat["fn"] += 1
+                        elif truth: fn += 1; cat["fn"] += 1
+            def _pr(c):
+                return dict(precision=round(c["tp"] / (c["tp"] + c["fp"]), 4) if c["tp"] + c["fp"] else None,
+                            coverage=round(c["tp"] / (c["tp"] + c["fn"]), 4) if c["tp"] + c["fn"] else None, **c)
+            out[split] = dict(tp=tp, fp=fp, fn=fn, ambiguous=amb, unverifiable_predictions=unverifiable,
+                              precision=round(tp / (tp + fp), 4) if tp + fp else None,
+                              precision_ci95=wilson(tp, tp + fp),
+                              coverage=round(tp / (tp + fn), 4) if tp + fn else None,
+                              coverage_ci95=wilson(tp, tp + fn),
+                              by_category={k: _pr(v) for k, v in by_cat_split.items()})
+        return out
+
+    by_cat = {}
+    for cat in sorted({t["type"] for t in tt if t["type"]}):
+        ts = [t for t in tt if t["type"] == cat]
+        by_cat[cat] = dict(trips=len(ts), gt_trips=sum(1 for t in ts if t["trip_id"] in gt_trips),
+                           eva_stopovers=sum(1 for t in ts for s in t["stops"] if s["eva"]))
+    gt_sample = []
+    for tr in tt:
+        if tr["trip_id"] in gt_trips and len(gt_sample) < 6:
+            rs = rides[gt_trips[tr["trip_id"]]]
+            gt_sample.append(dict(transitous=dict(line=tr["line_name"], type=tr["type"], number=tr["number"],
+                                                  first_stops=[(s["eva"], s["arr"], s["dep"]) for s in tr["stops"][:3]]),
+                                  iris=dict(type=rs[0]["type"], number=rs[0]["number"],
+                                            first_stops=[(s["eva"], s["arr"], s["dep"]) for s in rs[:3]]),
+                                  ride_id=gt_trips[tr["trip_id"]]))
+    result = dict(service_day=DAY.isoformat(), transitous_trips=len(tt), iris_rides=len(rides), gt_sample=gt_sample,
+                  gt_trips=len(gt_trips), gt_events=len(gt_events), trip_reject=dict(trip_reject),
+                  by_category=by_cat,
+                  rules={"A_type+number+eva+planned": evaluate(("type", "number")),
+                         "C_type+eva+planned(no number)": evaluate(("type",))})
+    (RESULTS / "live-benchmark.json").write_text(json.dumps(result, indent=1, ensure_ascii=False, default=str))
+    print(json.dumps(result, indent=1, ensure_ascii=False, default=str)[:4500])
+
+if __name__ == "__main__":
+    main()

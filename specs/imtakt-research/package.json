@@ -6,6 +6,7 @@
     "capture:vendo": "bun capture-vendo.mjs"
   },
   "dependencies": {
+    "@motis-project/motis-fptf-client": "6.7.1",
     "db-vendo-client": "6.11.3"
   }
 }

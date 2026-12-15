@@ -157,7 +157,10 @@ def parse_iris_raw(con, evas={8098160, 8000207}) -> dict:
                  snapshots_per_stop_event=[], reinstatements=0, naive={}, final={})
     per_event: dict[tuple, list] = defaultdict(list)  # (stop_id, ev) -> [(ts, cs, ct, pt)]
     for fname in ("raw-2024-12-16.parquet", "raw-2024-12-17.parquet"):
-        p = fetch(f"{HF}/raw_data/year%3D2024/month%3D12/day%3D{fname[4:6]}/data.parquet", CACHE / fname)
+        m = re.search(r"raw-(\d{4})-(\d{2})-(\d{2})\.parquet$", fname)
+        assert m, fname
+        y, mo, d = m.groups()
+        p = fetch(f"{HF}/raw_data/year%3D{y}/month%3D{int(mo)}/day%3D{int(d)}/data.parquet", CACHE / fname)
         stats["files"].append({"file": fname, "bytes": p.stat().st_size, "sha256_16": sha256(p)})
         for api, ts, resp in con.execute(f"SELECT api_name, timestamp, response_data FROM '{p}' WHERE api_name LIKE '%fchg%'").fetchall():
             # cheap prefilter on the station eva attribute of the timetable element

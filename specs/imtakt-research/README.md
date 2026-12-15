@@ -18,6 +18,11 @@ uv run specs/imtakt-research/storage_spike.py
 # Live db-vendo-client identity inventory (profiles db/dbnav/dbweb/dbris)
 cd specs/imtakt-research && bun install && bun run capture:vendo
 # -> specs/imtakt-research/results/vendo-capture.json
+
+# Independent live benchmark: Transitous/MOTIS live capture vs piebro IRIS raw
+cd specs/imtakt-research && bun capture-live.mjs 2026-12-14
+uv run specs/imtakt-research/live_benchmark.py
+# -> specs/imtakt-research/results/live-benchmark.json
 ```
 
 Downloads are cached in `cache/` (gitignored): piebro HF parquet files

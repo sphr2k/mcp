@@ -1,0 +1,431 @@
+{
+  "service_day": "2026-12-14",
+  "transitous_trips": 162,
+  "iris_rides": 28512,
+  "gt_sample": [
+    {
+      "transitous": {
+        "line": "ICE 7",
+        "type": "ICE",
+        "number": "7",
+        "first_stops": [
+          [8002549, "2026-12-14T12:25", "2026-12-14T12:29"],
+          [8000168, "2026-12-14T13:09", "2026-12-14T13:11"],
+          [8000152, "2026-12-14T13:49", "2026-12-14T13:53"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "7",
+        "first_stops": [
+          [8002548, null, "2026-12-14T12:21"],
+          [8002549, "2026-12-14T12:25", "2026-12-14T12:29"],
+          [8000168, "2026-12-14T13:09", "2026-12-14T13:11"]
+        ]
+      },
+      "ride_id": "1107401163985695681-261214"
+    },
+    {
+      "transitous": {
+        "line": "ICE 1079",
+        "type": "ICE",
+        "number": "1079",
+        "first_stops": [
+          [8002548, "2026-12-14T11:32", "2026-12-14T11:34"],
+          [8002549, "2026-12-14T11:38", "2026-12-14T11:45"],
+          [null, "2026-12-14T11:55", "2026-12-14T11:57"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "1079",
+        "first_stops": [
+          [8002553, null, "2026-12-14T11:25"],
+          [8002548, "2026-12-14T11:32", "2026-12-14T11:34"],
+          [8002549, "2026-12-14T11:38", "2026-12-14T11:45"]
+        ]
+      },
+      "ride_id": "820986990187950372-261214"
+    },
+    {
+      "transitous": {
+        "line": "ICE 1010",
+        "type": "ICE",
+        "number": "1010",
+        "first_stops": [
+          [8000013, "2026-12-14T08:48", "2026-12-14T08:50"],
+          [8000170, "2026-12-14T09:30", "2026-12-14T09:33"],
+          [null, "2026-12-14T10:19", "2026-12-14T10:26"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "1010",
+        "first_stops": [
+          [8000244, "2026-12-14T11:04", "2026-12-14T11:07"],
+          [8070003, "2026-12-14T11:38", "2026-12-14T11:41"],
+          [8073368, "2026-12-14T12:30", "2026-12-14T12:33"]
+        ]
+      },
+      "ride_id": "-1202781486977583710-261214"
+    },
+    {
+      "transitous": {
+        "line": "ICE 690",
+        "type": "ICE",
+        "number": "690",
+        "first_stops": [
+          [8004158, "2026-12-14T08:53", "2026-12-14T08:55"],
+          [8000013, "2026-12-14T09:16", "2026-12-14T09:18"],
+          [8000170, "2026-12-14T09:58", "2026-12-14T10:01"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "690",
+        "first_stops": [
+          [8000244, "2026-12-14T11:26", "2026-12-14T11:29"],
+          [8000105, "2026-12-14T12:09", "2026-12-14T12:15"],
+          [8000115, "2026-12-14T13:10", "2026-12-14T13:12"]
+        ]
+      },
+      "ride_id": "-2543008509222161707-261214"
+    },
+    {
+      "transitous": {
+        "line": "ICE 625",
+        "type": "ICE",
+        "number": "625",
+        "first_stops": [
+          [8000086, "2026-12-14T11:04", "2026-12-14T11:05"],
+          [8000085, "2026-12-14T11:18", "2026-12-14T11:21"],
+          [8003368, "2026-12-14T11:42", "2026-12-14T11:45"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "625",
+        "first_stops": [
+          [8000086, "2026-12-14T11:04", "2026-12-14T11:05"],
+          [8000085, "2026-12-14T11:18", "2026-12-14T11:21"],
+          [8073368, "2026-12-14T11:42", "2026-12-14T11:45"]
+        ]
+      },
+      "ride_id": "-2018983246501305667-261214"
+    },
+    {
+      "transitous": {
+        "line": "ICE 722",
+        "type": "ICE",
+        "number": "722",
+        "first_stops": [
+          [8000284, "2026-12-14T10:57", "2026-12-14T11:00"],
+          [8000260, "2026-12-14T11:52", "2026-12-14T11:54"],
+          [8000010, "2026-12-14T12:32", "2026-12-14T12:33"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "722",
+        "first_stops": [
+          [8000284, "2026-12-14T10:57", "2026-12-14T11:00"],
+          [8000260, "2026-12-14T11:52", "2026-12-14T11:54"],
+          [8000010, "2026-12-14T12:32", "2026-12-14T12:33"]
+        ]
+      },
+      "ride_id": "-7906017824379584014-261214"
+    }
+  ],
+  "gt_trips": 34,
+  "gt_events": 846,
+  "trip_reject": {
+    "no_sequence_match": 34,
+    "sequence_coverage<60%": 3,
+    "non_iris_category": 87,
+    "<3_eva_stops": 4
+  },
+  "by_category": {
+    "EC": {
+      "trips": 1,
+      "gt_trips": 0,
+      "eva_stopovers": 9
+    },
+    "IC": {
+      "trips": 1,
+      "gt_trips": 0,
+      "eva_stopovers": 1
+    },
+    "ICE": {
+      "trips": 31,
+      "gt_trips": 11,
+      "eva_stopovers": 225
+    },
+    "RB": {
+      "trips": 9,
+      "gt_trips": 5,
+      "eva_stopovers": 104
+    },
+    "RE": {
+      "trips": 8,
+      "gt_trips": 4,
+      "eva_stopovers": 82
+    },
+    "S": {
+      "trips": 25,
+      "gt_trips": 14,
+      "eva_stopovers": 387
+    }
+  },
+  "rules": {
+    "A_type+number+eva+planned": {
+      "dev": {
+        "tp": 194,
+        "fp": 0,
+        "fn": 186,
+        "ambiguous": 0,
+        "unverifiable_predictions": 24,
+        "precision": 1.0,
+        "precision_ci95": [0.9806, 1],
+        "coverage": 0.5105,
+        "coverage_ci95": [0.4604, 0.5604],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 82,
+            "fp": 0,
+            "fn": 0
+          },
+          "RE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 44,
+            "fp": 0,
+            "fn": 0
+          },
+          "RB": {
+            "precision": 1.0,
+            "coverage": 0.85,
+            "tp": 68,
+            "fp": 0,
+            "fn": 12
+          },
+          "S": {
+            "precision": null,
+            "coverage": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 174
+          }
+        }
+      },
+      "holdout": {
+        "tp": 140,
+        "fp": 0,
+        "fn": 326,
+        "ambiguous": 0,
+        "unverifiable_predictions": 52,
+        "precision": 1.0,
+        "precision_ci95": [0.9733, 1],
+        "coverage": 0.3004,
+        "coverage_ci95": [0.2606, 0.3435],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 106,
+            "fp": 0,
+            "fn": 0
+          },
+          "S": {
+            "precision": null,
+            "coverage": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 282
+          },
+          "RE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 34,
+            "fp": 0,
+            "fn": 0
+          },
+          "RB": {
+            "precision": null,
+            "coverage": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 44
+          }
+        }
+      },
+      "all": {
+        "tp": 334,
+        "fp": 0,
+        "fn": 512,
+        "ambiguous": 0,
+        "unverifiable_predictions": 76,
+        "precision": 1.0,
+        "precision_ci95": [0.9886, 1],
+        "coverage": 0.3948,
+        "coverage_ci95": [0.3624, 0.4281],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 188,
+            "fp": 0,
+            "fn": 0
+          },
+          "RE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 78,
+            "fp": 0,
+            "fn": 0
+          },
+          "RB": {
+            "precision": 1.0,
+            "coverage": 0.5484,
+            "tp": 68,
+            "fp": 0,
+            "fn": 56
+          },
+          "S": {
+            "precision": null,
+            "coverage": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 456
+          }
+        }
+      }
+    },
+    "C_type+eva+planned(no number)": {
+      "dev": {
+        "tp": 253,
+        "fp": 18,
+        "fn": 127,
+        "ambiguous": 97,
+        "unverifiable_predictions": 45,
+        "precision": 0.9336,
+        "precision_ci95": [0.8975, 0.9576],
+        "coverage": 0.6658,
+        "coverage_ci95": [0.6169, 0.7114],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 0.9024,
+            "tp": 74,
+            "fp": 0,
+            "fn": 8
+          },
+          "RE": {
+            "precision": 1.0,
+            "coverage": 0.9545,
+            "tp": 42,
+            "fp": 0,
+            "fn": 2
+          },
+          "RB": {
+            "precision": 1.0,
+            "coverage": 0.8375,
+            "tp": 67,
+            "fp": 0,
+            "fn": 13
+          },
+          "S": {
+            "precision": 0.7955,
+            "coverage": 0.4023,
+            "tp": 70,
+            "fp": 18,
+            "fn": 104
+          }
+        }
+      },
+      "holdout": {
+        "tp": 232,
+        "fp": 0,
+        "fn": 234,
+        "ambiguous": 190,
+        "unverifiable_predictions": 85,
+        "precision": 1.0,
+        "precision_ci95": [0.9837, 1],
+        "coverage": 0.4979,
+        "coverage_ci95": [0.4527, 0.5431],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 0.9528,
+            "tp": 101,
+            "fp": 0,
+            "fn": 5
+          },
+          "S": {
+            "precision": 1.0,
+            "coverage": 0.344,
+            "tp": 97,
+            "fp": 0,
+            "fn": 185
+          },
+          "RE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 34,
+            "fp": 0,
+            "fn": 0
+          },
+          "RB": {
+            "precision": null,
+            "coverage": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 44
+          }
+        }
+      },
+      "all": {
+        "tp": 485,
+        "fp": 18,
+        "fn": 361,
+        "ambiguous": 287,
+        "unverifiable_predictions": 130,
+        "precision": 0.9642,
+        "precision_ci95": [0.9441, 0.9772],
+        "coverage": 0.5733,
+        "coverage_ci95": [0.5397, 0.6062],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 0.9309,
+            "tp": 175,
+            "fp": 0,
+            "fn": 13
+          },
+          "RE": {
+            "precision": 1.0,
+            "coverage": 0.9744,
+            "tp": 76,
+            "fp": 0,
+            "fn": 2
+          },
+          "RB": {
+            "precision": 1.0,
+            "coverage": 0.5403,
+            "tp": 67,
+            "fp": 0,
+            "fn": 57
+          },
+          "S": {
+            "precision": 0.9027,
+            "coverage": 0.3662,
+            "tp": 167,
+            "fp": 18,
+            "fn": 289
+          }
+        }
+      }
+    }
+  }
+}
