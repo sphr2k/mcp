@@ -3,7 +3,8 @@
 // Service day 2026-12-14 has a complete piebro raw partition; 2026-12-15 is
 // captured as well for a rerun once the piebro raw partition is published.
 // Usage: bun install && bun capture-live.mjs [YYYY-MM-DD ...]
-// Output: results/live-capture-<day>.json (full FPTF responses).
+// Output: results/live-capture-<day>.json (resolutions, query summaries and the full
+// slimmed trip stopovers; raw FPTF responses are not stored).
 import { createClient } from "@motis-project/motis-fptf-client";
 import { profile as transitousProfile } from "@motis-project/motis-fptf-client/p/transitous/index.js";
 import { writeFileSync, mkdirSync } from "node:fs";
@@ -20,19 +21,41 @@ const stationQueries = [
   "München Hbf",
   "Hannover Hbf",
   "Köln Hbf",
+  "Berlin Hbf",
+  "Hamburg Hbf",
+  "Nürnberg Hbf",
+  "Leipzig Hbf",
+  "Dortmund Hbf",
+  "Düsseldorf Hbf",
+  "Dresden Hbf",
+  "Würzburg Hbf",
 ];
-const journeySpecs = [
-  ["Frankfurt (Main) Hbf", "Stuttgart Hbf", "06:00"],
-  ["Frankfurt (Main) Hbf", "Stuttgart Hbf", "10:00"],
-  ["Frankfurt (Main) Hbf", "Mannheim Hbf", "16:00"],
-  ["München Hbf", "Stuttgart Hbf", "08:00"],
-  ["Hannover Hbf", "Frankfurt (Main) Hbf", "07:00"],
-  ["Köln Hbf", "Frankfurt (Main) Hbf", "09:00"],
-  ["Frankfurt (Main) Hbf", "Köln Hbf", "13:00"],
-  ["Stuttgart Hbf", "München Hbf", "15:00"],
+// Corridors: Fernverkehr backbone (Nord-Süd, Ost-West, Rhein-Ruhr) plus regional runs.
+const corridors = [
+  ["Frankfurt (Main) Hbf", "Stuttgart Hbf"],
+  ["Frankfurt (Main) Hbf", "Mannheim Hbf"],
+  ["München Hbf", "Stuttgart Hbf"],
+  ["Hannover Hbf", "Frankfurt (Main) Hbf"],
+  ["Köln Hbf", "Frankfurt (Main) Hbf"],
+  ["Berlin Hbf", "Hamburg Hbf"],
+  ["Berlin Hbf", "Leipzig Hbf"],
+  ["Berlin Hbf", "Hannover Hbf"],
+  ["Hamburg Hbf", "Hannover Hbf"],
+  ["Nürnberg Hbf", "München Hbf"],
+  ["Nürnberg Hbf", "Würzburg Hbf"],
+  ["Würzburg Hbf", "Frankfurt (Main) Hbf"],
+  ["Köln Hbf", "Dortmund Hbf"],
+  ["Düsseldorf Hbf", "Köln Hbf"],
+  ["Leipzig Hbf", "Dresden Hbf"],
+  ["Leipzig Hbf", "Nürnberg Hbf"],
 ];
-const boardStations = ["Frankfurt (Main) Hbf", "Stuttgart Hbf", "München Hbf"];
-const boardTimes = ["07:00", "12:00", "17:00"];
+const journeyTimes = ["06:00", "09:30", "13:00", "16:30"];
+const journeySpecs = corridors.flatMap(([from, to]) => [
+  ...journeyTimes.map((hm) => [from, to, hm]),
+  ...journeyTimes.slice(0, 2).map((hm) => [to, from, hm]),
+]);
+const boardStations = stationQueries;
+const boardTimes = ["07:00", "11:00", "15:00", "19:00"];
 
 // Station resolution by verified exact name (review point PR #37: the first
 // station hit is unreliable — "Köln Hbf" previously resolved to Aachen Hbf).
@@ -72,6 +95,26 @@ const resolveStation = async (q) => {
   };
   if (!best || best.score < 3) throw new Error(`no verified exact station for "${q}"`);
   return { station: best.loc, diag };
+};
+
+// The benchmark needs only line identity and planned stop times per stopover; the full
+// FPTF trip (polylines, remarks, realtime) is ~10x larger and not committed.
+const slimTrip = (r) => {
+  const t = r.trip || {};
+  return {
+    trip: {
+      id: t.id,
+      line: { name: t.line?.name, productName: t.line?.productName },
+      stopovers: (t.stopovers || []).map((s) => ({
+        stop: {
+          name: s.stop?.name,
+          station: { id: s.stop?.station?.id, name: s.stop?.station?.name },
+        },
+        plannedArrival: s.plannedArrival,
+        plannedDeparture: s.plannedDeparture,
+      })),
+    },
+  };
 };
 
 for (const day of days) {
@@ -115,7 +158,7 @@ for (const day of days) {
         const r = await client.departures(stations[st], {
           when: at(hm),
           duration: 60,
-          results: 15,
+          results: 25,
         });
         queries.push({ kind: "departures", station: st, at: hm, response: r });
         for (const d of r.departures || [])
@@ -132,10 +175,12 @@ for (const day of days) {
   const trips = {};
   for (const [id, meta] of tripIds) {
     try {
-      trips[id] = await client.trip(id, {
-        when: meta.when ? new Date(meta.when) : at("08:00"),
-        stopovers: true,
-      });
+      trips[id] = slimTrip(
+        await client.trip(id, {
+          when: meta.when ? new Date(meta.when) : at("08:00"),
+          stopovers: true,
+        }),
+      );
     } catch (e) {
       trips[id] = { error: JSON.stringify(e).slice(0, 300), requestedLine: meta.line };
     }
@@ -145,7 +190,18 @@ for (const day of days) {
     serviceDay: day,
     stations,
     resolutions,
-    queries,
+    queries: queries.map((q) =>
+      q.response
+        ? {
+            kind: q.kind,
+            from: q.from,
+            to: q.to,
+            station: q.station,
+            at: q.at,
+            results: (q.response.journeys || q.response.departures || []).length,
+          }
+        : q,
+    ),
     trips,
   };
   mkdirSync(new URL("./results", import.meta.url), { recursive: true });

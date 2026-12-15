@@ -306,6 +306,7 @@ def run_day(day, con):
             tp = fp = fn = amb = unverifiable = 0
             by_cat_split = defaultdict(lambda: dict(tp=0, fp=0, fn=0))
             pred_trips, fp_trips, pred_trains, fp_trains = set(), set(), set(), set()
+            fp_examples = []; fp_truth_absent = 0
             for tr in tt:
                 in_gt = tr["trip_id"] in gt_trips
                 if split != "all" and ("holdout" if hashlib.sha256(tr["trip_id"].encode()).digest()[0] % 2 else "dev") != split: continue
@@ -325,13 +326,17 @@ def run_day(day, con):
                         if len(cands) == 1 and truth and cands[0] == truth: tp += 1; cat["tp"] += 1
                         elif len(cands) == 1:
                             fp += 1; cat["fp"] += 1; fp_trips.add(tr["trip_id"]); fp_trains.add(train)
+                            if not truth: fp_truth_absent += 1  # event outside the GT alignment (GT silent), not a GT conflict
+                            fp_examples.append(dict(transitous_trip_id=tr["trip_id"], line=tr["line_name"], stop_index=i, eva=s["eva"],
+                                                    event=ev, planned=s["arr" if ev == "arrival" else "dep"], predicted_stop=cands[0], truth_stop=truth,
+                                                    gt_ride=gt_trips[tr["trip_id"]]))
                             if truth: fn += 1; cat["fn"] += 1
                         elif truth: fn += 1; cat["fn"] += 1
             def _pr(c):
                 return dict(precision=round(c["tp"] / (c["tp"] + c["fp"]), 4) if c["tp"] + c["fp"] else None,
                             coverage=round(c["tp"] / (c["tp"] + c["fn"]), 4) if c["tp"] + c["fn"] else None, **c)
             out[split] = dict(tp=tp, fp=fp, fn=fn, ambiguous=amb, unverifiable_predictions=unverifiable,
-                              pred_trips=len(pred_trips), fp_trips=len(fp_trips),
+                              pred_trips=len(pred_trips), fp_trips=len(fp_trips), fp_examples=fp_examples[:30], fp_truth_absent=fp_truth_absent, fp_truth_conflict=fp - fp_truth_absent,
                               pred_trains=sorted(pred_trains), fp_trains=sorted(fp_trains),
                               precision=round(tp / (tp + fp), 4) if tp + fp else None,
                               precision_ci95=wilson(tp, tp + fp),
@@ -383,6 +388,7 @@ def pool(results):
         for split in ("dev", "holdout", "all"):
             tp, fp, fn, amb, unv = (sum(r["rules"][rule][split][k] for r in results)
                                     for k in ("tp", "fp", "fn", "ambiguous", "unverifiable_predictions"))
+            fta = sum(r["rules"][rule][split]["fp_truth_absent"] for r in results)
             pt = sum(r["rules"][rule][split]["pred_trips"] for r in results)
             ft = sum(r["rules"][rule][split]["fp_trips"] for r in results)
             trains = {x for r in results for x in r["rules"][rule][split]["pred_trains"]}
@@ -391,7 +397,7 @@ def pool(results):
             for r in results:
                 for c, v in r["rules"][rule][split]["by_category"].items():
                     for k in ("tp", "fp", "fn"): cats[c][k] += v[k]
-            rr[split] = dict(tp=tp, fp=fp, fn=fn, ambiguous=amb, unverifiable_predictions=unv,
+            rr[split] = dict(tp=tp, fp=fp, fp_truth_absent=fta, fp_truth_conflict=fp - fta, fn=fn, ambiguous=amb, unverifiable_predictions=unv,
                              precision=round(tp / (tp + fp), 4) if tp + fp else None,
                              precision_ci95=wilson(tp, tp + fp),
                              # cluster-level CIs: events within a trip/train are correlated,
