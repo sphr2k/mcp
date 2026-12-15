@@ -9,7 +9,7 @@ export const DHL_API_BASE = "https://api-eu.dhl.com/track";
 // No Worker configuration: the base URL is fixed above, the API key is a secret.
 export type DhlEnv = Record<never, never>;
 
-const timeoutMs = 10_000;
+const timeoutMs = 15_000;
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /**
