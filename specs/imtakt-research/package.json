@@ -1,0 +1,11 @@
+{
+  "name": "imtakt-research-spike",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture:vendo": "bun capture-vendo.mjs"
+  },
+  "dependencies": {
+    "db-vendo-client": "6.11.3"
+  }
+}
