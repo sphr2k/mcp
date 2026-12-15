@@ -6,12 +6,19 @@
 works from this host) vs IRIS/piebro raw for service day 2026-12-14.
 
 Ground truth is generated INDEPENDENTLY of candidate rule A: a Transitous trip
-and an IRIS ride are paired by ordered EVA-sequence alignment (LCS) plus a
-loose +/-30 min planned-time gate at the first common stop. Event-level GT =
-aligned stops with planned times within 15 minutes. Rule A (exact
-type+number+EVA+planned-minute+event, unique candidate) is then scored
-against that GT. This avoids the circularity of defining GT by rule A itself
-(review point on PR #37).
+and an IRIS ride are paired by ordered EVA-sequence alignment (LCS, >=4 aligned
+stops, >=60% sequence coverage) with a median planned-time deviation over the
+aligned arrival/departure events of at most 10 minutes (frequent S-Bahn runs
+make a loose first-stop gate ambiguous). Trips whose best two candidates tie
+are excluded as ambiguous. Remaining trips are assigned one-to-one to IRIS
+rides by maximum-weight bipartite matching (weight = LCS length, then
+coverage), so no IRIS ride is used twice; every pairing is emitted with its
+alignment evidence (gt_pairs) and every rejected/lost candidate is traceable
+(gt_assignment_rejected). Event-level GT = aligned stops with planned times
+within 15 minutes. Rule A (exact type+number+EVA+planned-minute+event, unique
+candidate) is then scored against that GT, only on GT-paired trips. This
+avoids the circularity of defining GT by rule A itself (review point on
+PR #37).
 
 Run after capture-live.mjs:
   uv run specs/imtakt-research/live_benchmark.py
@@ -114,6 +121,41 @@ def lcs_alignment(a, b):
 def minutes(a, b):
     return abs((datetime.fromisoformat(a) - datetime.fromisoformat(b)).total_seconds()) / 60
 
+def hungarian_max(weight, n, m):
+    """Maximum-weight assignment of n rows to m columns (n <= m padded by caller
+    if needed). weight[i][j] >= 0; returns dict row->col for assigned pairs with
+    weight > 0. Standard O(n^2 m) potentials algorithm on costs maxW - w."""
+    if n == 0 or m == 0: return {}
+    max_w = max((max(row) for row in weight), default=0)
+    if max_w == 0: return {}
+    a = [[0] * (m + 1)] + [[0] + [max_w - weight[i][j] for j in range(m)] for i in range(n)]
+    u = [0] * (n + 1); v = [0] * (m + 1); p = [0] * (m + 1); way = [0] * (m + 1)
+    for i in range(1, n + 1):
+        p[0] = i
+        j0 = 0
+        minv = [float("inf")] * (m + 1); used = [False] * (m + 1)
+        while True:
+            used[j0] = True
+            i0, delta, j1 = p[j0], float("inf"), -1
+            for j in range(1, m + 1):
+                if not used[j]:
+                    cur = a[i0][j] - u[i0] - v[j]
+                    if cur < minv[j]: minv[j] = cur; way[j] = j0
+                    if minv[j] < delta: delta, j1 = minv[j], j
+            for j in range(m + 1):
+                if used[j]: u[p[j]] += delta; v[j] -= delta
+                else: minv[j] -= delta
+            j0 = j1
+            if p[j0] == 0: break
+        while True:
+            j1 = way[j0]; p[j0] = p[j1]; j0 = j1
+            if j0 == 0: break
+    out = {}
+    for j in range(1, m + 1):
+        i = p[j]
+        if i and weight[i - 1][j - 1] > 0: out[i - 1] = j - 1
+    return out
+
 def wilson(k, n):
     if not n: return [None, None]
     z, p = 1.96, k / n; den = 1 + z * z / n
@@ -132,16 +174,22 @@ def main():
         for e in set(evs): eva_to_rides[e].add(rid)
 
     # --- independent GT via EVA-sequence alignment ---
-    # Two passes: collect per-trip candidates, then assign greedily by score so
-    # each IRIS ride instance is used at most once (one-to-one). Uniqueness is
-    # verified explicitly in the output (gt_pairs + duplicate count).
+    # Pass 1: ALL candidate edges per trip (not just the top one), with full
+    # alignment evidence. Pass 2: maximum-weight bipartite matching
+    # (Hungarian) over those edges, weight = LCS*1000 + coverage*100, so a
+    # trip whose top ride is taken can still receive its next-best ride and
+    # the total assignment is globally optimal for this weight. Every
+    # pairing and every rejected trip/candidate is emitted for audit.
     gt_trips = {}   # transitous trip_id -> iris ride_id
     gt_events = {}  # (trip_id, stop_i, event) -> iris stop_id
     trip_reject = Counter()
-    proposals = []  # (score, coverage, trip_id, ride_id, tevas, pairs)
+    gt_assignment_rejected = []
+    candidates_by_trip = {}  # trip_id -> list of candidate dicts (score desc)
+    tevas_by_trip = {}
     for tr in tt:
         if not tr["type"]: trip_reject["non_iris_category"] += 1; continue
         tevas = [(i, s["eva"]) for i, s in enumerate(tr["stops"]) if s["eva"]]
+        tevas_by_trip[tr["trip_id"]] = tevas
         if len(tevas) < 3: trip_reject["<3_eva_stops"] += 1; continue
         cand = Counter()
         for _, e in tevas: cand.update(eva_to_rides.get(e, ()))
@@ -157,31 +205,77 @@ def main():
                 for tk, ik in (("dep", "dep"), ("arr", "arr")):
                     if ts2[tk] and is2[ik]: diffs.append(minutes(ts2[tk], is2[ik]))
             if not diffs or sorted(diffs)[len(diffs) // 2] > 10: continue  # median aligned diff gate (frequent S-Bahn runs)
-            scored.append((len(pairs), rid, pairs))
-        scored.sort(reverse=True)
+            scored.append(dict(score=len(pairs), coverage=round(len(pairs) / len(tevas), 4),
+                               median_time_diff_min=sorted(diffs)[len(diffs) // 2],
+                               iris_ride_id=rid, pairs=pairs,
+                               aligned_evas=[tevas[ti][1] for ti, _ in pairs]))
+        scored.sort(key=lambda c: (-c["score"], -c["coverage"], c["iris_ride_id"]))
         if not scored: trip_reject["no_sequence_match"] += 1; continue
-        if len(scored) > 1 and scored[1][0] >= scored[0][0]: trip_reject["sequence_ambiguous"] += 1; continue
-        score, rid, pairs = scored[0]
-        proposals.append((score, score / len(tevas), tr["trip_id"], rid, tevas, pairs))
-    proposals.sort(key=lambda p: (-p[0], -p[1], p[2], p[3]))
-    used_trips, used_rides = set(), set()
-    for score, cov, trip_id, rid, tevas, pairs in proposals:
-        if trip_id in used_trips: continue
-        if rid in used_rides:
-            trip_reject["duplicate_ride_lost_in_assignment"] += 1; continue
-        used_trips.add(trip_id); used_rides.add(rid)
-        gt_trips[trip_id] = rid
-        tr = next(t for t in tt if t["trip_id"] == trip_id)
-        for ti, ri in pairs:
+        if len(scored) > 1 and scored[1]["score"] >= scored[0]["score"]:
+            trip_reject["sequence_ambiguous"] += 1
+            gt_assignment_rejected.append(dict(transitous_trip_id=tr["trip_id"],
+                reason="sequence_ambiguous_top_tie",
+                top_candidates=[{k: c[k] for k in ("iris_ride_id", "score", "coverage", "median_time_diff_min")} for c in scored[:3]]))
+            continue
+        candidates_by_trip[tr["trip_id"]] = scored
+    eligible = sorted(candidates_by_trip)
+    ride_union = sorted({c["iris_ride_id"] for cs in candidates_by_trip.values() for c in cs})
+    ridx = {r: i for i, r in enumerate(ride_union)}
+    weight = [[0] * len(ride_union) for _ in eligible]
+    for i, tid in enumerate(eligible):
+        for c in candidates_by_trip[tid]:
+            weight[i][ridx[c["iris_ride_id"]]] = c["score"] * 1000 + int(c["coverage"] * 100)
+    if len(eligible) > len(ride_union):  # Hungarian needs n <= m: pad dummy rides
+        weight = [row + [0] * (len(eligible) - len(ride_union)) for row in weight]
+    matching = hungarian_max(weight, len(eligible), len(weight[0]) if weight else 0)
+    # greedy top-1-only weight as sanity baseline (matching must be >= greedy)
+    greedy_used, greedy_total = set(), 0
+    for tid in eligible:
+        c = candidates_by_trip[tid][0]
+        if c["iris_ride_id"] not in greedy_used:
+            greedy_used.add(c["iris_ride_id"]); greedy_total += c["score"] * 1000 + int(c["coverage"] * 100)
+    matching_total = sum(weight[i][j] for i, j in matching.items())
+    gt_pairs = []
+    for i, j in sorted(matching.items()):
+        tid = eligible[i]
+        if j >= len(ride_union): continue
+        rid = ride_union[j]
+        cand = next(c for c in candidates_by_trip[tid] if c["iris_ride_id"] == rid)
+        rank = candidates_by_trip[tid].index(cand)
+        gt_trips[tid] = rid
+        tr = next(t for t in tt if t["trip_id"] == tid)
+        tevas = tevas_by_trip[tid]
+        for ti, ri in cand["pairs"]:
             tstop_i = tevas[ti][0]; is_ = rides[rid][ri]
             for ev, tk, ik in (("arrival", "arr", "arr"), ("departure", "dep", "dep")):
                 if tr["stops"][tstop_i][tk] and is_[ik] and minutes(tr["stops"][tstop_i][tk], is_[ik]) <= 15:
-                    gt_events[(trip_id, tstop_i, ev)] = is_["stop_id"]
-    gt_pairs = [dict(transitous_trip_id=tid, iris_ride_id=rid,
-                     transitous_line=next(t["line_name"] for t in tt if t["trip_id"] == tid),
-                     iris_type=rides[rid][0]["type"], iris_number=rides[rid][0]["number"])
-                for tid, rid in sorted(gt_trips.items())]
+                    gt_events[(tid, tstop_i, ev)] = is_["stop_id"]
+        second = candidates_by_trip[tid][1] if len(candidates_by_trip[tid]) > 1 else None
+        gt_pairs.append(dict(transitous_trip_id=tid, iris_ride_id=rid,
+                             transitous_line=tr["line_name"],
+                             iris_type=rides[rid][0]["type"], iris_number=rides[rid][0]["number"],
+                             lcs_length=cand["score"], transitous_eva_stops=len(tevas),
+                             sequence_coverage=cand["coverage"],
+                             median_time_diff_min=cand["median_time_diff_min"],
+                             aligned_evas=cand["aligned_evas"],
+                             assigned_rank=rank,
+                             best_score=candidates_by_trip[tid][0]["score"],
+                             second_best_score=second["score"] if second else None,
+                             score_margin=cand["score"] - second["score"] if second else None))
+    for tid in eligible:
+        if tid not in gt_trips:
+            trip_reject["lost_in_assignment"] += 1
+            gt_assignment_rejected.append(dict(transitous_trip_id=tid,
+                reason="lost_in_assignment_ride_taken_by_better_match",
+                top_candidates=[{k: c[k] for k in ("iris_ride_id", "score", "coverage", "median_time_diff_min")} for c in candidates_by_trip[tid][:3]]))
+    gt_pairs.sort(key=lambda d: d["transitous_trip_id"])
     duplicate_rides = [r for r, c in Counter(gt_trips.values()).items() if c > 1]
+    assignment_info = dict(method="maximum_weight_bipartite_hungarian",
+                           weight="lcs*1000 + int(coverage*100)",
+                           matching_total_weight=matching_total,
+                           greedy_top1_total_weight=greedy_total,
+                           matching_ge_greedy=matching_total >= greedy_total,
+                           eligible_trips=len(eligible), candidate_rides=len(ride_union))
 
     # --- rule evaluation ---
     def iris_key(s, ev, rule):
@@ -255,6 +349,7 @@ def main():
                   gt_trips=len(gt_trips), gt_events=len(gt_events), trip_reject=dict(trip_reject),
                   gt_pairs=gt_pairs, gt_unique_iris_rides=len(set(gt_trips.values())),
                   gt_duplicate_iris_rides=duplicate_rides,
+                  gt_assignment=assignment_info, gt_assignment_rejected=gt_assignment_rejected,
                   by_category=by_cat,
                   rules={"A_type+number+eva+planned": evaluate(("type", "number")),
                          "C_type+eva+planned(no number)": evaluate(("type",))})
