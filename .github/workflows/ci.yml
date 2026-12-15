@@ -29,7 +29,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: sphr2k/ci
-          ref: 6c4c04c204b0df693ce4939f9c43b441906362b0 # sphr2k/ci main
+          ref: c30147935ade22b3ef55c89dd1558e37b9c2df45 # sphr2k/ci main
           path: .worker-release-ci
           persist-credentials: false
       - id: release-policy
@@ -62,7 +62,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: sphr2k/ci/.github/workflows/build-oci-packages.yml@6c4c04c204b0df693ce4939f9c43b441906362b0
+    uses: sphr2k/ci/.github/workflows/build-oci-packages.yml@c30147935ade22b3ef55c89dd1558e37b9c2df45
     with:
       policy: ${{ needs.check.outputs.policy }}
 
@@ -72,7 +72,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: sphr2k/ci/.github/workflows/qualify-continuous.yml@6c4c04c204b0df693ce4939f9c43b441906362b0
+    uses: sphr2k/ci/.github/workflows/qualify-continuous.yml@c30147935ade22b3ef55c89dd1558e37b9c2df45
     with:
       policy: ${{ needs.check.outputs.policy }}
       record: ${{ needs.build.outputs.record }}
@@ -83,7 +83,7 @@ jobs:
       contents: read
       packages: write
       attestations: read
-    uses: sphr2k/ci/.github/workflows/release-continuous.yml@6c4c04c204b0df693ce4939f9c43b441906362b0
+    uses: sphr2k/ci/.github/workflows/release-continuous.yml@c30147935ade22b3ef55c89dd1558e37b9c2df45
     with:
       policy: ${{ needs.check.outputs.policy }}
       record-digest: ${{ needs.qualify.outputs.digest }}
