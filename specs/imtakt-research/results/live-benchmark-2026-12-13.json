@@ -137,7 +137,7 @@
     }
   ],
   "gt_trips": 301,
-  "gt_events": 8421,
+  "gt_events": 8441,
   "trip_reject": {
     "<3_eva_stops": 39,
     "no_sequence_match": 299,
@@ -5643,7 +5643,42 @@
       "score_margin": null
     }
   ],
-  "gt_unique_iris_rides": 301,
+  "gt_segments": [
+    {
+      "transitous_trip_id": "20261213_09:38_de-DELFI_3522559355",
+      "transitous_line": "S5",
+      "main_iris_ride_id": "330093572333571676-261213",
+      "segment_iris_ride_id": "7514152762365634190-261213",
+      "iris_type": "MDS",
+      "iris_number": "32856",
+      "run_eva_stops": 4,
+      "lcs_length": 4,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8010129, 8010130, 8012323, 8010134],
+      "new_gt_events": 7,
+      "second_best_score": null
+    },
+    {
+      "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
+      "transitous_line": "S3",
+      "main_iris_ride_id": "-7912231136104457639-261213",
+      "segment_iris_ride_id": "3655214753585786519-261213",
+      "iris_type": "S",
+      "iris_number": "38450",
+      "run_eva_stops": 10,
+      "lcs_length": 7,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8000376, 8002239, 8004813, 8000131, 8003181, 8001214, 8001212],
+      "new_gt_events": 13,
+      "second_best_score": null
+    }
+  ],
+  "gt_segment_rejected": {
+    "no_segment_ride": 25,
+    "run_shorter_than_4": 171
+  },
+  "gt_multi_segment_trips": 2,
+  "gt_unique_iris_rides": 303,
   "gt_duplicate_iris_rides": [],
   "gt_assignment": {
     "method": "maximum_weight_bipartite_hungarian",
@@ -5921,7 +5956,7 @@
       "dev": {
         "tp": 1436,
         "fp": 0,
-        "fn": 3103,
+        "fn": 3110,
         "ambiguous": 0,
         "unverifiable_predictions": 288,
         "pred_trips": 77,
@@ -6011,8 +6046,8 @@
         "fp_trains": [],
         "precision": 1.0,
         "precision_ci95": [0.9973, 1],
-        "coverage": 0.3164,
-        "coverage_ci95": [0.303, 0.33],
+        "coverage": 0.3159,
+        "coverage_ci95": [0.3025, 0.3295],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -6040,7 +6075,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 2281
+            "fn": 2288
           },
           "RB": {
             "precision": 1.0,
@@ -6061,7 +6096,7 @@
       "holdout": {
         "tp": 1530,
         "fp": 0,
-        "fn": 2352,
+        "fn": 2365,
         "ambiguous": 0,
         "unverifiable_predictions": 222,
         "pred_trips": 77,
@@ -6151,8 +6186,8 @@
         "fp_trains": [],
         "precision": 1.0,
         "precision_ci95": [0.9975, 1.0],
-        "coverage": 0.3941,
-        "coverage_ci95": [0.3789, 0.4096],
+        "coverage": 0.3928,
+        "coverage_ci95": [0.3776, 0.4082],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -6180,7 +6215,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 1508
+            "fn": 1521
           },
           "IC": {
             "precision": 1.0,
@@ -6201,7 +6236,7 @@
       "all": {
         "tp": 2966,
         "fp": 0,
-        "fn": 5455,
+        "fn": 5475,
         "ambiguous": 0,
         "unverifiable_predictions": 510,
         "pred_trips": 154,
@@ -6368,8 +6403,8 @@
         "fp_trains": [],
         "precision": 1.0,
         "precision_ci95": [0.9987, 1],
-        "coverage": 0.3522,
-        "coverage_ci95": [0.3421, 0.3625],
+        "coverage": 0.3514,
+        "coverage_ci95": [0.3413, 0.3616],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -6397,7 +6432,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 3789
+            "fn": 3809
           },
           "IC": {
             "precision": 1.0,
@@ -6420,7 +6455,7 @@
       "dev": {
         "tp": 3350,
         "fp": 13,
-        "fn": 1189,
+        "fn": 1196,
         "ambiguous": 371,
         "unverifiable_predictions": 347,
         "pred_trips": 144,
@@ -6686,8 +6721,8 @@
         ],
         "precision": 0.9961,
         "precision_ci95": [0.9934, 0.9977],
-        "coverage": 0.738,
-        "coverage_ci95": [0.7251, 0.7506],
+        "coverage": 0.7369,
+        "coverage_ci95": [0.7239, 0.7495],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -6712,10 +6747,10 @@
           },
           "S": {
             "precision": 1.0,
-            "coverage": 0.8645,
+            "coverage": 0.8619,
             "tp": 1972,
             "fp": 0,
-            "fn": 309
+            "fn": 316
           },
           "RB": {
             "precision": 1.0,
@@ -6734,13 +6769,13 @@
         }
       },
       "holdout": {
-        "tp": 2730,
-        "fp": 19,
-        "fn": 1152,
+        "tp": 2741,
+        "fp": 8,
+        "fn": 1154,
         "ambiguous": 236,
         "unverifiable_predictions": 269,
         "pred_trips": 117,
-        "fp_trips": 6,
+        "fp_trips": 5,
         "fp_examples": [
           {
             "transitous_trip_id": "20261213_05:50_de-DELFI_3522506461",
@@ -6774,127 +6809,6 @@
             "predicted_stop": "4305166307192490793-2612131102-5",
             "truth_stop": "-1852025519750636510-2612130908-19",
             "gt_ride": "-1852025519750636510-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 27,
-            "eva": 8002239,
-            "event": "arrival",
-            "planned": "2026-12-13T11:51",
-            "predicted_stop": "3655214753585786519-2612131149-2",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 27,
-            "eva": 8002239,
-            "event": "departure",
-            "planned": "2026-12-13T11:51",
-            "predicted_stop": "3655214753585786519-2612131149-2",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 29,
-            "eva": 8004813,
-            "event": "arrival",
-            "planned": "2026-12-13T11:58",
-            "predicted_stop": "3655214753585786519-2612131149-4",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 32,
-            "eva": 8000131,
-            "event": "arrival",
-            "planned": "2026-12-13T12:09",
-            "predicted_stop": "3655214753585786519-2612131149-7",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 32,
-            "eva": 8000131,
-            "event": "departure",
-            "planned": "2026-12-13T12:09",
-            "predicted_stop": "3655214753585786519-2612131149-7",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 33,
-            "eva": 8003181,
-            "event": "arrival",
-            "planned": "2026-12-13T12:13",
-            "predicted_stop": "3655214753585786519-2612131149-8",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 33,
-            "eva": 8003181,
-            "event": "departure",
-            "planned": "2026-12-13T12:13",
-            "predicted_stop": "3655214753585786519-2612131149-8",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 34,
-            "eva": 8001214,
-            "event": "arrival",
-            "planned": "2026-12-13T12:15",
-            "predicted_stop": "3655214753585786519-2612131149-9",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 34,
-            "eva": 8001214,
-            "event": "departure",
-            "planned": "2026-12-13T12:16",
-            "predicted_stop": "3655214753585786519-2612131149-9",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 35,
-            "eva": 8001212,
-            "event": "arrival",
-            "planned": "2026-12-13T12:18",
-            "predicted_stop": "3655214753585786519-2612131149-10",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 35,
-            "eva": 8001212,
-            "event": "departure",
-            "planned": "2026-12-13T12:18",
-            "predicted_stop": "3655214753585786519-2612131149-10",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
           },
           {
             "transitous_trip_id": "20261213_06:43_de-DELFI_3522437937",
@@ -6952,7 +6866,7 @@
             "gt_ride": "508358637431723042-261213"
           }
         ],
-        "fp_truth_absent": 14,
+        "fp_truth_absent": 3,
         "fp_truth_conflict": 5,
         "pred_trains": [
           "IC 2018",
@@ -7048,10 +6962,10 @@
           "S 9"
         ],
         "fp_trains": ["RE 17413", "RE 26416", "RE 26807", "S 3", "S 5"],
-        "precision": 0.9931,
-        "precision_ci95": [0.9892, 0.9956],
-        "coverage": 0.7032,
-        "coverage_ci95": [0.6887, 0.7174],
+        "precision": 0.9971,
+        "precision_ci95": [0.9943, 0.9985],
+        "coverage": 0.7037,
+        "coverage_ci95": [0.6892, 0.7179],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -7075,11 +6989,11 @@
             "fn": 18
           },
           "S": {
-            "precision": 0.9885,
-            "coverage": 0.8548,
-            "tp": 1289,
-            "fp": 15,
-            "fn": 219
+            "precision": 0.9969,
+            "coverage": 0.8547,
+            "tp": 1300,
+            "fp": 4,
+            "fn": 221
           },
           "IC": {
             "precision": 1.0,
@@ -7098,13 +7012,13 @@
         }
       },
       "all": {
-        "tp": 6080,
-        "fp": 32,
-        "fn": 2341,
+        "tp": 6091,
+        "fp": 21,
+        "fn": 2350,
         "ambiguous": 607,
         "unverifiable_predictions": 616,
         "pred_trips": 261,
-        "fp_trips": 15,
+        "fp_trips": 14,
         "fp_examples": [
           {
             "transitous_trip_id": "20261213_05:50_de-DELFI_3522506461",
@@ -7171,127 +7085,6 @@
             "predicted_stop": "4305166307192490793-2612131102-5",
             "truth_stop": "-1852025519750636510-2612130908-19",
             "gt_ride": "-1852025519750636510-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 27,
-            "eva": 8002239,
-            "event": "arrival",
-            "planned": "2026-12-13T11:51",
-            "predicted_stop": "3655214753585786519-2612131149-2",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 27,
-            "eva": 8002239,
-            "event": "departure",
-            "planned": "2026-12-13T11:51",
-            "predicted_stop": "3655214753585786519-2612131149-2",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 29,
-            "eva": 8004813,
-            "event": "arrival",
-            "planned": "2026-12-13T11:58",
-            "predicted_stop": "3655214753585786519-2612131149-4",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 32,
-            "eva": 8000131,
-            "event": "arrival",
-            "planned": "2026-12-13T12:09",
-            "predicted_stop": "3655214753585786519-2612131149-7",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 32,
-            "eva": 8000131,
-            "event": "departure",
-            "planned": "2026-12-13T12:09",
-            "predicted_stop": "3655214753585786519-2612131149-7",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 33,
-            "eva": 8003181,
-            "event": "arrival",
-            "planned": "2026-12-13T12:13",
-            "predicted_stop": "3655214753585786519-2612131149-8",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 33,
-            "eva": 8003181,
-            "event": "departure",
-            "planned": "2026-12-13T12:13",
-            "predicted_stop": "3655214753585786519-2612131149-8",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 34,
-            "eva": 8001214,
-            "event": "arrival",
-            "planned": "2026-12-13T12:15",
-            "predicted_stop": "3655214753585786519-2612131149-9",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 34,
-            "eva": 8001214,
-            "event": "departure",
-            "planned": "2026-12-13T12:16",
-            "predicted_stop": "3655214753585786519-2612131149-9",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 35,
-            "eva": 8001212,
-            "event": "arrival",
-            "planned": "2026-12-13T12:18",
-            "predicted_stop": "3655214753585786519-2612131149-10",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
-          },
-          {
-            "transitous_trip_id": "20261213_10:10_de-DELFI_3522482112",
-            "line": "S3",
-            "stop_index": 35,
-            "eva": 8001212,
-            "event": "departure",
-            "planned": "2026-12-13T12:18",
-            "predicted_stop": "3655214753585786519-2612131149-10",
-            "truth_stop": null,
-            "gt_ride": "-7912231136104457639-261213"
           },
           {
             "transitous_trip_id": "20261213_05:00_de-DELFI_3522420501",
@@ -7435,9 +7228,31 @@
             "predicted_stop": "1936127151404076633-2612131002-5",
             "truth_stop": "-1354268051024505094-2612130916-14",
             "gt_ride": "-1354268051024505094-261213"
+          },
+          {
+            "transitous_trip_id": "20261213_09:16_de-DELFI_3522506519",
+            "line": "RE5 (28512)",
+            "stop_index": 12,
+            "eva": 8003368,
+            "event": "departure",
+            "planned": "2026-12-13T10:35",
+            "predicted_stop": "1936127151404076633-2612131002-5",
+            "truth_stop": "-1354268051024505094-2612130916-14",
+            "gt_ride": "-1354268051024505094-261213"
+          },
+          {
+            "transitous_trip_id": "20261213_07:37_de-DELFI_3522564541",
+            "line": "RE8 (19059)",
+            "stop_index": 6,
+            "eva": 8000038,
+            "event": "departure",
+            "planned": "2026-12-13T09:32",
+            "predicted_stop": "2543421279248171539-2612130932-1",
+            "truth_stop": "2425529733629946465-2612130737-8",
+            "gt_ride": "2425529733629946465-261213"
           }
         ],
-        "fp_truth_absent": 14,
+        "fp_truth_absent": 3,
         "fp_truth_conflict": 18,
         "pred_trains": [
           "IC 2018",
@@ -7638,10 +7453,10 @@
           "S 3",
           "S 5"
         ],
-        "precision": 0.9948,
-        "precision_ci95": [0.9926, 0.9963],
-        "coverage": 0.722,
-        "coverage_ci95": [0.7123, 0.7315],
+        "precision": 0.9966,
+        "precision_ci95": [0.9948, 0.9978],
+        "coverage": 0.7216,
+        "coverage_ci95": [0.7119, 0.7311],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -7665,11 +7480,11 @@
             "fn": 30
           },
           "S": {
-            "precision": 0.9954,
-            "coverage": 0.8606,
-            "tp": 3261,
-            "fp": 15,
-            "fn": 528
+            "precision": 0.9988,
+            "coverage": 0.859,
+            "tp": 3272,
+            "fp": 4,
+            "fn": 537
           },
           "IC": {
             "precision": 1.0,

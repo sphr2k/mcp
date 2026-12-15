@@ -137,7 +137,7 @@
     }
   ],
   "gt_trips": 183,
-  "gt_events": 4291,
+  "gt_events": 4304,
   "trip_reject": {
     "<3_eva_stops": 30,
     "no_sequence_match": 396,
@@ -3391,7 +3391,42 @@
       "score_margin": null
     }
   ],
-  "gt_unique_iris_rides": 183,
+  "gt_segments": [
+    {
+      "transitous_trip_id": "20261211_06:41_de-DELFI_3517277673",
+      "transitous_line": "RE10 (58007)",
+      "main_iris_ride_id": "-5140492866452419331-261211",
+      "segment_iris_ride_id": "-7881820023741513712-261211",
+      "iris_type": "RB",
+      "iris_number": "58007",
+      "run_eva_stops": 4,
+      "lcs_length": 4,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8006349, 8003189, 8005049, 8000260],
+      "new_gt_events": 7,
+      "second_best_score": null
+    },
+    {
+      "transitous_trip_id": "20261211_10:26_de-DELFI_3517938262",
+      "transitous_line": "S3",
+      "main_iris_ride_id": "-2487886775734985809-261211",
+      "segment_iris_ride_id": "9011815952797994696-261211",
+      "iris_type": "S",
+      "iris_number": "7725",
+      "run_eva_stops": 6,
+      "lcs_length": 4,
+      "median_time_diff_min": 10.0,
+      "aligned_evas": [8005769, 8006700, 8006699, 8006698],
+      "new_gt_events": 6,
+      "second_best_score": null
+    }
+  ],
+  "gt_segment_rejected": {
+    "run_shorter_than_4": 95,
+    "no_segment_ride": 28
+  },
+  "gt_multi_segment_trips": 2,
+  "gt_unique_iris_rides": 185,
   "gt_duplicate_iris_rides": [],
   "gt_assignment": {
     "method": "maximum_weight_bipartite_hungarian",
@@ -3807,7 +3842,7 @@
       "dev": {
         "tp": 987,
         "fp": 0,
-        "fn": 1591,
+        "fn": 1597,
         "ambiguous": 0,
         "unverifiable_predictions": 262,
         "pred_trips": 59,
@@ -3879,8 +3914,8 @@
         "fp_trains": [],
         "precision": 1.0,
         "precision_ci95": [0.9961, 1.0],
-        "coverage": 0.3829,
-        "coverage_ci95": [0.3643, 0.4018],
+        "coverage": 0.382,
+        "coverage_ci95": [0.3634, 0.4009],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -3901,7 +3936,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 1037
+            "fn": 1043
           },
           "RB": {
             "precision": 1.0,
@@ -3922,7 +3957,7 @@
       "holdout": {
         "tp": 724,
         "fp": 0,
-        "fn": 989,
+        "fn": 996,
         "ambiguous": 0,
         "unverifiable_predictions": 296,
         "pred_trips": 48,
@@ -3983,8 +4018,8 @@
         "fp_trains": [],
         "precision": 1.0,
         "precision_ci95": [0.9947, 1],
-        "coverage": 0.4227,
-        "coverage_ci95": [0.3995, 0.4462],
+        "coverage": 0.4209,
+        "coverage_ci95": [0.3978, 0.4444],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -3995,10 +4030,10 @@
           },
           "RE": {
             "precision": 1.0,
-            "coverage": 0.4934,
+            "coverage": 0.4844,
             "tp": 186,
             "fp": 0,
-            "fn": 191
+            "fn": 198
           },
           "RB": {
             "precision": 1.0,
@@ -4026,7 +4061,7 @@
       "all": {
         "tp": 1711,
         "fp": 0,
-        "fn": 2580,
+        "fn": 2593,
         "ambiguous": 0,
         "unverifiable_predictions": 558,
         "pred_trips": 107,
@@ -4146,8 +4181,8 @@
         "fp_trains": [],
         "precision": 1.0,
         "precision_ci95": [0.9978, 1],
-        "coverage": 0.3987,
-        "coverage_ci95": [0.3842, 0.4135],
+        "coverage": 0.3975,
+        "coverage_ci95": [0.383, 0.4122],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -4158,10 +4193,10 @@
           },
           "RE": {
             "precision": 1.0,
-            "coverage": 0.413,
+            "coverage": 0.4104,
             "tp": 465,
             "fp": 0,
-            "fn": 661
+            "fn": 668
           },
           "RB": {
             "precision": 1.0,
@@ -4175,7 +4210,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 1765
+            "fn": 1771
           },
           "IC": {
             "precision": 1.0,
@@ -4191,7 +4226,7 @@
       "dev": {
         "tp": 1766,
         "fp": 46,
-        "fn": 812,
+        "fn": 818,
         "ambiguous": 208,
         "unverifiable_predictions": 624,
         "pred_trips": 92,
@@ -4609,8 +4644,8 @@
         "fp_trains": ["RE 28510", "RE 28512", "RE 3405", "S 11", "S 7"],
         "precision": 0.9746,
         "precision_ci95": [0.9663, 0.9809],
-        "coverage": 0.685,
-        "coverage_ci95": [0.6668, 0.7027],
+        "coverage": 0.6834,
+        "coverage_ci95": [0.6652, 0.7011],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -4628,10 +4663,10 @@
           },
           "S": {
             "precision": 0.9552,
-            "coverage": 0.8014,
+            "coverage": 0.7967,
             "tp": 831,
             "fp": 39,
-            "fn": 206
+            "fn": 212
           },
           "RB": {
             "precision": 1.0,
@@ -4652,7 +4687,7 @@
       "holdout": {
         "tp": 1309,
         "fp": 5,
-        "fn": 404,
+        "fn": 411,
         "ambiguous": 164,
         "unverifiable_predictions": 614,
         "pred_trips": 70,
@@ -4781,8 +4816,8 @@
         "fp_trains": ["RB 28710", "RE 28504"],
         "precision": 0.9962,
         "precision_ci95": [0.9911, 0.9984],
-        "coverage": 0.7642,
-        "coverage_ci95": [0.7435, 0.7837],
+        "coverage": 0.761,
+        "coverage_ci95": [0.7403, 0.7806],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -4793,10 +4828,10 @@
           },
           "RE": {
             "precision": 0.9804,
-            "coverage": 0.5305,
+            "coverage": 0.5208,
             "tp": 200,
             "fp": 4,
-            "fn": 177
+            "fn": 184
           },
           "RB": {
             "precision": 0.9565,
@@ -4824,7 +4859,7 @@
       "all": {
         "tp": 3075,
         "fp": 51,
-        "fn": 1216,
+        "fn": 1229,
         "ambiguous": 372,
         "unverifiable_predictions": 1238,
         "pred_trips": 162,
@@ -5293,8 +5328,8 @@
         "fp_trains": ["RB 28710", "RE 28504", "RE 28510", "RE 28512", "RE 3405", "S 11", "S 7"],
         "precision": 0.9837,
         "precision_ci95": [0.9786, 0.9876],
-        "coverage": 0.7166,
-        "coverage_ci95": [0.7029, 0.7299],
+        "coverage": 0.7145,
+        "coverage_ci95": [0.7008, 0.7277],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -5305,10 +5340,10 @@
           },
           "RE": {
             "precision": 0.9765,
-            "coverage": 0.4059,
+            "coverage": 0.4034,
             "tp": 457,
             "fp": 11,
-            "fn": 669
+            "fn": 676
           },
           "RB": {
             "precision": 0.989,
@@ -5319,10 +5354,10 @@
           },
           "S": {
             "precision": 0.9734,
-            "coverage": 0.8085,
+            "coverage": 0.8058,
             "tp": 1427,
             "fp": 39,
-            "fn": 338
+            "fn": 344
           },
           "IC": {
             "precision": 1.0,

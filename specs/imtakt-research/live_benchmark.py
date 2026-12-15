@@ -240,6 +240,7 @@ def run_day(day, con):
             greedy_used.add(c["iris_ride_id"]); greedy_total += c["score"] * 1000 + int(c["coverage"] * 100)
     matching_total = sum(weight[i][j] for i, j in matching.items())
     gt_pairs = []
+    aligned_ti = {}  # tid -> positions (in tevas) covered by the main alignment
     for i, j in sorted(matching.items()):
         tid = eligible[i]
         if j >= len(ride_union): continue
@@ -247,6 +248,7 @@ def run_day(day, con):
         cand = next(c for c in candidates_by_trip[tid] if c["iris_ride_id"] == rid)
         rank = candidates_by_trip[tid].index(cand)
         gt_trips[tid] = rid
+        aligned_ti[tid] = {ti for ti, _ in cand["pairs"]}
         tr = next(t for t in tt if t["trip_id"] == tid)
         tevas = tevas_by_trip[tid]
         for ti, ri in cand["pairs"]:
@@ -266,6 +268,60 @@ def run_day(day, con):
                              best_score=candidates_by_trip[tid][0]["score"],
                              second_best_score=second["score"] if second else None,
                              score_margin=cand["score"] - second["score"] if second else None))
+    # --- multi-segment GT (train-number change / Fluegelung en route) ---
+    # A Transitous trip can span several IRIS rides (e.g. RB 18619 -> RE 3154).
+    # For every maximal run of EVA stops NOT covered by the main alignment
+    # (plus the adjacent aligned stop at the junction), look for one further,
+    # not yet used IRIS ride with the same alignment gates (>=4 aligned stops,
+    # >=60% of the run, median time diff <=10 min, unique best). Still
+    # independent of rule A: only EVA sequence and planned times are used.
+    used_rides = set(gt_trips.values())
+    gt_segments = []
+    seg_rejected = Counter()
+    pair_by_tid = {g["transitous_trip_id"]: g for g in gt_pairs}
+    for tid in sorted(gt_trips):
+        tevas = tevas_by_trip[tid]; tr = next(t for t in tt if t["trip_id"] == tid)
+        covered = aligned_ti[tid]
+        pos, runs = 0, []
+        while pos < len(tevas):
+            if pos in covered: pos += 1; continue
+            start = pos
+            while pos < len(tevas) and pos not in covered: pos += 1
+            runs.append((max(0, start - 1), min(len(tevas), pos + 1)))  # junction neighbours
+        for a, b in runs:
+            run = tevas[a:b]
+            if len(run) < 4: seg_rejected["run_shorter_than_4"] += 1; continue
+            cnt = Counter()
+            for _, e in run: cnt.update(eva_to_rides.get(e, ()))
+            scored = []
+            for rid, shared in cnt.items():
+                if shared < 4 or rid in used_rides: continue
+                pairs = lcs_alignment([e for _, e in run], ride_evas[rid])
+                if len(pairs) < 4 or len(pairs) < 0.6 * len(run): continue
+                diffs = []
+                for ti2, ri2 in pairs:
+                    ts2 = tr["stops"][run[ti2][0]]; is2 = rides[rid][ri2]
+                    for k in ("dep", "arr"):
+                        if ts2[k] and is2[k]: diffs.append(minutes(ts2[k], is2[k]))
+                if not diffs or sorted(diffs)[len(diffs) // 2] > 10: continue
+                scored.append((len(pairs), rid, pairs, sorted(diffs)[len(diffs) // 2]))
+            scored.sort(key=lambda x: (-x[0], x[1]))
+            if not scored: seg_rejected["no_segment_ride"] += 1; continue
+            if len(scored) > 1 and scored[1][0] >= scored[0][0]: seg_rejected["segment_ambiguous"] += 1; continue
+            lcs, rid, pairs, med = scored[0]
+            used_rides.add(rid)
+            n_ev = 0
+            for ti2, ri2 in pairs:
+                tstop_i = run[ti2][0]; is_ = rides[rid][ri2]
+                for ev, k in (("arrival", "arr"), ("departure", "dep")):
+                    if tr["stops"][tstop_i][k] and is_[k] and minutes(tr["stops"][tstop_i][k], is_[k]) <= 15:
+                        if (tid, tstop_i, ev) not in gt_events: gt_events[(tid, tstop_i, ev)] = is_["stop_id"]; n_ev += 1
+            gt_segments.append(dict(transitous_trip_id=tid, transitous_line=tr["line_name"], main_iris_ride_id=gt_trips[tid],
+                                    segment_iris_ride_id=rid, iris_type=rides[rid][0]["type"], iris_number=rides[rid][0]["number"],
+                                    run_eva_stops=len(run), lcs_length=lcs, median_time_diff_min=med,
+                                    aligned_evas=[run[ti2][1] for ti2, _ in pairs], new_gt_events=n_ev,
+                                    second_best_score=scored[1][0] if len(scored) > 1 else None))
+    gt_trips_multi = len({g["transitous_trip_id"] for g in gt_segments})
     for tid in eligible:
         if tid not in gt_trips:
             trip_reject["lost_in_assignment"] += 1
@@ -361,8 +417,9 @@ def run_day(day, con):
                                   ride_id=gt_trips[tr["trip_id"]]))
     result = dict(service_day=day.isoformat(), transitous_trips=len(tt), iris_rides=len(rides), gt_sample=gt_sample,
                   gt_trips=len(gt_trips), gt_events=len(gt_events), trip_reject=dict(trip_reject),
-                  gt_pairs=gt_pairs, gt_unique_iris_rides=len(set(gt_trips.values())),
-                  gt_duplicate_iris_rides=duplicate_rides,
+                  gt_pairs=gt_pairs, gt_segments=gt_segments, gt_segment_rejected=dict(seg_rejected), gt_multi_segment_trips=gt_trips_multi,
+                  gt_unique_iris_rides=len(set(gt_trips.values()) | {g["segment_iris_ride_id"] for g in gt_segments}),
+                  gt_duplicate_iris_rides=duplicate_rides + [r for r, c in Counter(list(gt_trips.values()) + [g["segment_iris_ride_id"] for g in gt_segments]).items() if c > 1 and r not in duplicate_rides],
                   gt_assignment=assignment_info, gt_assignment_rejected=gt_assignment_rejected,
                   by_category=by_cat,
                   rules={"A_type+number+eva+planned": evaluate(("type", "number")),
@@ -378,6 +435,8 @@ def pool(results):
                gt_trips=sum(r["gt_trips"] for r in results),
                gt_events=sum(r["gt_events"] for r in results),
                gt_unique_iris_rides=sum(r["gt_unique_iris_rides"] for r in results),
+               gt_segments=sum(len(r["gt_segments"]) for r in results),
+               gt_multi_segment_trips=sum(r["gt_multi_segment_trips"] for r in results),
                gt_duplicate_iris_rides=[x for r in results for x in r["gt_duplicate_iris_rides"]],
                per_day={r["service_day"]: dict(transitous_trips=r["transitous_trips"], iris_rides=r["iris_rides"],
                                                gt_trips=r["gt_trips"], gt_events=r["gt_events"],

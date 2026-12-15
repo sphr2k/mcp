@@ -3,19 +3,21 @@
   "transitous_trips": 6204,
   "iris_rides": 87914,
   "gt_trips": 1124,
-  "gt_events": 29817,
-  "gt_unique_iris_rides": 1124,
+  "gt_events": 29930,
+  "gt_unique_iris_rides": 1135,
+  "gt_segments": 11,
+  "gt_multi_segment_trips": 11,
   "gt_duplicate_iris_rides": [],
   "per_day": {
     "2026-12-11": {
       "transitous_trips": 1602,
       "iris_rides": 16509,
       "gt_trips": 183,
-      "gt_events": 4291,
+      "gt_events": 4304,
       "rule_A_all": {
         "tp": 1711,
         "fp": 0,
-        "fn": 2580,
+        "fn": 2593,
         "ambiguous": 0,
         "unverifiable_predictions": 558,
         "pred_trips": 107,
@@ -135,8 +137,8 @@
         "fp_trains": [],
         "precision": 1.0,
         "precision_ci95": [0.9978, 1],
-        "coverage": 0.3987,
-        "coverage_ci95": [0.3842, 0.4135],
+        "coverage": 0.3975,
+        "coverage_ci95": [0.383, 0.4122],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -147,10 +149,10 @@
           },
           "RE": {
             "precision": 1.0,
-            "coverage": 0.413,
+            "coverage": 0.4104,
             "tp": 465,
             "fp": 0,
-            "fn": 661
+            "fn": 668
           },
           "RB": {
             "precision": 1.0,
@@ -164,7 +166,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 1765
+            "fn": 1771
           },
           "IC": {
             "precision": 1.0,
@@ -180,260 +182,17 @@
       "transitous_trips": 1553,
       "iris_rides": 28609,
       "gt_trips": 355,
-      "gt_events": 9244,
+      "gt_events": 9292,
       "rule_A_all": {
-        "tp": 3508,
-        "fp": 22,
-        "fn": 5736,
+        "tp": 3530,
+        "fp": 0,
+        "fn": 5762,
         "ambiguous": 0,
         "unverifiable_predictions": 478,
         "pred_trips": 194,
-        "fp_trips": 2,
-        "fp_examples": [
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 0,
-            "eva": 8013472,
-            "event": "arrival",
-            "planned": "2026-12-12T14:18",
-            "predicted_stop": "5374131658366371247-2612121411-2",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 0,
-            "eva": 8013472,
-            "event": "departure",
-            "planned": "2026-12-12T14:18",
-            "predicted_stop": "5374131658366371247-2612121411-2",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 1,
-            "eva": 8011541,
-            "event": "arrival",
-            "planned": "2026-12-12T14:21",
-            "predicted_stop": "5374131658366371247-2612121411-3",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 1,
-            "eva": 8011541,
-            "event": "departure",
-            "planned": "2026-12-12T14:22",
-            "predicted_stop": "5374131658366371247-2612121411-3",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 2,
-            "eva": 8013479,
-            "event": "arrival",
-            "planned": "2026-12-12T14:25",
-            "predicted_stop": "5374131658366371247-2612121411-4",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 2,
-            "eva": 8013479,
-            "event": "departure",
-            "planned": "2026-12-12T14:26",
-            "predicted_stop": "5374131658366371247-2612121411-4",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 3,
-            "eva": 8081586,
-            "event": "arrival",
-            "planned": "2026-12-12T14:28",
-            "predicted_stop": "5374131658366371247-2612121411-5",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 3,
-            "eva": 8081586,
-            "event": "departure",
-            "planned": "2026-12-12T14:29",
-            "predicted_stop": "5374131658366371247-2612121411-5",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 4,
-            "eva": 8080040,
-            "event": "arrival",
-            "planned": "2026-12-12T14:30",
-            "predicted_stop": "5374131658366371247-2612121411-6",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 4,
-            "eva": 8080040,
-            "event": "departure",
-            "planned": "2026-12-12T14:31",
-            "predicted_stop": "5374131658366371247-2612121411-6",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_14:54_de-DELFI_3517705691",
-            "line": "RB14 (18619)",
-            "stop_index": 5,
-            "eva": 8010404,
-            "event": "arrival",
-            "planned": "2026-12-12T14:35",
-            "predicted_stop": "5374131658366371247-2612121411-7",
-            "truth_stop": null,
-            "gt_ride": "5255280680868838112-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 0,
-            "eva": 8013472,
-            "event": "arrival",
-            "planned": "2026-12-12T18:18",
-            "predicted_stop": "-3489426435689347223-2612121811-2",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 0,
-            "eva": 8013472,
-            "event": "departure",
-            "planned": "2026-12-12T18:18",
-            "predicted_stop": "-3489426435689347223-2612121811-2",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 1,
-            "eva": 8011541,
-            "event": "arrival",
-            "planned": "2026-12-12T18:21",
-            "predicted_stop": "-3489426435689347223-2612121811-3",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 1,
-            "eva": 8011541,
-            "event": "departure",
-            "planned": "2026-12-12T18:22",
-            "predicted_stop": "-3489426435689347223-2612121811-3",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 2,
-            "eva": 8013479,
-            "event": "arrival",
-            "planned": "2026-12-12T18:25",
-            "predicted_stop": "-3489426435689347223-2612121811-4",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 2,
-            "eva": 8013479,
-            "event": "departure",
-            "planned": "2026-12-12T18:26",
-            "predicted_stop": "-3489426435689347223-2612121811-4",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 3,
-            "eva": 8081586,
-            "event": "arrival",
-            "planned": "2026-12-12T18:28",
-            "predicted_stop": "-3489426435689347223-2612121811-5",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 3,
-            "eva": 8081586,
-            "event": "departure",
-            "planned": "2026-12-12T18:29",
-            "predicted_stop": "-3489426435689347223-2612121811-5",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 4,
-            "eva": 8080040,
-            "event": "arrival",
-            "planned": "2026-12-12T18:30",
-            "predicted_stop": "-3489426435689347223-2612121811-6",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 4,
-            "eva": 8080040,
-            "event": "departure",
-            "planned": "2026-12-12T18:31",
-            "predicted_stop": "-3489426435689347223-2612121811-6",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          },
-          {
-            "transitous_trip_id": "20261212_18:54_de-DELFI_3517705680",
-            "line": "RB14 (18627)",
-            "stop_index": 5,
-            "eva": 8010404,
-            "event": "arrival",
-            "planned": "2026-12-12T18:35",
-            "predicted_stop": "-3489426435689347223-2612121811-7",
-            "truth_stop": null,
-            "gt_ride": "8241908240993276650-261212"
-          }
-        ],
-        "fp_truth_absent": 22,
+        "fp_trips": 0,
+        "fp_examples": [],
+        "fp_truth_absent": 0,
         "fp_truth_conflict": 0,
         "pred_trains": [
           "IC 2045",
@@ -631,11 +390,11 @@
           "RE 59408",
           "RE 59412"
         ],
-        "fp_trains": ["RB 18619", "RB 18627"],
-        "precision": 0.9938,
-        "precision_ci95": [0.9906, 0.9959],
-        "coverage": 0.3795,
-        "coverage_ci95": [0.3696, 0.3894],
+        "fp_trains": [],
+        "precision": 1.0,
+        "precision_ci95": [0.9989, 1.0],
+        "coverage": 0.3799,
+        "coverage_ci95": [0.3701, 0.3898],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -656,13 +415,13 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 4050
+            "fn": 4076
           },
           "RB": {
-            "precision": 0.9476,
-            "coverage": 0.5237,
-            "tp": 398,
-            "fp": 22,
+            "precision": 1.0,
+            "coverage": 0.5371,
+            "tp": 420,
+            "fp": 0,
             "fn": 362
           },
           "EC": {
@@ -686,11 +445,11 @@
       "transitous_trips": 1497,
       "iris_rides": 14284,
       "gt_trips": 301,
-      "gt_events": 8421,
+      "gt_events": 8441,
       "rule_A_all": {
         "tp": 2966,
         "fp": 0,
-        "fn": 5455,
+        "fn": 5475,
         "ambiguous": 0,
         "unverifiable_predictions": 510,
         "pred_trips": 154,
@@ -857,8 +616,8 @@
         "fp_trains": [],
         "precision": 1.0,
         "precision_ci95": [0.9987, 1],
-        "coverage": 0.3522,
-        "coverage_ci95": [0.3421, 0.3625],
+        "coverage": 0.3514,
+        "coverage_ci95": [0.3413, 0.3616],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -886,7 +645,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 3789
+            "fn": 3809
           },
           "IC": {
             "precision": 1.0,
@@ -909,11 +668,11 @@
       "transitous_trips": 1552,
       "iris_rides": 28512,
       "gt_trips": 285,
-      "gt_events": 7861,
+      "gt_events": 7893,
       "rule_A_all": {
         "tp": 3068,
         "fp": 0,
-        "fn": 4793,
+        "fn": 4825,
         "ambiguous": 0,
         "unverifiable_predictions": 478,
         "pred_trips": 158,
@@ -1084,8 +843,8 @@
         "fp_trains": [],
         "precision": 1.0,
         "precision_ci95": [0.9987, 1],
-        "coverage": 0.3903,
-        "coverage_ci95": [0.3796, 0.4011],
+        "coverage": 0.3887,
+        "coverage_ci95": [0.378, 0.3995],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -1106,7 +865,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 3085
+            "fn": 3117
           },
           "IC": {
             "precision": 1.0,
@@ -1136,27 +895,27 @@
   "rules": {
     "A_type+number+eva+planned": {
       "dev": {
-        "tp": 5826,
-        "fp": 11,
-        "fp_truth_absent": 11,
+        "tp": 5837,
+        "fp": 0,
+        "fp_truth_absent": 0,
         "fp_truth_conflict": 0,
-        "fn": 10248,
+        "fn": 10293,
         "ambiguous": 0,
         "unverifiable_predictions": 1048,
-        "precision": 0.9981,
-        "precision_ci95": [0.9966, 0.9989],
+        "precision": 1.0,
+        "precision_ci95": [0.9993, 1],
         "trip_level": {
           "trips": 313,
-          "trips_with_fp": 1,
-          "clean_ci95": [0.9821, 0.9994]
+          "trips_with_fp": 0,
+          "clean_ci95": [0.9879, 1]
         },
         "train_level": {
           "trains": 261,
-          "trains_with_fp": 1,
-          "clean_ci95": [0.9786, 0.9993]
+          "trains_with_fp": 0,
+          "clean_ci95": [0.9855, 1]
         },
-        "coverage": 0.3624,
-        "coverage_ci95": [0.3551, 0.3699],
+        "coverage": 0.3619,
+        "coverage_ci95": [0.3545, 0.3693],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -1177,13 +936,13 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 7091
+            "fn": 7136
           },
           "RB": {
-            "precision": 0.9852,
-            "coverage": 0.513,
-            "tp": 730,
-            "fp": 11,
+            "precision": 1.0,
+            "coverage": 0.5167,
+            "tp": 741,
+            "fp": 0,
             "fn": 693
           },
           "IC": {
@@ -1203,27 +962,27 @@
         }
       },
       "holdout": {
-        "tp": 5427,
-        "fp": 11,
-        "fp_truth_absent": 11,
+        "tp": 5438,
+        "fp": 0,
+        "fp_truth_absent": 0,
         "fp_truth_conflict": 0,
-        "fn": 8316,
+        "fn": 8362,
         "ambiguous": 0,
         "unverifiable_predictions": 976,
-        "precision": 0.998,
-        "precision_ci95": [0.9964, 0.9989],
+        "precision": 1.0,
+        "precision_ci95": [0.9993, 1.0],
         "trip_level": {
           "trips": 300,
-          "trips_with_fp": 1,
-          "clean_ci95": [0.9814, 0.9994]
+          "trips_with_fp": 0,
+          "clean_ci95": [0.9874, 1.0]
         },
         "train_level": {
           "trains": 254,
-          "trains_with_fp": 1,
-          "clean_ci95": [0.978, 0.9993]
+          "trains_with_fp": 0,
+          "clean_ci95": [0.9851, 1.0]
         },
-        "coverage": 0.3949,
-        "coverage_ci95": [0.3867, 0.4031],
+        "coverage": 0.3941,
+        "coverage_ci95": [0.3859, 0.4022],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -1234,16 +993,16 @@
           },
           "RE": {
             "precision": 1.0,
-            "coverage": 0.3533,
+            "coverage": 0.3525,
             "tp": 1187,
             "fp": 0,
-            "fn": 2173
+            "fn": 2180
           },
           "RB": {
-            "precision": 0.9841,
-            "coverage": 0.5746,
-            "tp": 682,
-            "fp": 11,
+            "precision": 1.0,
+            "coverage": 0.5785,
+            "tp": 693,
+            "fp": 0,
             "fn": 505
           },
           "S": {
@@ -1251,7 +1010,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 5598
+            "fn": 5637
           },
           "IC": {
             "precision": 1.0,
@@ -1270,27 +1029,27 @@
         }
       },
       "all": {
-        "tp": 11253,
-        "fp": 22,
-        "fp_truth_absent": 22,
+        "tp": 11275,
+        "fp": 0,
+        "fp_truth_absent": 0,
         "fp_truth_conflict": 0,
-        "fn": 18564,
+        "fn": 18655,
         "ambiguous": 0,
         "unverifiable_predictions": 2024,
-        "precision": 0.998,
-        "precision_ci95": [0.997, 0.9987],
+        "precision": 1.0,
+        "precision_ci95": [0.9997, 1.0],
         "trip_level": {
           "trips": 613,
-          "trips_with_fp": 2,
-          "clean_ci95": [0.9882, 0.9991]
+          "trips_with_fp": 0,
+          "clean_ci95": [0.9938, 1]
         },
         "train_level": {
           "trains": 420,
-          "trains_with_fp": 2,
-          "clean_ci95": [0.9828, 0.9987]
+          "trains_with_fp": 0,
+          "clean_ci95": [0.9909, 1]
         },
-        "coverage": 0.3774,
-        "coverage_ci95": [0.3719, 0.3829],
+        "coverage": 0.3767,
+        "coverage_ci95": [0.3712, 0.3822],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -1301,16 +1060,16 @@
           },
           "RE": {
             "precision": 1.0,
-            "coverage": 0.3785,
+            "coverage": 0.3782,
             "tp": 2795,
             "fp": 0,
-            "fn": 4589
+            "fn": 4596
           },
           "RB": {
-            "precision": 0.9847,
-            "coverage": 0.541,
-            "tp": 1412,
-            "fp": 22,
+            "precision": 1.0,
+            "coverage": 0.5448,
+            "tp": 1434,
+            "fp": 0,
             "fn": 1198
           },
           "S": {
@@ -1318,7 +1077,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 12689
+            "fn": 12773
           },
           "IC": {
             "precision": 1.0,
@@ -1339,27 +1098,27 @@
     },
     "C_type+eva+planned(no number)": {
       "dev": {
-        "tp": 11141,
-        "fp": 174,
-        "fp_truth_absent": 50,
+        "tp": 11173,
+        "fp": 142,
+        "fp_truth_absent": 18,
         "fp_truth_conflict": 124,
-        "fn": 4933,
+        "fn": 4957,
         "ambiguous": 1665,
         "unverifiable_predictions": 2183,
-        "precision": 0.9846,
-        "precision_ci95": [0.9822, 0.9867],
+        "precision": 0.9875,
+        "precision_ci95": [0.9852, 0.9893],
         "trip_level": {
           "trips": 518,
-          "trips_with_fp": 28,
-          "clean_ci95": [0.923, 0.9623]
+          "trips_with_fp": 25,
+          "clean_ci95": [0.9297, 0.9671]
         },
         "train_level": {
           "trains": 290,
-          "trains_with_fp": 21,
-          "clean_ci95": [0.8918, 0.9522]
+          "trains_with_fp": 19,
+          "clean_ci95": [0.8999, 0.9577]
         },
-        "coverage": 0.6931,
-        "coverage_ci95": [0.6859, 0.7002],
+        "coverage": 0.6927,
+        "coverage_ci95": [0.6855, 0.6998],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -1376,18 +1135,18 @@
             "fn": 2542
           },
           "S": {
-            "precision": 0.9776,
-            "coverage": 0.8016,
-            "tp": 5684,
-            "fp": 130,
-            "fn": 1407
+            "precision": 0.9814,
+            "coverage": 0.7996,
+            "tp": 5706,
+            "fp": 108,
+            "fn": 1430
           },
           "RB": {
-            "precision": 0.986,
-            "coverage": 0.4954,
-            "tp": 705,
-            "fp": 10,
-            "fn": 718
+            "precision": 1.0,
+            "coverage": 0.4986,
+            "tp": 715,
+            "fp": 0,
+            "fn": 719
           },
           "IC": {
             "precision": 1.0,
@@ -1406,27 +1165,27 @@
         }
       },
       "holdout": {
-        "tp": 9629,
-        "fp": 98,
-        "fp_truth_absent": 49,
+        "tp": 9670,
+        "fp": 57,
+        "fp_truth_absent": 8,
         "fp_truth_conflict": 49,
-        "fn": 4114,
+        "fn": 4130,
         "ambiguous": 1298,
         "unverifiable_predictions": 1970,
-        "precision": 0.9899,
-        "precision_ci95": [0.9877, 0.9917],
+        "precision": 0.9941,
+        "precision_ci95": [0.9924, 0.9955],
         "trip_level": {
           "trips": 456,
-          "trips_with_fp": 22,
-          "clean_ci95": [0.928, 0.9679]
+          "trips_with_fp": 18,
+          "clean_ci95": [0.9385, 0.9749]
         },
         "train_level": {
           "trains": 283,
-          "trains_with_fp": 18,
-          "clean_ci95": [0.9017, 0.9594]
+          "trains_with_fp": 17,
+          "clean_ci95": [0.9059, 0.9622]
         },
-        "coverage": 0.7006,
-        "coverage_ci95": [0.6929, 0.7082],
+        "coverage": 0.7007,
+        "coverage_ci95": [0.693, 0.7083],
         "by_category": {
           "ICE": {
             "precision": 0.9993,
@@ -1437,24 +1196,24 @@
           },
           "RE": {
             "precision": 0.9812,
-            "coverage": 0.3265,
+            "coverage": 0.3258,
             "tp": 1097,
             "fp": 21,
-            "fn": 2263
+            "fn": 2270
           },
           "RB": {
-            "precision": 0.983,
-            "coverage": 0.5358,
-            "tp": 636,
-            "fp": 11,
-            "fn": 551
+            "precision": 0.9985,
+            "coverage": 0.5392,
+            "tp": 646,
+            "fp": 1,
+            "fn": 552
           },
           "S": {
-            "precision": 0.9861,
-            "coverage": 0.8114,
-            "tp": 4542,
-            "fp": 64,
-            "fn": 1056
+            "precision": 0.9928,
+            "coverage": 0.8112,
+            "tp": 4573,
+            "fp": 33,
+            "fn": 1064
           },
           "IC": {
             "precision": 1.0,
@@ -1473,27 +1232,27 @@
         }
       },
       "all": {
-        "tp": 20770,
-        "fp": 272,
-        "fp_truth_absent": 99,
+        "tp": 20843,
+        "fp": 199,
+        "fp_truth_absent": 26,
         "fp_truth_conflict": 173,
-        "fn": 9047,
+        "fn": 9087,
         "ambiguous": 2963,
         "unverifiable_predictions": 4153,
-        "precision": 0.9871,
-        "precision_ci95": [0.9855, 0.9885],
+        "precision": 0.9905,
+        "precision_ci95": [0.9891, 0.9918],
         "trip_level": {
           "trips": 974,
-          "trips_with_fp": 50,
-          "clean_ci95": [0.933, 0.9608]
+          "trips_with_fp": 43,
+          "clean_ci95": [0.9411, 0.9671]
         },
         "train_level": {
           "trains": 464,
-          "trains_with_fp": 36,
-          "clean_ci95": [0.8945, 0.9434]
+          "trains_with_fp": 34,
+          "clean_ci95": [0.8993, 0.9471]
         },
-        "coverage": 0.6966,
-        "coverage_ci95": [0.6913, 0.7018],
+        "coverage": 0.6964,
+        "coverage_ci95": [0.6912, 0.7016],
         "by_category": {
           "ICE": {
             "precision": 0.9997,
@@ -1504,24 +1263,24 @@
           },
           "RE": {
             "precision": 0.9791,
-            "coverage": 0.3493,
+            "coverage": 0.3489,
             "tp": 2579,
             "fp": 55,
-            "fn": 4805
+            "fn": 4812
           },
           "RB": {
-            "precision": 0.9846,
-            "coverage": 0.5138,
-            "tp": 1341,
-            "fp": 21,
-            "fn": 1269
+            "precision": 0.9993,
+            "coverage": 0.5171,
+            "tp": 1361,
+            "fp": 1,
+            "fn": 1271
           },
           "S": {
-            "precision": 0.9814,
-            "coverage": 0.8059,
-            "tp": 10226,
-            "fp": 194,
-            "fn": 2463
+            "precision": 0.9865,
+            "coverage": 0.8047,
+            "tp": 10279,
+            "fp": 141,
+            "fn": 2494
           },
           "IC": {
             "precision": 1.0,
