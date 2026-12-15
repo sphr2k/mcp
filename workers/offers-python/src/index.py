@@ -27,4 +27,4 @@ class Default(WorkerEntrypoint):
         return await offers(retailer, market_id, market_url)
 
     async def fetch(self, request):
-        return Response("Not found", status=404)
+        return Response("Not Found", status=404)

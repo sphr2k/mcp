@@ -59,7 +59,7 @@ class ApiError extends Error {
 async function upstream(url: string | URL, init: RequestInit = {}) {
   const response = await fetch(url, {
     redirect: "manual",
-    signal: AbortSignal.timeout(12000),
+    signal: AbortSignal.timeout(15000),
     ...init,
   });
   if (!response.ok)
