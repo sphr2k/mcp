@@ -20,8 +20,8 @@ cd specs/imtakt-research && bun install && bun run capture:vendo
 # -> specs/imtakt-research/results/vendo-capture.json
 
 # Independent live benchmark: Transitous/MOTIS live capture vs piebro IRIS raw
-cd specs/imtakt-research && bun capture-live.mjs 2026-12-14
-uv run specs/imtakt-research/live_benchmark.py
+cd specs/imtakt-research && bun capture-live.mjs 2026-12-11 2026-12-12 2026-12-13 2026-12-14
+uv run specs/imtakt-research/live_benchmark.py 2026-12-11 2026-12-12 2026-12-13 2026-12-14
 # -> specs/imtakt-research/results/live-benchmark.json
 ```
 

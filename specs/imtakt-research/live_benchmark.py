@@ -3,7 +3,8 @@
 # dependencies = ["duckdb"]
 # ///
 """#36 independent live matching benchmark: Transitous/MOTIS (live source that
-works from this host) vs IRIS/piebro raw for service day 2026-12-14.
+works from this host) vs IRIS/piebro raw for the service days given on the command line (default 2026-12-14);
+per-day results go to live-benchmark-<day>.json, the pooled result to live-benchmark.json.
 
 Ground truth is generated INDEPENDENTLY of candidate rule A: a Transitous trip
 and an IRIS ride are paired by ordered EVA-sequence alignment (LCS, >=4 aligned
@@ -26,13 +27,12 @@ Output: results/live-benchmark.json
 """
 import hashlib, json, math, re, urllib.request, xml.etree.ElementTree as ET
 from collections import Counter, defaultdict
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "cache"; RESULTS = ROOT / "results"
 CACHE.mkdir(exist_ok=True); RESULTS.mkdir(exist_ok=True)
-DAY = date(2026, 12, 14)
 HF_API = "https://huggingface.co/api/datasets/piebro/deutsche-bahn-data"
 
 def fetch(url, dest):
@@ -44,8 +44,8 @@ def fetch(url, dest):
 def gtfs_type(pn):
     return {"ECE": "EC", "IC": "IC", "ICE": "ICE", "RE": "RE", "RB": "RB", "S": "S"}.get(pn)
 
-def load_transitous():
-    d = json.loads((RESULTS / "live-capture-2026-12-14.json").read_text())
+def load_transitous(day):
+    d = json.loads((RESULTS / f"live-capture-{day.isoformat()}.json").read_text())
     trips = []
     for tid, wrap in d["trips"].items():
         t = wrap.get("trip") or {}
@@ -66,10 +66,10 @@ def load_transitous():
                           line_name=name, stops=stops))
     return trips
 
-def load_iris_rides(con):
+def load_iris_rides(con, day):
     files = []
-    for day in ("13", "14"):
-        with urllib.request.urlopen(f"{HF_API}/tree/main/raw_data/year%3D2026/month%3D12/day%3D{day}") as r:
+    for d in (day - timedelta(days=1), day):  # raw partitions of D-1 and D (plan data is fetched ahead)
+        with urllib.request.urlopen(f"{HF_API}/tree/main/raw_data/year%3D{d.year}/month%3D{d.month:02d}/day%3D{d.day:02d}") as r:
             for x in json.load(r): files.append(x["path"])
     stops = {}  # stop_id -> dict (planned, first snapshot wins; plan is static)
     for path in files:
@@ -103,7 +103,7 @@ def load_iris_rides(con):
     for st in stops.values(): rides[st["ride"]].append(st)
     for r in rides.values(): r.sort(key=lambda x: x["idx"])
     return {rid: rs for rid, rs in rides.items()
-            if any((s["arr"] or s["dep"] or "")[:10] == DAY.isoformat() for s in rs)}
+            if any((s["arr"] or s["dep"] or "")[:10] == day.isoformat() for s in rs)}
 
 def lcs_alignment(a, b):
     n, m = len(a), len(b)
@@ -163,11 +163,9 @@ def wilson(k, n):
     h = z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
     return [round(max(0, c - h), 4), round(min(1, c + h), 4)]
 
-def main():
-    import duckdb
-    con = duckdb.connect()
-    tt = load_transitous()
-    rides = load_iris_rides(con)
+def run_day(day, con):
+    tt = load_transitous(day)
+    rides = load_iris_rides(con, day)
     ride_evas = {rid: [s["eva"] for s in rs] for rid, rs in rides.items()}
     eva_to_rides = defaultdict(set)
     for rid, evs in ride_evas.items():
@@ -307,6 +305,7 @@ def main():
         for split in ("dev", "holdout", "all"):
             tp = fp = fn = amb = unverifiable = 0
             by_cat_split = defaultdict(lambda: dict(tp=0, fp=0, fn=0))
+            pred_trips, fp_trips, pred_trains, fp_trains = set(), set(), set(), set()
             for tr in tt:
                 in_gt = tr["trip_id"] in gt_trips
                 if split != "all" and ("holdout" if hashlib.sha256(tr["trip_id"].encode()).digest()[0] % 2 else "dev") != split: continue
@@ -321,15 +320,19 @@ def main():
                         truth = gt_events.get((tr["trip_id"], i, ev))
                         cat = by_cat_split[tr["type"]]
                         if len(cands) > 1: amb += 1
+                        train = f"{tr['type']} {tr['number']}"
+                        if len(cands) == 1: pred_trips.add(tr["trip_id"]); pred_trains.add(train)
                         if len(cands) == 1 and truth and cands[0] == truth: tp += 1; cat["tp"] += 1
                         elif len(cands) == 1:
-                            fp += 1; cat["fp"] += 1
+                            fp += 1; cat["fp"] += 1; fp_trips.add(tr["trip_id"]); fp_trains.add(train)
                             if truth: fn += 1; cat["fn"] += 1
                         elif truth: fn += 1; cat["fn"] += 1
             def _pr(c):
                 return dict(precision=round(c["tp"] / (c["tp"] + c["fp"]), 4) if c["tp"] + c["fp"] else None,
                             coverage=round(c["tp"] / (c["tp"] + c["fn"]), 4) if c["tp"] + c["fn"] else None, **c)
             out[split] = dict(tp=tp, fp=fp, fn=fn, ambiguous=amb, unverifiable_predictions=unverifiable,
+                              pred_trips=len(pred_trips), fp_trips=len(fp_trips),
+                              pred_trains=sorted(pred_trains), fp_trains=sorted(fp_trains),
                               precision=round(tp / (tp + fp), 4) if tp + fp else None,
                               precision_ci95=wilson(tp, tp + fp),
                               coverage=round(tp / (tp + fn), 4) if tp + fn else None,
@@ -351,7 +354,7 @@ def main():
                                   iris=dict(type=rs[0]["type"], number=rs[0]["number"],
                                             first_stops=[(s["eva"], s["arr"], s["dep"]) for s in rs[:3]]),
                                   ride_id=gt_trips[tr["trip_id"]]))
-    result = dict(service_day=DAY.isoformat(), transitous_trips=len(tt), iris_rides=len(rides), gt_sample=gt_sample,
+    result = dict(service_day=day.isoformat(), transitous_trips=len(tt), iris_rides=len(rides), gt_sample=gt_sample,
                   gt_trips=len(gt_trips), gt_events=len(gt_events), trip_reject=dict(trip_reject),
                   gt_pairs=gt_pairs, gt_unique_iris_rides=len(set(gt_trips.values())),
                   gt_duplicate_iris_rides=duplicate_rides,
@@ -359,8 +362,65 @@ def main():
                   by_category=by_cat,
                   rules={"A_type+number+eva+planned": evaluate(("type", "number")),
                          "C_type+eva+planned(no number)": evaluate(("type",))})
-    (RESULTS / "live-benchmark.json").write_text(json.dumps(result, indent=1, ensure_ascii=False, default=str))
-    print(json.dumps(result, indent=1, ensure_ascii=False, default=str)[:4500])
+    (RESULTS / f"live-benchmark-{day.isoformat()}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False, default=str))
+    return result
+
+def pool(results):
+    """Pool per-day results: sum counts, recompute precision/coverage and Wilson CIs."""
+    out = dict(days=[r["service_day"] for r in results],
+               transitous_trips=sum(r["transitous_trips"] for r in results),
+               iris_rides=sum(r["iris_rides"] for r in results),
+               gt_trips=sum(r["gt_trips"] for r in results),
+               gt_events=sum(r["gt_events"] for r in results),
+               gt_unique_iris_rides=sum(r["gt_unique_iris_rides"] for r in results),
+               gt_duplicate_iris_rides=[x for r in results for x in r["gt_duplicate_iris_rides"]],
+               per_day={r["service_day"]: dict(transitous_trips=r["transitous_trips"], iris_rides=r["iris_rides"],
+                                               gt_trips=r["gt_trips"], gt_events=r["gt_events"],
+                                               rule_A_all=r["rules"]["A_type+number+eva+planned"]["all"]) for r in results},
+               rules={})
+    for rule in results[0]["rules"]:
+        rr = {}
+        for split in ("dev", "holdout", "all"):
+            tp, fp, fn, amb, unv = (sum(r["rules"][rule][split][k] for r in results)
+                                    for k in ("tp", "fp", "fn", "ambiguous", "unverifiable_predictions"))
+            pt = sum(r["rules"][rule][split]["pred_trips"] for r in results)
+            ft = sum(r["rules"][rule][split]["fp_trips"] for r in results)
+            trains = {x for r in results for x in r["rules"][rule][split]["pred_trains"]}
+            ftrains = {x for r in results for x in r["rules"][rule][split]["fp_trains"]}
+            cats = defaultdict(lambda: dict(tp=0, fp=0, fn=0))
+            for r in results:
+                for c, v in r["rules"][rule][split]["by_category"].items():
+                    for k in ("tp", "fp", "fn"): cats[c][k] += v[k]
+            rr[split] = dict(tp=tp, fp=fp, fn=fn, ambiguous=amb, unverifiable_predictions=unv,
+                             precision=round(tp / (tp + fp), 4) if tp + fp else None,
+                             precision_ci95=wilson(tp, tp + fp),
+                             # cluster-level CIs: events within a trip/train are correlated,
+                             # so a trip (or distinct train) is the unit of independence
+                             trip_level=dict(trips=pt, trips_with_fp=ft, clean_ci95=wilson(pt - ft, pt)),
+                             train_level=dict(trains=len(trains), trains_with_fp=len(ftrains), clean_ci95=wilson(len(trains) - len(ftrains), len(trains))),
+                             coverage=round(tp / (tp + fn), 4) if tp + fn else None,
+                             coverage_ci95=wilson(tp, tp + fn),
+                             by_category={c: dict(precision=round(v["tp"] / (v["tp"] + v["fp"]), 4) if v["tp"] + v["fp"] else None,
+                                                  coverage=round(v["tp"] / (v["tp"] + v["fn"]), 4) if v["tp"] + v["fn"] else None, **v)
+                                          for c, v in cats.items()})
+        out["rules"][rule] = rr
+    return out
+
+def main():
+    import duckdb, sys
+    days = [date.fromisoformat(a) for a in sys.argv[1:]] or [date(2026, 12, 14)]
+    con = duckdb.connect()
+    results = []
+    for day in days:
+        try: results.append(run_day(day, con))
+        except Exception as e: print("SKIP", day, type(e).__name__, e)
+    if not results: raise SystemExit("no day evaluated")
+    pooled = pool(results)
+    (RESULTS / "live-benchmark.json").write_text(json.dumps(pooled, indent=1, ensure_ascii=False, default=str))
+    print(json.dumps({k: pooled[k] for k in ("days", "gt_trips", "gt_events")}, ensure_ascii=False))
+    for rule, rr in pooled["rules"].items():
+        for split, v in rr.items():
+            print(rule, split, {k: v[k] for k in ("tp", "fp", "fn", "ambiguous", "precision", "precision_ci95", "coverage", "trip_level", "train_level")})
 
 if __name__ == "__main__":
     main()
