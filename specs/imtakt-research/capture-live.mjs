@@ -34,15 +34,60 @@ const journeySpecs = [
 const boardStations = ["Frankfurt (Main) Hbf", "Stuttgart Hbf", "München Hbf"];
 const boardTimes = ["07:00", "12:00", "17:00"];
 
-const firstLoc = async (q) =>
-  (await client.locations(q, { results: 5 })).find((l) => l.type === "station") ||
-  (await client.locations(q, { results: 5 }))[0];
+// Station resolution by verified exact name (review point PR #37: the first
+// station hit is unreliable — "Köln Hbf" previously resolved to Aachen Hbf).
+// Score: exact normalized name (Hbf -> Hauptbahnhof expanded) > prefix > contains;
+// tie-break by feed preference (de-/at-Railway over foreign feeds). Fail loudly
+// instead of silently using a wrong station. Resolution diagnostics are stored.
+const normalizeName = (s) =>
+  s
+    .toLowerCase()
+    .replace(/\bhbf\b/g, "hauptbahnhof")
+    .replace(/[^a-z0-9äöüß]/g, "");
+const resolveStation = async (q) => {
+  // Direct MOTIS geocode: motis-fptf locations() returns only one station hit
+  // per query and picks wrong ones (Köln -> Aachen). Geocode lists all matches.
+  const text = q.replace(/\bHbf\b/g, "Hauptbahnhof");
+  const res = await fetch(
+    `https://api.transitous.org/api/v1/geocode?text=${encodeURIComponent(text)}&lang=de`,
+    { headers: { "User-Agent": "sphr2k-mcp-imtakt-research" } },
+  );
+  const all = await res.json();
+  const want = normalizeName(q);
+  const scored = all
+    .filter((l) => l.type === "STOP")
+    .map((l) => {
+      const n = normalizeName(l.name || "");
+      const score = n === want ? 3 : n.startsWith(want) ? 2 : n.includes(want) ? 1 : 0;
+      const feedPenalty = /^(de-|at-Railway)/.test(l.id || "") ? 0 : 1;
+      return { loc: { type: "station", id: l.id, name: l.name }, score, feedPenalty };
+    })
+    .sort((a, b) => b.score - a.score || a.feedPenalty - b.feedPenalty);
+  const best = scored[0];
+  const diag = {
+    chosenName: best?.loc.name ?? null,
+    chosenId: best?.loc.id ?? null,
+    score: best?.score ?? 0,
+    candidates: scored.map((s) => ({ name: s.loc.name, id: s.loc.id, score: s.score })),
+  };
+  if (!best || best.score < 3) throw new Error(`no verified exact station for "${q}"`);
+  return { station: best.loc, diag };
+};
 
 for (const day of days) {
   const at = (hm) => new Date(`${day}T${hm}:00+01:00`);
   const stations = {};
-  for (const q of stationQueries)
-    stations[q] = await firstLoc(q).catch((e) => ({ error: JSON.stringify(e).slice(0, 200) }));
+  const resolutions = {};
+  for (const q of stationQueries) {
+    try {
+      const { station, diag } = await resolveStation(q);
+      stations[q] = station;
+      resolutions[q] = diag;
+    } catch (e) {
+      stations[q] = { error: String(e.message || e).slice(0, 200) };
+      resolutions[q] = { error: String(e.message || e).slice(0, 200) };
+    }
+  }
   const queries = [];
   const tripIds = new Map();
   for (const [from, to, hm] of journeySpecs) {
@@ -95,7 +140,14 @@ for (const day of days) {
       trips[id] = { error: JSON.stringify(e).slice(0, 300), requestedLine: meta.line };
     }
   }
-  const out = { capturedAt: new Date().toISOString(), serviceDay: day, stations, queries, trips };
+  const out = {
+    capturedAt: new Date().toISOString(),
+    serviceDay: day,
+    stations,
+    resolutions,
+    queries,
+    trips,
+  };
   mkdirSync(new URL("./results", import.meta.url), { recursive: true });
   writeFileSync(
     new URL(`./results/live-capture-${day}.json`, import.meta.url),
