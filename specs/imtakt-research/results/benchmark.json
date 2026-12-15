@@ -1,642 +1,529 @@
 {
- "service_date": "2024-12-16",
- "rule_results": {
-  "A_type+number+eva+planned": {
-   "dev": {
-    "tp": 63,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "unknown": 166,
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9425,
-     1.0
-    ],
-    "coverage": 1.0,
-    "coverage_ci95": [
-     0.9425,
-     1.0
-    ]
-   },
-   "holdout": {
-    "tp": 61,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "unknown": 125,
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9408,
-     1
-    ],
-    "coverage": 1.0,
-    "coverage_ci95": [
-     0.9408,
-     1
-    ]
-   },
-   "all": {
-    "tp": 124,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "unknown": 291,
-    "precision": 1.0,
-    "precision_ci95": [
-     0.97,
-     1.0
-    ],
-    "coverage": 1.0,
-    "coverage_ci95": [
-     0.97,
-     1.0
-    ]
-   }
+  "service_date": "2024-12-16",
+  "rule_results": {
+    "A_type+number+eva+planned": {
+      "dev": {
+        "tp": 63,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "unknown": 166,
+        "precision": 1.0,
+        "precision_ci95": [0.9425, 1.0],
+        "coverage": 1.0,
+        "coverage_ci95": [0.9425, 1.0]
+      },
+      "holdout": {
+        "tp": 61,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "unknown": 125,
+        "precision": 1.0,
+        "precision_ci95": [0.9408, 1],
+        "coverage": 1.0,
+        "coverage_ci95": [0.9408, 1]
+      },
+      "all": {
+        "tp": 124,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "unknown": 291,
+        "precision": 1.0,
+        "precision_ci95": [0.97, 1.0],
+        "coverage": 1.0,
+        "coverage_ci95": [0.97, 1.0]
+      }
+    },
+    "B_number+eva+planned": {
+      "dev": {
+        "tp": 63,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "unknown": 166,
+        "precision": 1.0,
+        "precision_ci95": [0.9425, 1.0],
+        "coverage": 1.0,
+        "coverage_ci95": [0.9425, 1.0]
+      },
+      "holdout": {
+        "tp": 61,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "unknown": 125,
+        "precision": 1.0,
+        "precision_ci95": [0.9408, 1],
+        "coverage": 1.0,
+        "coverage_ci95": [0.9408, 1]
+      },
+      "all": {
+        "tp": 124,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "unknown": 291,
+        "precision": 1.0,
+        "precision_ci95": [0.97, 1.0],
+        "coverage": 1.0,
+        "coverage_ci95": [0.97, 1.0]
+      }
+    },
+    "C_type+eva+planned(no number)": {
+      "dev": {
+        "tp": 55,
+        "fp": 36,
+        "fn": 8,
+        "ambiguous": 8,
+        "unknown": 138,
+        "precision": 0.6044,
+        "precision_ci95": [0.5017, 0.6987],
+        "coverage": 0.873,
+        "coverage_ci95": [0.7689, 0.9342]
+      },
+      "holdout": {
+        "tp": 56,
+        "fp": 26,
+        "fn": 5,
+        "ambiguous": 5,
+        "unknown": 104,
+        "precision": 0.6829,
+        "precision_ci95": [0.576, 0.7735],
+        "coverage": 0.918,
+        "coverage_ci95": [0.8221, 0.9645]
+      },
+      "all": {
+        "tp": 111,
+        "fp": 62,
+        "fn": 13,
+        "ambiguous": 13,
+        "unknown": 242,
+        "precision": 0.6416,
+        "precision_ci95": [0.5678, 0.7093],
+        "coverage": 0.8952,
+        "coverage_ci95": [0.8289, 0.9377]
+      }
+    },
+    "D_eva+planned only": {
+      "dev": {
+        "tp": 51,
+        "fp": 36,
+        "fn": 12,
+        "ambiguous": 12,
+        "unknown": 142,
+        "precision": 0.5862,
+        "precision_ci95": [0.4812, 0.6839],
+        "coverage": 0.8095,
+        "coverage_ci95": [0.6959, 0.8875]
+      },
+      "holdout": {
+        "tp": 41,
+        "fp": 26,
+        "fn": 20,
+        "ambiguous": 20,
+        "unknown": 119,
+        "precision": 0.6119,
+        "precision_ci95": [0.4922, 0.7195],
+        "coverage": 0.6721,
+        "coverage_ci95": [0.5472, 0.7767]
+      },
+      "all": {
+        "tp": 92,
+        "fp": 62,
+        "fn": 32,
+        "ambiguous": 32,
+        "unknown": 261,
+        "precision": 0.5974,
+        "precision_ci95": [0.5185, 0.6716],
+        "coverage": 0.7419,
+        "coverage_ci95": [0.6585, 0.8109]
+      }
+    },
+    "F_type+number+planned(no eva)": {
+      "dev": {
+        "tp": 63,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "unknown": 166,
+        "precision": 1.0,
+        "precision_ci95": [0.9425, 1.0],
+        "coverage": 1.0,
+        "coverage_ci95": [0.9425, 1.0]
+      },
+      "holdout": {
+        "tp": 61,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "unknown": 125,
+        "precision": 1.0,
+        "precision_ci95": [0.9408, 1],
+        "coverage": 1.0,
+        "coverage_ci95": [0.9408, 1]
+      },
+      "all": {
+        "tp": 124,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "unknown": 291,
+        "precision": 1.0,
+        "precision_ci95": [0.97, 1.0],
+        "coverage": 1.0,
+        "coverage_ci95": [0.97, 1.0]
+      }
+    },
+    "E_loose_time_pm3min": {
+      "dev": {
+        "tp": 63,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "precision": 1.0,
+        "coverage": 1.0
+      },
+      "holdout": {
+        "tp": 61,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "precision": 1.0,
+        "coverage": 1.0
+      },
+      "all": {
+        "tp": 124,
+        "fp": 0,
+        "fn": 0,
+        "ambiguous": 0,
+        "precision": 1.0,
+        "coverage": 1.0
+      }
+    }
   },
-  "B_number+eva+planned": {
-   "dev": {
-    "tp": 63,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "unknown": 166,
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9425,
-     1.0
-    ],
-    "coverage": 1.0,
-    "coverage_ci95": [
-     0.9425,
-     1.0
+  "edge_cases": {
+    "gt_by_source": {
+      "arrivals_board": {
+        "events": 112,
+        "gt": 16
+      },
+      "departures_board": {
+        "events": 107,
+        "gt": 12
+      },
+      "routesearch": {
+        "events": 172,
+        "gt": 74
+      },
+      "zuglauf": {
+        "events": 24,
+        "gt": 22
+      }
+    },
+    "iris_events_day": 34152,
+    "multi_ride_same_type_number_day": 3,
+    "cancelled_events": 1823,
+    "replacement_events": 360,
+    "midnight_crossing_events": 1542,
+    "vendo_events": 415,
+    "gt_pairs": 124,
+    "gt_reject": {
+      "candidates=0": 291
+    },
+    "gt_by_category": {
+      "Bus": {
+        "events": 66,
+        "gt": 0
+      },
+      "IC": {
+        "events": 23,
+        "gt": 11
+      },
+      "ICE": {
+        "events": 179,
+        "gt": 97
+      },
+      "RB": {
+        "events": 6,
+        "gt": 0
+      },
+      "RE": {
+        "events": 16,
+        "gt": 16
+      },
+      "S": {
+        "events": 62,
+        "gt": 0
+      },
+      "STR": {
+        "events": 50,
+        "gt": 0
+      },
+      "U": {
+        "events": 13,
+        "gt": 0
+      }
+    },
+    "zuglauf_trip_check": {
+      "vendo_stops": 24,
+      "gt_events": 22,
+      "rides": ["5597303123860052865"]
+    },
+    "gt_sample": [
+      {
+        "vendo": {
+          "source": "departures_board",
+          "type": "ICE",
+          "number": "840",
+          "eva": 8098160,
+          "planned": "2024-12-16T21:28",
+          "event": "departure"
+        },
+        "iris": {
+          "type": "ICE",
+          "number": "840",
+          "eva": 8098160,
+          "planned": "2024-12-16T21:28",
+          "event": "departure",
+          "service_date": "2024-12-16"
+        },
+        "ride_id": "4407080485050482040"
+      },
+      {
+        "vendo": {
+          "source": "departures_board",
+          "type": "RE",
+          "number": "3359",
+          "eva": 8098160,
+          "planned": "2024-12-16T21:33",
+          "event": "departure"
+        },
+        "iris": {
+          "type": "RE",
+          "number": "3359",
+          "eva": 8098160,
+          "planned": "2024-12-16T21:33",
+          "event": "departure",
+          "service_date": "2024-12-16"
+        },
+        "ride_id": "4922839504428406365"
+      },
+      {
+        "vendo": {
+          "source": "departures_board",
+          "type": "ICE",
+          "number": "502",
+          "eva": 8098160,
+          "planned": "2024-12-16T21:37",
+          "event": "departure"
+        },
+        "iris": {
+          "type": "ICE",
+          "number": "502",
+          "eva": 8098160,
+          "planned": "2024-12-16T21:37",
+          "event": "departure",
+          "service_date": "2024-12-16"
+        },
+        "ride_id": "8218544619443085427"
+      },
+      {
+        "vendo": {
+          "source": "departures_board",
+          "type": "RE",
+          "number": "62032",
+          "eva": 8011160,
+          "planned": "2024-12-16T21:40",
+          "event": "departure"
+        },
+        "iris": {
+          "type": "RE",
+          "number": "62032",
+          "eva": 8011160,
+          "planned": "2024-12-16T21:40",
+          "event": "departure",
+          "service_date": "2024-12-16"
+        },
+        "ride_id": "2684661004285587334"
+      },
+      {
+        "vendo": {
+          "source": "departures_board",
+          "type": "RE",
+          "number": "73791",
+          "eva": 8011160,
+          "planned": "2024-12-16T21:41",
+          "event": "departure"
+        },
+        "iris": {
+          "type": "RE",
+          "number": "73791",
+          "eva": 8011160,
+          "planned": "2024-12-16T21:41",
+          "event": "departure",
+          "service_date": "2024-12-16"
+        },
+        "ride_id": "3410947352693819559"
+      },
+      {
+        "vendo": {
+          "source": "departures_board",
+          "type": "RE",
+          "number": "62086",
+          "eva": 8098160,
+          "planned": "2024-12-16T21:42",
+          "event": "departure"
+        },
+        "iris": {
+          "type": "RE",
+          "number": "62086",
+          "eva": 8098160,
+          "planned": "2024-12-16T21:42",
+          "event": "departure",
+          "service_date": "2024-12-16"
+        },
+        "ride_id": "-6065240417646439631"
+      },
+      {
+        "vendo": {
+          "source": "departures_board",
+          "type": "RE",
+          "number": "3736",
+          "eva": 8011160,
+          "planned": "2024-12-16T21:46",
+          "event": "departure"
+        },
+        "iris": {
+          "type": "RE",
+          "number": "3736",
+          "eva": 8011160,
+          "planned": "2024-12-16T21:46",
+          "event": "departure",
+          "service_date": "2024-12-16"
+        },
+        "ride_id": "-7807139520157065993"
+      },
+      {
+        "vendo": {
+          "source": "departures_board",
+          "type": "RE",
+          "number": "3183",
+          "eva": 8098160,
+          "planned": "2024-12-16T21:57",
+          "event": "departure"
+        },
+        "iris": {
+          "type": "RE",
+          "number": "3183",
+          "eva": 8098160,
+          "planned": "2024-12-16T21:57",
+          "event": "departure",
+          "service_date": "2024-12-16"
+        },
+        "ride_id": "416223917512060305"
+      }
     ]
-   },
-   "holdout": {
-    "tp": 61,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "unknown": 125,
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9408,
-     1
-    ],
-    "coverage": 1.0,
-    "coverage_ci95": [
-     0.9408,
-     1
-    ]
-   },
-   "all": {
-    "tp": 124,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "unknown": 291,
-    "precision": 1.0,
-    "precision_ci95": [
-     0.97,
-     1.0
-    ],
-    "coverage": 1.0,
-    "coverage_ci95": [
-     0.97,
-     1.0
-    ]
-   }
   },
-  "C_type+eva+planned(no number)": {
-   "dev": {
-    "tp": 55,
-    "fp": 36,
-    "fn": 8,
-    "ambiguous": 8,
-    "unknown": 138,
-    "precision": 0.6044,
-    "precision_ci95": [
-     0.5017,
-     0.6987
+  "raw_snapshot_semantics": {
+    "files": [
+      {
+        "file": "raw-2024-12-16.parquet",
+        "bytes": 19613693,
+        "sha256_16": "4b34cd7808a1837a"
+      },
+      {
+        "file": "raw-2024-12-17.parquet",
+        "bytes": 19409543,
+        "sha256_16": "f54f397d6143a114"
+      }
     ],
-    "coverage": 0.873,
-    "coverage_ci95": [
-     0.7689,
-     0.9342
-    ]
-   },
-   "holdout": {
-    "tp": 56,
-    "fp": 26,
-    "fn": 5,
-    "ambiguous": 5,
-    "unknown": 104,
-    "precision": 0.6829,
-    "precision_ci95": [
-     0.576,
-     0.7735
+    "snapshot_rows": 11116,
+    "stops_seen": 4232,
+    "events": {
+      "arrival:None": 7166,
+      "departure:None": 7239,
+      "departure:c": 458,
+      "arrival:c": 453,
+      "arrival:p": 6,
+      "departure:p": 6
+    },
+    "cs": {
+      "c": 911,
+      "p": 12
+    },
+    "snapshots_per_stop_event": [
+      [1, 2817],
+      [2, 2774],
+      [3, 889],
+      [4, 680],
+      [5, 257],
+      [6, 38],
+      [7, 9]
     ],
-    "coverage": 0.918,
-    "coverage_ci95": [
-     0.8221,
-     0.9645
-    ]
-   },
-   "all": {
-    "tp": 111,
-    "fp": 62,
-    "fn": 13,
-    "ambiguous": 13,
-    "unknown": 242,
-    "precision": 0.6416,
-    "precision_ci95": [
-     0.5678,
-     0.7093
-    ],
-    "coverage": 0.8952,
-    "coverage_ci95": [
-     0.8289,
-     0.9377
-    ]
-   }
+    "reinstatements": 0,
+    "naive": {
+      "arrival": {
+        "n_snapshots": 7625,
+        "cancelled": 453,
+        "cancel_rate": 0.0594,
+        "delay_n": 268,
+        "delay_mean_min": 48.43,
+        "delay_p50": 41.0,
+        "n": 7625
+      },
+      "departure": {
+        "n_snapshots": 7703,
+        "cancelled": 458,
+        "cancel_rate": 0.0595,
+        "delay_n": 186,
+        "delay_mean_min": 35.4,
+        "delay_p50": 36.0,
+        "n": 7703
+      }
+    },
+    "final": {
+      "arrival": {
+        "n_snapshots": 3720,
+        "cancelled": 205,
+        "cancel_rate": 0.0551,
+        "delay_n": 152,
+        "delay_mean_min": 47.95,
+        "delay_p50": 41.0,
+        "n": 3720
+      },
+      "departure": {
+        "n_snapshots": 3744,
+        "cancelled": 203,
+        "cancel_rate": 0.0542,
+        "delay_n": 107,
+        "delay_mean_min": 35.85,
+        "delay_p50": 35.0,
+        "n": 3744
+      }
+    }
   },
-  "D_eva+planned only": {
-   "dev": {
-    "tp": 51,
-    "fp": 36,
-    "fn": 12,
-    "ambiguous": 12,
-    "unknown": 142,
-    "precision": 0.5862,
-    "precision_ci95": [
-     0.4812,
-     0.6839
-    ],
-    "coverage": 0.8095,
-    "coverage_ci95": [
-     0.6959,
-     0.8875
-    ]
-   },
-   "holdout": {
-    "tp": 41,
-    "fp": 26,
-    "fn": 20,
-    "ambiguous": 20,
-    "unknown": 119,
-    "precision": 0.6119,
-    "precision_ci95": [
-     0.4922,
-     0.7195
-    ],
-    "coverage": 0.6721,
-    "coverage_ci95": [
-     0.5472,
-     0.7767
-    ]
-   },
-   "all": {
-    "tp": 92,
-    "fp": 62,
-    "fn": 32,
-    "ambiguous": 32,
-    "unknown": 261,
-    "precision": 0.5974,
-    "precision_ci95": [
-     0.5185,
-     0.6716
-    ],
-    "coverage": 0.7419,
-    "coverage_ci95": [
-     0.6585,
-     0.8109
-    ]
-   }
-  },
-  "F_type+number+planned(no eva)": {
-   "dev": {
-    "tp": 63,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "unknown": 166,
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9425,
-     1.0
-    ],
-    "coverage": 1.0,
-    "coverage_ci95": [
-     0.9425,
-     1.0
-    ]
-   },
-   "holdout": {
-    "tp": 61,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "unknown": 125,
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9408,
-     1
-    ],
-    "coverage": 1.0,
-    "coverage_ci95": [
-     0.9408,
-     1
-    ]
-   },
-   "all": {
-    "tp": 124,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "unknown": 291,
-    "precision": 1.0,
-    "precision_ci95": [
-     0.97,
-     1.0
-    ],
-    "coverage": 1.0,
-    "coverage_ci95": [
-     0.97,
-     1.0
-    ]
-   }
-  },
-  "E_loose_time_pm3min": {
-   "dev": {
-    "tp": 63,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "precision": 1.0,
-    "coverage": 1.0
-   },
-   "holdout": {
-    "tp": 61,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "precision": 1.0,
-    "coverage": 1.0
-   },
-   "all": {
-    "tp": 124,
-    "fp": 0,
-    "fn": 0,
-    "ambiguous": 0,
-    "precision": 1.0,
-    "coverage": 1.0
-   }
-  }
- },
- "edge_cases": {
-  "gt_by_source": {
-   "arrivals_board": {
-    "events": 112,
-    "gt": 16
-   },
-   "departures_board": {
-    "events": 107,
-    "gt": 12
-   },
-   "routesearch": {
-    "events": 172,
-    "gt": 74
-   },
-   "zuglauf": {
-    "events": 24,
-    "gt": 22
-   }
-  },
-  "iris_events_day": 34152,
-  "multi_ride_same_type_number_day": 3,
-  "cancelled_events": 1823,
-  "replacement_events": 360,
-  "midnight_crossing_events": 1542,
-  "vendo_events": 415,
-  "gt_pairs": 124,
-  "gt_reject": {
-   "candidates=0": 291
-  },
-  "gt_by_category": {
-   "Bus": {
-    "events": 66,
-    "gt": 0
-   },
-   "IC": {
-    "events": 23,
-    "gt": 11
-   },
-   "ICE": {
-    "events": 179,
-    "gt": 97
-   },
-   "RB": {
-    "events": 6,
-    "gt": 0
-   },
-   "RE": {
-    "events": 16,
-    "gt": 16
-   },
-   "S": {
-    "events": 62,
-    "gt": 0
-   },
-   "STR": {
-    "events": 50,
-    "gt": 0
-   },
-   "U": {
-    "events": 13,
-    "gt": 0
-   }
-  },
-  "zuglauf_trip_check": {
-   "vendo_stops": 24,
-   "gt_events": 22,
-   "rides": [
-    "5597303123860052865"
-   ]
-  },
-  "gt_sample": [
-   {
-    "vendo": {
-     "source": "departures_board",
-     "type": "ICE",
-     "number": "840",
-     "eva": 8098160,
-     "planned": "2024-12-16T21:28",
-     "event": "departure"
+  "artifacts": [
+    {
+      "file": "PCAPdroid_16_Dec_19_37_57_departures.txt",
+      "bytes": 57520,
+      "sha256_16": "29aa1d8cde21a267"
     },
-    "iris": {
-     "type": "ICE",
-     "number": "840",
-     "eva": 8098160,
-     "planned": "2024-12-16T21:28",
-     "event": "departure",
-     "service_date": "2024-12-16"
+    {
+      "file": "PCAPdroid_16_Dec_19_38_47_arrivals.txt",
+      "bytes": 63869,
+      "sha256_16": "f4a2f1e302edb5f6"
     },
-    "ride_id": "4407080485050482040"
-   },
-   {
-    "vendo": {
-     "source": "departures_board",
-     "type": "RE",
-     "number": "3359",
-     "eva": 8098160,
-     "planned": "2024-12-16T21:33",
-     "event": "departure"
+    {
+      "file": "PCAPdroid_16_Dec_19_47_58_zuglauf.txt",
+      "bytes": 71811,
+      "sha256_16": "ae44e0298192f8a3"
     },
-    "iris": {
-     "type": "RE",
-     "number": "3359",
-     "eva": 8098160,
-     "planned": "2024-12-16T21:33",
-     "event": "departure",
-     "service_date": "2024-12-16"
-    },
-    "ride_id": "4922839504428406365"
-   },
-   {
-    "vendo": {
-     "source": "departures_board",
-     "type": "ICE",
-     "number": "502",
-     "eva": 8098160,
-     "planned": "2024-12-16T21:37",
-     "event": "departure"
-    },
-    "iris": {
-     "type": "ICE",
-     "number": "502",
-     "eva": 8098160,
-     "planned": "2024-12-16T21:37",
-     "event": "departure",
-     "service_date": "2024-12-16"
-    },
-    "ride_id": "8218544619443085427"
-   },
-   {
-    "vendo": {
-     "source": "departures_board",
-     "type": "RE",
-     "number": "62032",
-     "eva": 8011160,
-     "planned": "2024-12-16T21:40",
-     "event": "departure"
-    },
-    "iris": {
-     "type": "RE",
-     "number": "62032",
-     "eva": 8011160,
-     "planned": "2024-12-16T21:40",
-     "event": "departure",
-     "service_date": "2024-12-16"
-    },
-    "ride_id": "2684661004285587334"
-   },
-   {
-    "vendo": {
-     "source": "departures_board",
-     "type": "RE",
-     "number": "73791",
-     "eva": 8011160,
-     "planned": "2024-12-16T21:41",
-     "event": "departure"
-    },
-    "iris": {
-     "type": "RE",
-     "number": "73791",
-     "eva": 8011160,
-     "planned": "2024-12-16T21:41",
-     "event": "departure",
-     "service_date": "2024-12-16"
-    },
-    "ride_id": "3410947352693819559"
-   },
-   {
-    "vendo": {
-     "source": "departures_board",
-     "type": "RE",
-     "number": "62086",
-     "eva": 8098160,
-     "planned": "2024-12-16T21:42",
-     "event": "departure"
-    },
-    "iris": {
-     "type": "RE",
-     "number": "62086",
-     "eva": 8098160,
-     "planned": "2024-12-16T21:42",
-     "event": "departure",
-     "service_date": "2024-12-16"
-    },
-    "ride_id": "-6065240417646439631"
-   },
-   {
-    "vendo": {
-     "source": "departures_board",
-     "type": "RE",
-     "number": "3736",
-     "eva": 8011160,
-     "planned": "2024-12-16T21:46",
-     "event": "departure"
-    },
-    "iris": {
-     "type": "RE",
-     "number": "3736",
-     "eva": 8011160,
-     "planned": "2024-12-16T21:46",
-     "event": "departure",
-     "service_date": "2024-12-16"
-    },
-    "ride_id": "-7807139520157065993"
-   },
-   {
-    "vendo": {
-     "source": "departures_board",
-     "type": "RE",
-     "number": "3183",
-     "eva": 8098160,
-     "planned": "2024-12-16T21:57",
-     "event": "departure"
-    },
-    "iris": {
-     "type": "RE",
-     "number": "3183",
-     "eva": 8098160,
-     "planned": "2024-12-16T21:57",
-     "event": "departure",
-     "service_date": "2024-12-16"
-    },
-    "ride_id": "416223917512060305"
-   }
+    {
+      "file": "PCAPdroid_16_Dec_19_33_08_routesearch.txt",
+      "bytes": 108072,
+      "sha256_16": "ea8528d03050311b"
+    }
   ]
- },
- "raw_snapshot_semantics": {
-  "files": [
-   {
-    "file": "raw-2024-12-16.parquet",
-    "bytes": 19613693,
-    "sha256_16": "4b34cd7808a1837a"
-   },
-   {
-    "file": "raw-2024-12-17.parquet",
-    "bytes": 19409543,
-    "sha256_16": "f54f397d6143a114"
-   }
-  ],
-  "snapshot_rows": 11116,
-  "stops_seen": 4232,
-  "events": {
-   "arrival:None": 7166,
-   "departure:None": 7239,
-   "departure:c": 458,
-   "arrival:c": 453,
-   "arrival:p": 6,
-   "departure:p": 6
-  },
-  "cs": {
-   "c": 911,
-   "p": 12
-  },
-  "snapshots_per_stop_event": [
-   [
-    1,
-    2817
-   ],
-   [
-    2,
-    2774
-   ],
-   [
-    3,
-    889
-   ],
-   [
-    4,
-    680
-   ],
-   [
-    5,
-    257
-   ],
-   [
-    6,
-    38
-   ],
-   [
-    7,
-    9
-   ]
-  ],
-  "reinstatements": 0,
-  "naive": {
-   "arrival": {
-    "n_snapshots": 7625,
-    "cancelled": 453,
-    "cancel_rate": 0.0594,
-    "delay_n": 268,
-    "delay_mean_min": 48.43,
-    "delay_p50": 41.0,
-    "n": 7625
-   },
-   "departure": {
-    "n_snapshots": 7703,
-    "cancelled": 458,
-    "cancel_rate": 0.0595,
-    "delay_n": 186,
-    "delay_mean_min": 35.4,
-    "delay_p50": 36.0,
-    "n": 7703
-   }
-  },
-  "final": {
-   "arrival": {
-    "n_snapshots": 3720,
-    "cancelled": 205,
-    "cancel_rate": 0.0551,
-    "delay_n": 152,
-    "delay_mean_min": 47.95,
-    "delay_p50": 41.0,
-    "n": 3720
-   },
-   "departure": {
-    "n_snapshots": 3744,
-    "cancelled": 203,
-    "cancel_rate": 0.0542,
-    "delay_n": 107,
-    "delay_mean_min": 35.85,
-    "delay_p50": 35.0,
-    "n": 3744
-   }
-  }
- },
- "artifacts": [
-  {
-   "file": "PCAPdroid_16_Dec_19_37_57_departures.txt",
-   "bytes": 57520,
-   "sha256_16": "29aa1d8cde21a267"
-  },
-  {
-   "file": "PCAPdroid_16_Dec_19_38_47_arrivals.txt",
-   "bytes": 63869,
-   "sha256_16": "f4a2f1e302edb5f6"
-  },
-  {
-   "file": "PCAPdroid_16_Dec_19_47_58_zuglauf.txt",
-   "bytes": 71811,
-   "sha256_16": "ae44e0298192f8a3"
-  },
-  {
-   "file": "PCAPdroid_16_Dec_19_33_08_routesearch.txt",
-   "bytes": 108072,
-   "sha256_16": "ea8528d03050311b"
-  }
- ]
 }
