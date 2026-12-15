@@ -194,7 +194,13 @@ def main():
         cand = Counter()
         for _, e in tevas: cand.update(eva_to_rides.get(e, ()))
         scored = []
-        for rid, _ in cand.most_common(60):
+        # Exact candidate prefilter (no arbitrary cap): LCS >= 4 requires at
+        # least 4 Transitous EVA stops whose EVA occurs in the ride, so rides
+        # below that shared-count cannot pass the gates. Optimality of the
+        # matching therefore holds over the full gated candidate graph, not
+        # just a most_common(60) subgraph (review point on PR #37).
+        for rid, shared in sorted(cand.items(), key=lambda kv: (-kv[1], kv[0])):
+            if shared < 4: continue
             pairs = lcs_alignment([e for _, e in tevas], ride_evas[rid])
             if len(pairs) < 4: continue
             if len(pairs) < 0.6 * len(tevas): continue
