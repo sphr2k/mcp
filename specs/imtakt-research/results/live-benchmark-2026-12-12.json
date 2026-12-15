@@ -1,2009 +1,1335 @@
 {
- "service_day": "2026-12-12",
- "transitous_trips": 160,
- "iris_rides": 28609,
- "gt_sample": [
-  {
-   "transitous": {
-    "line": "ICE 591",
-    "type": "ICE",
-    "number": "591",
-    "first_stops": [
-     [
-      8010097,
-      "2026-12-12T05:54",
-      "2026-12-12T05:56"
-     ],
-     [
-      8000115,
-      "2026-12-12T06:47",
-      "2026-12-12T06:49"
-     ],
-     [
-      null,
-      "2026-12-12T07:44",
-      "2026-12-12T07:50"
-     ]
-    ]
-   },
-   "iris": {
-    "type": "ICE",
-    "number": "591",
-    "first_stops": [
-     [
-      8010101,
-      null,
-      "2026-12-12T05:29"
-     ],
-     [
-      8010097,
-      "2026-12-12T05:54",
-      "2026-12-12T05:56"
-     ],
-     [
-      8000170,
-      "2026-12-12T10:00",
-      "2026-12-12T10:02"
-     ]
-    ]
-   },
-   "ride_id": "4306741898969377109-261212"
-  },
-  {
-   "transitous": {
-    "line": "ICE 2593",
-    "type": "ICE",
-    "number": "2593",
-    "first_stops": [
-     [
-      8000068,
-      "2026-12-12T10:28",
-      "2026-12-12T10:30"
-     ],
-     [
-      8000031,
-      "2026-12-12T10:43",
-      "2026-12-12T10:45"
-     ],
-     [
-      8000377,
-      "2026-12-12T10:55",
-      "2026-12-12T10:57"
-     ]
-    ]
-   },
-   "iris": {
-    "type": "ICE",
-    "number": "2593",
-    "first_stops": [
-     [
-      8000105,
-      null,
-      "2026-12-12T10:11"
-     ],
-     [
-      8000068,
-      "2026-12-12T10:28",
-      "2026-12-12T10:30"
-     ],
-     [
-      8000031,
-      "2026-12-12T10:43",
-      "2026-12-12T10:45"
-     ]
-    ]
-   },
-   "ride_id": "8078444578579704009-261212"
-  },
-  {
-   "transitous": {
-    "line": "ICE 279",
-    "type": "ICE",
-    "number": "279",
-    "first_stops": [
-     [
-      8010159,
-      "2026-12-12T07:51",
-      "2026-12-12T07:53"
-     ],
-     [
-      8010101,
-      "2026-12-12T08:25",
-      "2026-12-12T08:27"
-     ],
-     [
-      8000115,
-      "2026-12-12T09:44",
-      "2026-12-12T09:46"
-     ]
-    ]
-   },
-   "iris": {
-    "type": "ICE",
-    "number": "279",
-    "first_stops": [
-     [
-      8000150,
-      "2026-12-12T10:27",
-      "2026-12-12T10:29"
-     ],
-     [
-      8000105,
-      "2026-12-12T10:44",
-      "2026-12-12T10:50"
-     ],
-     [
-      8000244,
-      "2026-12-12T11:29",
-      "2026-12-12T11:37"
-     ]
-    ]
-   },
-   "ride_id": "-5071618247732831400-261212"
-  },
-  {
-   "transitous": {
-    "line": "ICE 7",
-    "type": "ICE",
-    "number": "7",
-    "first_stops": [
-     [
-      8002549,
-      "2026-12-12T12:25",
-      "2026-12-12T12:29"
-     ],
-     [
-      8000168,
-      "2026-12-12T13:08",
-      "2026-12-12T13:10"
-     ],
-     [
-      8000152,
-      "2026-12-12T13:49",
-      "2026-12-12T13:53"
-     ]
-    ]
-   },
-   "iris": {
-    "type": "ICE",
-    "number": "7",
-    "first_stops": [
-     [
-      8002548,
-      null,
-      "2026-12-12T12:21"
-     ],
-     [
-      8002549,
-      "2026-12-12T12:25",
-      "2026-12-12T12:29"
-     ],
-     [
-      8000168,
-      "2026-12-12T13:08",
-      "2026-12-12T13:10"
-     ]
-    ]
-   },
-   "ride_id": "1107401163985695681-261212"
-  },
-  {
-   "transitous": {
-    "line": "ICE 611",
-    "type": "ICE",
-    "number": "611",
-    "first_stops": [
-     [
-      8002548,
-      "2026-12-12T11:32",
-      "2026-12-12T11:34"
-     ],
-     [
-      8002549,
-      "2026-12-12T11:38",
-      "2026-12-12T11:45"
-     ],
-     [
-      null,
-      "2026-12-12T11:55",
-      "2026-12-12T11:57"
-     ]
-    ]
-   },
-   "iris": {
-    "type": "ICE",
-    "number": "611",
-    "first_stops": [
-     [
-      8002553,
-      null,
-      "2026-12-12T11:26"
-     ],
-     [
-      8002548,
-      "2026-12-12T11:32",
-      "2026-12-12T11:34"
-     ],
-     [
-      8002549,
-      "2026-12-12T11:38",
-      "2026-12-12T11:45"
-     ]
-    ]
-   },
-   "ride_id": "5653087570567167872-261212"
-  },
-  {
-   "transitous": {
-    "line": "ICE 375",
-    "type": "ICE",
-    "number": "375",
-    "first_stops": [
-     [
-      8010159,
-      "2026-12-12T13:51",
-      "2026-12-12T13:53"
-     ],
-     [
-      8010101,
-      "2026-12-12T14:27",
-      "2026-12-12T14:29"
-     ],
-     [
-      8000115,
-      "2026-12-12T15:44",
-      "2026-12-12T15:46"
-     ]
-    ]
-   },
-   "iris": {
-    "type": "ICE",
-    "number": "375",
-    "first_stops": [
-     [
-      8098160,
-      null,
-      "2026-12-12T12:43"
-     ],
-     [
-      8010159,
-      "2026-12-12T13:51",
-      "2026-12-12T13:53"
-     ],
-     [
-      8010101,
-      "2026-12-12T14:27",
-      "2026-12-12T14:29"
-     ]
-    ]
-   },
-   "ride_id": "3952514927742044059-261212"
-  }
- ],
- "gt_trips": 42,
- "gt_events": 1056,
- "trip_reject": {
-  "no_sequence_match": 26,
-  "<3_eva_stops": 2,
-  "non_iris_category": 88,
-  "sequence_ambiguous": 2
- },
- "gt_pairs": [
-  {
-   "transitous_trip_id": "20261212_05:29_de-DELFI_3517781222",
-   "iris_ride_id": "4306741898969377109-261212",
-   "transitous_line": "ICE 591",
-   "iris_type": "ICE",
-   "iris_number": "591",
-   "lcs_length": 4,
-   "transitous_eva_stops": 6,
-   "sequence_coverage": 0.6667,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8010097,
-    8000170,
-    8000013,
-    8004158
-   ],
-   "assigned_rank": 0,
-   "best_score": 4,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_06:43_de-DELFI_3517782402",
-   "iris_ride_id": "-5071618247732831400-261212",
-   "transitous_line": "ICE 279",
-   "iris_type": "ICE",
-   "iris_number": "279",
-   "lcs_length": 5,
-   "transitous_eva_stops": 8,
-   "sequence_coverage": 0.625,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000150,
-    8000244,
-    8000191,
-    8000290,
-    8000107
-   ],
-   "assigned_rank": 0,
-   "best_score": 5,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_07:53_de-DELFI_3517789410",
-   "iris_ride_id": "-7826121091385121434-261212",
-   "transitous_line": "ICE 785",
-   "iris_type": "ICE",
-   "iris_number": "785",
-   "lcs_length": 5,
-   "transitous_eva_stops": 8,
-   "sequence_coverage": 0.625,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000128,
-    8003200,
-    8000115,
-    8000260,
-    8000013
-   ],
-   "assigned_rank": 0,
-   "best_score": 5,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_08:19_de-DELFI_3517799726",
-   "iris_ride_id": "-1202781486977583710-261212",
-   "transitous_line": "ICE 1010",
-   "iris_type": "ICE",
-   "iris_number": "1010",
-   "lcs_length": 5,
-   "transitous_eva_stops": 8,
-   "sequence_coverage": 0.625,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000244,
-    8070003,
-    8000085,
-    8000086,
-    8000098
-   ],
-   "assigned_rank": 0,
-   "best_score": 5,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_08:45_de-DELFI_3517781784",
-   "iris_ride_id": "-2543008509222161707-261212",
-   "transitous_line": "ICE 690",
-   "iris_type": "ICE",
-   "iris_number": "690",
-   "lcs_length": 8,
-   "transitous_eva_stops": 10,
-   "sequence_coverage": 0.8,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000170,
-    8000244,
-    8000115,
-    8010097,
-    8010101,
-    8010205,
-    8010222,
-    8011113
-   ],
-   "assigned_rank": 0,
-   "best_score": 8,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_09:27_de-DELFI_3517781135",
-   "iris_ride_id": "12818502356575353-261212",
-   "transitous_line": "ICE 597",
-   "iris_type": "ICE",
-   "iris_number": "597",
-   "lcs_length": 9,
-   "transitous_eva_stops": 10,
-   "sequence_coverage": 0.9,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8010222,
-    8010205,
-    8010101,
-    8010097,
-    8000115,
-    8000244,
-    8000170,
-    8000013,
-    8004158
-   ],
-   "assigned_rank": 0,
-   "best_score": 9,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_09:31_de-DELFI_3517715762",
-   "iris_ride_id": "-456731314007007745-261212",
-   "transitous_line": "S6",
-   "iris_type": "S",
-   "iris_number": "30651",
-   "lcs_length": 23,
-   "transitous_eva_stops": 33,
-   "sequence_coverage": 0.697,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8003672,
-    8003540,
-    8003539,
-    8004920,
-    8001589,
-    8001584,
-    8001594,
-    8001588,
-    8001591,
-    8001581,
-    8000085,
-    8001582,
-    8001583,
-    8001586,
-    8001593,
-    8001592,
-    8004948,
-    8002919,
-    8003245,
-    8000198,
-    8001915,
-    8001908,
-    8001897
-   ],
-   "assigned_rank": 0,
-   "best_score": 23,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_09:48_de-DELFI_3517761917",
-   "iris_ride_id": "-2070447701476347864-261212",
-   "transitous_line": "S8",
-   "iris_type": "S",
-   "iris_number": "35827",
-   "lcs_length": 19,
-   "transitous_eva_stops": 22,
-   "sequence_coverage": 0.8636,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000240,
-    8003816,
-    8003818,
-    8000241,
-    8005221,
-    8005220,
-    8004962,
-    8003228,
-    8002060,
-    8002040,
-    8002050,
-    8006691,
-    8006692,
-    8004429,
-    8002058,
-    8002034,
-    8070092,
-    8070091,
-    8070090
-   ],
-   "assigned_rank": 0,
-   "best_score": 19,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_10:11_de-DELFI_3517803843",
-   "iris_ride_id": "8078444578579704009-261212",
-   "transitous_line": "ICE 2593",
-   "iris_type": "ICE",
-   "iris_number": "2593",
-   "lcs_length": 4,
-   "transitous_eva_stops": 4,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000068,
-    8000031,
-    8000377,
-    8000156
-   ],
-   "assigned_rank": 0,
-   "best_score": 4,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_10:13_de-DELFI_3517795010",
-   "iris_ride_id": "725773881308706177-261212",
-   "transitous_line": "ICE 722",
-   "iris_type": "ICE",
-   "iris_number": "722",
-   "lcs_length": 6,
-   "transitous_eva_stops": 7,
-   "sequence_coverage": 0.8571,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000260,
-    8000150,
-    8070003,
-    8005556,
-    8000085,
-    8000086
-   ],
-   "assigned_rank": 0,
-   "best_score": 6,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_10:19_de-DELFI_3517799609",
-   "iris_ride_id": "7844358081895785158-261212",
-   "transitous_line": "ICE 918",
-   "iris_type": "ICE",
-   "iris_number": "918",
-   "lcs_length": 7,
-   "transitous_eva_stops": 8,
-   "sequence_coverage": 0.875,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000013,
-    8000170,
-    8000244,
-    8070003,
-    8000085,
-    8000086,
-    8000098
-   ],
-   "assigned_rank": 0,
-   "best_score": 7,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_10:44_de-DELFI_3517288986",
-   "iris_ride_id": "6930660918965656289-261212",
-   "transitous_line": "RE55 (4610)",
-   "iris_type": "RE",
-   "iris_number": "4610",
-   "lcs_length": 6,
-   "transitous_eva_stops": 6,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8003314,
-    8001427,
-    8003143,
-    8000150,
-    8000349,
-    8002041
-   ],
-   "assigned_rank": 0,
-   "best_score": 6,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_11:20_de-DELFI_3517763571",
-   "iris_ride_id": "4520233852324746405-261212",
-   "transitous_line": "S6",
-   "iris_type": "S",
-   "iris_number": "35631",
-   "lcs_length": 24,
-   "transitous_eva_stops": 24,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8001196,
-    8004353,
-    8004664,
-    8002388,
-    8001514,
-    8000760,
-    8000761,
-    8002043,
-    8002044,
-    8002045,
-    8002042,
-    8079632,
-    8006690,
-    8006691,
-    8006692,
-    8004429,
-    8002058,
-    8002038,
-    8002041,
-    8002059,
-    8002047,
-    8004246,
-    8001236,
-    8003526
-   ],
-   "assigned_rank": 0,
-   "best_score": 24,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_11:26_de-DELFI_3517796508",
-   "iris_ride_id": "5653087570567167872-261212",
-   "transitous_line": "ICE 611",
-   "iris_type": "ICE",
-   "iris_number": "611",
-   "lcs_length": 13,
-   "transitous_eva_stops": 14,
-   "sequence_coverage": 0.9286,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8002548,
-    8002549,
-    8000050,
-    8000294,
-    8000263,
-    8000080,
-    8000142,
-    8000266,
-    8000087,
-    8070003,
-    8000244,
-    8000170,
-    8000013
-   ],
-   "assigned_rank": 0,
-   "best_score": 13,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_11:26_de-DELFI_3517938260",
-   "iris_ride_id": "-6341375793071528498-261212",
-   "transitous_line": "S3",
-   "iris_type": "S",
-   "iris_number": "28323",
-   "lcs_length": 15,
-   "transitous_eva_stops": 15,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8003913,
-    8004233,
-    8006479,
-    8005454,
-    8004333,
-    8000180,
-    8001974,
-    8005774,
-    8004357,
-    8005769,
-    8006700,
-    8006699,
-    8006698,
-    8006513,
-    8005779
-   ],
-   "assigned_rank": 0,
-   "best_score": 15,
-   "second_best_score": 10,
-   "score_margin": 5
-  },
-  {
-   "transitous_trip_id": "20261212_11:31_de-DELFI_3517762098",
-   "iris_ride_id": "-7019994803896889309-261212",
-   "transitous_line": "S9",
-   "iris_type": "S",
-   "iris_number": "35934",
-   "lcs_length": 22,
-   "transitous_eva_stops": 23,
-   "sequence_coverage": 0.9565,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8005706,
-    8070088,
-    8004112,
-    8004645,
-    8070090,
-    8070091,
-    8070092,
-    8002034,
-    8002058,
-    8004429,
-    8006692,
-    8006691,
-    8002050,
-    8002040,
-    8002060,
-    8003228,
-    8004962,
-    8005220,
-    8005221,
-    8000241,
-    8000615,
-    8006404
-   ],
-   "assigned_rank": 0,
-   "best_score": 22,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_11:37_de-DELFI_3517941413",
-   "iris_ride_id": "7271107614461082752-261212",
-   "transitous_line": "S5",
-   "iris_type": "S",
-   "iris_number": "7529",
-   "lcs_length": 9,
-   "transitous_eva_stops": 9,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8005820,
-    8000630,
-    8000235,
-    8003411,
-    8005778,
-    8005770,
-    8005767,
-    8006700,
-    8006699
-   ],
-   "assigned_rank": 0,
-   "best_score": 9,
-   "second_best_score": 7,
-   "score_margin": 2
-  },
-  {
-   "transitous_trip_id": "20261212_11:45_de-DELFI_3517938594",
-   "iris_ride_id": "5274226899640306616-261212",
-   "transitous_line": "S3",
-   "iris_type": "S",
-   "iris_number": "28324",
-   "lcs_length": 15,
-   "transitous_eva_stops": 15,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8005779,
-    8006513,
-    8006698,
-    8006699,
-    8006700,
-    8005769,
-    8004357,
-    8005774,
-    8001974,
-    8000180,
-    8004333,
-    8005454,
-    8006479,
-    8004233,
-    8003913
-   ],
-   "assigned_rank": 0,
-   "best_score": 15,
-   "second_best_score": 10,
-   "score_margin": 5
-  },
-  {
-   "transitous_trip_id": "20261212_11:51_de-DELFI_3517862698",
-   "iris_ride_id": "-1127051543594531147-261212",
-   "transitous_line": "S1",
-   "iris_type": "S",
-   "iris_number": "6152",
-   "lcs_length": 18,
-   "transitous_eva_stops": 18,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000262,
-    8004136,
-    8004131,
-    8004135,
-    8004132,
-    8004129,
-    8004128,
-    8004179,
-    8004151,
-    8004155,
-    8004145,
-    8004147,
-    8004580,
-    8006688,
-    8003735,
-    8001647,
-    8004279,
-    8004900
-   ],
-   "assigned_rank": 0,
-   "best_score": 18,
-   "second_best_score": 17,
-   "score_margin": 1
-  },
-  {
-   "transitous_trip_id": "20261212_11:51_de-DELFI_3517863119",
-   "iris_ride_id": "-5936613164178084101-261212",
-   "transitous_line": "S1",
-   "iris_type": "S",
-   "iris_number": "6952",
-   "lcs_length": 18,
-   "transitous_eva_stops": 18,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000262,
-    8004136,
-    8004131,
-    8004135,
-    8004132,
-    8004129,
-    8004128,
-    8004179,
-    8004151,
-    8004155,
-    8004145,
-    8004147,
-    8004580,
-    8006688,
-    8003735,
-    8001647,
-    8004279,
-    8004167
-   ],
-   "assigned_rank": 0,
-   "best_score": 18,
-   "second_best_score": 17,
-   "score_margin": 1
-  },
-  {
-   "transitous_trip_id": "20261212_11:57_de-DELFI_3517937003",
-   "iris_ride_id": "-3839002302897574901-261212",
-   "transitous_line": "S60",
-   "iris_type": "S",
-   "iris_number": "7032",
-   "lcs_length": 18,
-   "transitous_eva_stops": 18,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8006699,
-    8006700,
-    8005767,
-    8005770,
-    8005778,
-    8004338,
-    8003409,
-    8006268,
-    8001476,
-    8002892,
-    8003652,
-    8005236,
-    8000313,
-    8005001,
-    8003807,
-    8003834,
-    8003808,
-    8005574
-   ],
-   "assigned_rank": 0,
-   "best_score": 18,
-   "second_best_score": 13,
-   "score_margin": 5
-  },
-  {
-   "transitous_trip_id": "20261212_11:57_de-DELFI_3517937854",
-   "iris_ride_id": "3112151770582767081-261212",
-   "transitous_line": "S6",
-   "iris_type": "S",
-   "iris_number": "7932",
-   "lcs_length": 14,
-   "transitous_eva_stops": 14,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8006699,
-    8006700,
-    8005767,
-    8005770,
-    8005778,
-    8004338,
-    8003409,
-    8006268,
-    8001476,
-    8002892,
-    8003652,
-    8005236,
-    8000313,
-    8003831
-   ],
-   "assigned_rank": 0,
-   "best_score": 14,
-   "second_best_score": 13,
-   "score_margin": 1
-  },
-  {
-   "transitous_trip_id": "20261212_12:02_de-DELFI_3517430134",
-   "iris_ride_id": "5976351519825901553-261212",
-   "transitous_line": "RB56 (86873)",
-   "iris_type": "BRB",
-   "iris_number": "86873",
-   "lcs_length": 9,
-   "transitous_eva_stops": 10,
-   "sequence_coverage": 0.9,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8004128,
-    8004130,
-    8004161,
-    8002980,
-    8006210,
-    8005311,
-    8000758,
-    8002173,
-    8004531
-   ],
-   "assigned_rank": 0,
-   "best_score": 9,
-   "second_best_score": 6,
-   "score_margin": 3
-  },
-  {
-   "transitous_trip_id": "20261212_12:11_de-DELFI_3517799340",
-   "iris_ride_id": "-5763151150910106247-261212",
-   "transitous_line": "ICE 919",
-   "iris_type": "ICE",
-   "iris_number": "919",
-   "lcs_length": 7,
-   "transitous_eva_stops": 8,
-   "sequence_coverage": 0.875,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000098,
-    8000086,
-    8000085,
-    8070003,
-    8000244,
-    8000170,
-    8000013
-   ],
-   "assigned_rank": 0,
-   "best_score": 7,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_12:21_de-DELFI_3517787438",
-   "iris_ride_id": "1107401163985695681-261212",
-   "transitous_line": "ICE 7",
-   "iris_type": "ICE",
-   "iris_number": "7",
-   "lcs_length": 9,
-   "transitous_eva_stops": 9,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8002549,
-    8000168,
-    8000152,
-    8000128,
-    8003200,
-    8000244,
-    8000191,
-    8000290,
-    8000107
-   ],
-   "assigned_rank": 0,
-   "best_score": 9,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_12:32_de-DELFI_3517667427",
-   "iris_ride_id": "2801648899825006544-261212",
-   "transitous_line": "RB25 (10547)",
-   "iris_type": "RB",
-   "iris_number": "10547",
-   "lcs_length": 17,
-   "transitous_eva_stops": 18,
-   "sequence_coverage": 0.9444,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8001213,
-    8002535,
-    8003950,
-    8070483,
-    8002462,
-    8000363,
-    8005218,
-    8001789,
-    8004739,
-    8002988,
-    8002932,
-    8005134,
-    8005143,
-    8003358,
-    8003320,
-    8003368,
-    8000207
-   ],
-   "assigned_rank": 0,
-   "best_score": 17,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_12:43_de-DELFI_3517783015",
-   "iris_ride_id": "3952514927742044059-261212",
-   "transitous_line": "ICE 375",
-   "iris_type": "ICE",
-   "iris_number": "375",
-   "lcs_length": 8,
-   "transitous_eva_stops": 8,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8010159,
-    8010101,
-    8000115,
-    8000150,
-    8000244,
-    8000191,
-    8000290,
-    8000107
-   ],
-   "assigned_rank": 0,
-   "best_score": 8,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_12:58_de-DELFI_3517760978",
-   "iris_ride_id": "2531696362398743035-261212",
-   "transitous_line": "S8",
-   "iris_type": "S",
-   "iris_number": "35838",
-   "lcs_length": 21,
-   "transitous_eva_stops": 22,
-   "sequence_coverage": 0.9545,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8070090,
-    8070091,
-    8070092,
-    8002034,
-    8002058,
-    8004429,
-    8006692,
-    8006691,
-    8002050,
-    8002040,
-    8002060,
-    8003228,
-    8004962,
-    8005220,
-    8005221,
-    8000241,
-    8003818,
-    8003816,
-    8000240,
-    8003815,
-    8006404
-   ],
-   "assigned_rank": 0,
-   "best_score": 21,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_13:34_de-DELFI_3517805255",
-   "iris_ride_id": "-5676785138972199399-261212",
-   "transitous_line": "ICE 124",
-   "iris_type": "ICE",
-   "iris_number": "124",
-   "lcs_length": 6,
-   "transitous_eva_stops": 6,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8070003,
-    8005556,
-    8000207,
-    8000085,
-    8000086,
-    8000286
-   ],
-   "assigned_rank": 0,
-   "best_score": 6,
-   "second_best_score": 4,
-   "score_margin": 2
-  },
-  {
-   "transitous_trip_id": "20261212_14:11_de-DELFI_3517803823",
-   "iris_ride_id": "5156976801507484215-261212",
-   "transitous_line": "ICE 2595",
-   "iris_type": "ICE",
-   "iris_number": "2595",
-   "lcs_length": 7,
-   "transitous_eva_stops": 7,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000068,
-    8000031,
-    8000377,
-    8000156,
-    8000170,
-    8000139,
-    8000013
-   ],
-   "assigned_rank": 0,
-   "best_score": 7,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_14:19_de-DELFI_3517721069",
-   "iris_ride_id": "2510542149347664277-261212",
-   "transitous_line": "RB27 (10618)",
-   "iris_type": "RB",
-   "iris_number": "10618",
-   "lcs_length": 9,
-   "transitous_eva_stops": 9,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000207,
-    8000208,
-    8004898,
-    8005746,
-    8005159,
-    8000133,
-    8000390,
-    8005073,
-    8000318
-   ],
-   "assigned_rank": 0,
-   "best_score": 9,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_16:20_de-DELFI_3517763541",
-   "iris_ride_id": "-5891566918905058995-261212",
-   "transitous_line": "S6",
-   "iris_type": "S",
-   "iris_number": "35651",
-   "lcs_length": 24,
-   "transitous_eva_stops": 24,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8001196,
-    8004353,
-    8004664,
-    8002388,
-    8001514,
-    8000760,
-    8000761,
-    8002043,
-    8002044,
-    8002045,
-    8002042,
-    8079632,
-    8006690,
-    8006691,
-    8006692,
-    8004429,
-    8002058,
-    8002038,
-    8002041,
-    8002059,
-    8002047,
-    8004246,
-    8001236,
-    8003526
-   ],
-   "assigned_rank": 0,
-   "best_score": 24,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_16:26_de-DELFI_3517938296",
-   "iris_ride_id": "-2893701100633523601-261212",
-   "transitous_line": "S3",
-   "iris_type": "S",
-   "iris_number": "28343",
-   "lcs_length": 15,
-   "transitous_eva_stops": 15,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8003913,
-    8004233,
-    8006479,
-    8005454,
-    8004333,
-    8000180,
-    8001974,
-    8005774,
-    8004357,
-    8005769,
-    8006700,
-    8006699,
-    8006698,
-    8006513,
-    8005779
-   ],
-   "assigned_rank": 0,
-   "best_score": 15,
-   "second_best_score": 10,
-   "score_margin": 5
-  },
-  {
-   "transitous_trip_id": "20261212_16:31_de-DELFI_3517762068",
-   "iris_ride_id": "-3485382270337726137-261212",
-   "transitous_line": "S9",
-   "iris_type": "S",
-   "iris_number": "35954",
-   "lcs_length": 22,
-   "transitous_eva_stops": 23,
-   "sequence_coverage": 0.9565,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8005706,
-    8070088,
-    8004112,
-    8004645,
-    8070090,
-    8070091,
-    8070092,
-    8002034,
-    8002058,
-    8004429,
-    8006692,
-    8006691,
-    8002050,
-    8002040,
-    8002060,
-    8003228,
-    8004962,
-    8005220,
-    8005221,
-    8000241,
-    8000615,
-    8006404
-   ],
-   "assigned_rank": 0,
-   "best_score": 22,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_16:37_de-DELFI_3517941403",
-   "iris_ride_id": "-4827015275996172889-261212",
-   "transitous_line": "S5",
-   "iris_type": "S",
-   "iris_number": "7549",
-   "lcs_length": 9,
-   "transitous_eva_stops": 9,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8005820,
-    8000630,
-    8000235,
-    8003411,
-    8005778,
-    8005770,
-    8005767,
-    8006700,
-    8006699
-   ],
-   "assigned_rank": 0,
-   "best_score": 9,
-   "second_best_score": 7,
-   "score_margin": 2
-  },
-  {
-   "transitous_trip_id": "20261212_16:45_de-DELFI_3517938667",
-   "iris_ride_id": "2582125625561096928-261212",
-   "transitous_line": "S3",
-   "iris_type": "S",
-   "iris_number": "28344",
-   "lcs_length": 15,
-   "transitous_eva_stops": 15,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8005779,
-    8006513,
-    8006698,
-    8006699,
-    8006700,
-    8005769,
-    8004357,
-    8005774,
-    8001974,
-    8000180,
-    8004333,
-    8005454,
-    8006479,
-    8004233,
-    8003913
-   ],
-   "assigned_rank": 0,
-   "best_score": 15,
-   "second_best_score": 10,
-   "score_margin": 5
-  },
-  {
-   "transitous_trip_id": "20261212_16:51_de-DELFI_3517862683",
-   "iris_ride_id": "-7751193036124283822-261212",
-   "transitous_line": "S1",
-   "iris_type": "S",
-   "iris_number": "6182",
-   "lcs_length": 18,
-   "transitous_eva_stops": 18,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000262,
-    8004136,
-    8004131,
-    8004135,
-    8004132,
-    8004129,
-    8004128,
-    8004179,
-    8004151,
-    8004155,
-    8004145,
-    8004147,
-    8004580,
-    8006688,
-    8003735,
-    8001647,
-    8004279,
-    8004900
-   ],
-   "assigned_rank": 0,
-   "best_score": 18,
-   "second_best_score": 17,
-   "score_margin": 1
-  },
-  {
-   "transitous_trip_id": "20261212_16:51_de-DELFI_3517863105",
-   "iris_ride_id": "-4664006970778271104-261212",
-   "transitous_line": "S1",
-   "iris_type": "S",
-   "iris_number": "6982",
-   "lcs_length": 18,
-   "transitous_eva_stops": 18,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8000262,
-    8004136,
-    8004131,
-    8004135,
-    8004132,
-    8004129,
-    8004128,
-    8004179,
-    8004151,
-    8004155,
-    8004145,
-    8004147,
-    8004580,
-    8006688,
-    8003735,
-    8001647,
-    8004279,
-    8004167
-   ],
-   "assigned_rank": 0,
-   "best_score": 18,
-   "second_best_score": 17,
-   "score_margin": 1
-  },
-  {
-   "transitous_trip_id": "20261212_16:57_de-DELFI_3517936983",
-   "iris_ride_id": "5386957509204665-261212",
-   "transitous_line": "S60",
-   "iris_type": "S",
-   "iris_number": "7052",
-   "lcs_length": 18,
-   "transitous_eva_stops": 18,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8006699,
-    8006700,
-    8005767,
-    8005770,
-    8005778,
-    8004338,
-    8003409,
-    8006268,
-    8001476,
-    8002892,
-    8003652,
-    8005236,
-    8000313,
-    8005001,
-    8003807,
-    8003834,
-    8003808,
-    8005574
-   ],
-   "assigned_rank": 0,
-   "best_score": 18,
-   "second_best_score": 13,
-   "score_margin": 5
-  },
-  {
-   "transitous_trip_id": "20261212_16:57_de-DELFI_3517937834",
-   "iris_ride_id": "-5449274342935044491-261212",
-   "transitous_line": "S6",
-   "iris_type": "S",
-   "iris_number": "7952",
-   "lcs_length": 14,
-   "transitous_eva_stops": 14,
-   "sequence_coverage": 1.0,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8006699,
-    8006700,
-    8005767,
-    8005770,
-    8005778,
-    8004338,
-    8003409,
-    8006268,
-    8001476,
-    8002892,
-    8003652,
-    8005236,
-    8000313,
-    8003831
-   ],
-   "assigned_rank": 0,
-   "best_score": 14,
-   "second_best_score": 13,
-   "score_margin": 1
-  },
-  {
-   "transitous_trip_id": "20261212_17:00_de-DELFI_3517766275",
-   "iris_ride_id": "1959904200152427246-261212",
-   "transitous_line": "S7",
-   "iris_type": "S",
-   "iris_number": "35755",
-   "lcs_length": 6,
-   "transitous_eva_stops": 8,
-   "sequence_coverage": 0.75,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8002050,
-    8002040,
-    8006648,
-    8006175,
-    8004065,
-    8002386
-   ],
-   "assigned_rank": 0,
-   "best_score": 6,
-   "second_best_score": null,
-   "score_margin": null
-  },
-  {
-   "transitous_trip_id": "20261212_17:02_de-DELFI_3517430129",
-   "iris_ride_id": "4120970526880386466-261212",
-   "transitous_line": "RB56 (86889)",
-   "iris_type": "BRB",
-   "iris_number": "86889",
-   "lcs_length": 9,
-   "transitous_eva_stops": 10,
-   "sequence_coverage": 0.9,
-   "median_time_diff_min": 0.0,
-   "aligned_evas": [
-    8004128,
-    8004130,
-    8004161,
-    8002980,
-    8006210,
-    8005311,
-    8000758,
-    8002173,
-    8004531
-   ],
-   "assigned_rank": 0,
-   "best_score": 9,
-   "second_best_score": 6,
-   "score_margin": 3
-  }
- ],
- "gt_unique_iris_rides": 42,
- "gt_duplicate_iris_rides": [],
- "gt_assignment": {
-  "method": "maximum_weight_bipartite_hungarian",
-  "weight": "lcs*1000 + int(coverage*100)",
-  "matching_total_weight": 531862,
-  "greedy_top1_total_weight": 531862,
-  "matching_ge_greedy": true,
-  "eligible_trips": 42,
-  "candidate_rides": 55
- },
- "gt_assignment_rejected": [
-  {
-   "transitous_trip_id": "20261212_12:02_de-DELFI_3517430644",
-   "reason": "sequence_ambiguous_top_tie",
-   "top_candidates": [
+  "service_day": "2026-12-12",
+  "transitous_trips": 160,
+  "iris_rides": 28609,
+  "gt_sample": [
     {
-     "iris_ride_id": "2389924499577402141-261212",
-     "score": 6,
-     "coverage": 1.0,
-     "median_time_diff_min": 0.0
+      "transitous": {
+        "line": "ICE 591",
+        "type": "ICE",
+        "number": "591",
+        "first_stops": [
+          [8010097, "2026-12-12T05:54", "2026-12-12T05:56"],
+          [8000115, "2026-12-12T06:47", "2026-12-12T06:49"],
+          [null, "2026-12-12T07:44", "2026-12-12T07:50"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "591",
+        "first_stops": [
+          [8010101, null, "2026-12-12T05:29"],
+          [8010097, "2026-12-12T05:54", "2026-12-12T05:56"],
+          [8000170, "2026-12-12T10:00", "2026-12-12T10:02"]
+        ]
+      },
+      "ride_id": "4306741898969377109-261212"
     },
     {
-     "iris_ride_id": "5976351519825901553-261212",
-     "score": 6,
-     "coverage": 1.0,
-     "median_time_diff_min": 0.0
-    }
-   ]
-  },
-  {
-   "transitous_trip_id": "20261212_17:02_de-DELFI_3517430634",
-   "reason": "sequence_ambiguous_top_tie",
-   "top_candidates": [
-    {
-     "iris_ride_id": "-1249615491412180502-261212",
-     "score": 6,
-     "coverage": 1.0,
-     "median_time_diff_min": 0.0
+      "transitous": {
+        "line": "ICE 2593",
+        "type": "ICE",
+        "number": "2593",
+        "first_stops": [
+          [8000068, "2026-12-12T10:28", "2026-12-12T10:30"],
+          [8000031, "2026-12-12T10:43", "2026-12-12T10:45"],
+          [8000377, "2026-12-12T10:55", "2026-12-12T10:57"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "2593",
+        "first_stops": [
+          [8000105, null, "2026-12-12T10:11"],
+          [8000068, "2026-12-12T10:28", "2026-12-12T10:30"],
+          [8000031, "2026-12-12T10:43", "2026-12-12T10:45"]
+        ]
+      },
+      "ride_id": "8078444578579704009-261212"
     },
     {
-     "iris_ride_id": "4120970526880386466-261212",
-     "score": 6,
-     "coverage": 1.0,
-     "median_time_diff_min": 0.0
+      "transitous": {
+        "line": "ICE 279",
+        "type": "ICE",
+        "number": "279",
+        "first_stops": [
+          [8010159, "2026-12-12T07:51", "2026-12-12T07:53"],
+          [8010101, "2026-12-12T08:25", "2026-12-12T08:27"],
+          [8000115, "2026-12-12T09:44", "2026-12-12T09:46"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "279",
+        "first_stops": [
+          [8000150, "2026-12-12T10:27", "2026-12-12T10:29"],
+          [8000105, "2026-12-12T10:44", "2026-12-12T10:50"],
+          [8000244, "2026-12-12T11:29", "2026-12-12T11:37"]
+        ]
+      },
+      "ride_id": "-5071618247732831400-261212"
+    },
+    {
+      "transitous": {
+        "line": "ICE 7",
+        "type": "ICE",
+        "number": "7",
+        "first_stops": [
+          [8002549, "2026-12-12T12:25", "2026-12-12T12:29"],
+          [8000168, "2026-12-12T13:08", "2026-12-12T13:10"],
+          [8000152, "2026-12-12T13:49", "2026-12-12T13:53"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "7",
+        "first_stops": [
+          [8002548, null, "2026-12-12T12:21"],
+          [8002549, "2026-12-12T12:25", "2026-12-12T12:29"],
+          [8000168, "2026-12-12T13:08", "2026-12-12T13:10"]
+        ]
+      },
+      "ride_id": "1107401163985695681-261212"
+    },
+    {
+      "transitous": {
+        "line": "ICE 611",
+        "type": "ICE",
+        "number": "611",
+        "first_stops": [
+          [8002548, "2026-12-12T11:32", "2026-12-12T11:34"],
+          [8002549, "2026-12-12T11:38", "2026-12-12T11:45"],
+          [null, "2026-12-12T11:55", "2026-12-12T11:57"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "611",
+        "first_stops": [
+          [8002553, null, "2026-12-12T11:26"],
+          [8002548, "2026-12-12T11:32", "2026-12-12T11:34"],
+          [8002549, "2026-12-12T11:38", "2026-12-12T11:45"]
+        ]
+      },
+      "ride_id": "5653087570567167872-261212"
+    },
+    {
+      "transitous": {
+        "line": "ICE 375",
+        "type": "ICE",
+        "number": "375",
+        "first_stops": [
+          [8010159, "2026-12-12T13:51", "2026-12-12T13:53"],
+          [8010101, "2026-12-12T14:27", "2026-12-12T14:29"],
+          [8000115, "2026-12-12T15:44", "2026-12-12T15:46"]
+        ]
+      },
+      "iris": {
+        "type": "ICE",
+        "number": "375",
+        "first_stops": [
+          [8098160, null, "2026-12-12T12:43"],
+          [8010159, "2026-12-12T13:51", "2026-12-12T13:53"],
+          [8010101, "2026-12-12T14:27", "2026-12-12T14:29"]
+        ]
+      },
+      "ride_id": "3952514927742044059-261212"
     }
-   ]
+  ],
+  "gt_trips": 42,
+  "gt_events": 1056,
+  "trip_reject": {
+    "no_sequence_match": 26,
+    "<3_eva_stops": 2,
+    "non_iris_category": 88,
+    "sequence_ambiguous": 2
+  },
+  "gt_pairs": [
+    {
+      "transitous_trip_id": "20261212_05:29_de-DELFI_3517781222",
+      "iris_ride_id": "4306741898969377109-261212",
+      "transitous_line": "ICE 591",
+      "iris_type": "ICE",
+      "iris_number": "591",
+      "lcs_length": 4,
+      "transitous_eva_stops": 6,
+      "sequence_coverage": 0.6667,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8010097, 8000170, 8000013, 8004158],
+      "assigned_rank": 0,
+      "best_score": 4,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_06:43_de-DELFI_3517782402",
+      "iris_ride_id": "-5071618247732831400-261212",
+      "transitous_line": "ICE 279",
+      "iris_type": "ICE",
+      "iris_number": "279",
+      "lcs_length": 5,
+      "transitous_eva_stops": 8,
+      "sequence_coverage": 0.625,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8000150, 8000244, 8000191, 8000290, 8000107],
+      "assigned_rank": 0,
+      "best_score": 5,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_07:53_de-DELFI_3517789410",
+      "iris_ride_id": "-7826121091385121434-261212",
+      "transitous_line": "ICE 785",
+      "iris_type": "ICE",
+      "iris_number": "785",
+      "lcs_length": 5,
+      "transitous_eva_stops": 8,
+      "sequence_coverage": 0.625,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8000128, 8003200, 8000115, 8000260, 8000013],
+      "assigned_rank": 0,
+      "best_score": 5,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_08:19_de-DELFI_3517799726",
+      "iris_ride_id": "-1202781486977583710-261212",
+      "transitous_line": "ICE 1010",
+      "iris_type": "ICE",
+      "iris_number": "1010",
+      "lcs_length": 5,
+      "transitous_eva_stops": 8,
+      "sequence_coverage": 0.625,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8000244, 8070003, 8000085, 8000086, 8000098],
+      "assigned_rank": 0,
+      "best_score": 5,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_08:45_de-DELFI_3517781784",
+      "iris_ride_id": "-2543008509222161707-261212",
+      "transitous_line": "ICE 690",
+      "iris_type": "ICE",
+      "iris_number": "690",
+      "lcs_length": 8,
+      "transitous_eva_stops": 10,
+      "sequence_coverage": 0.8,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8000170, 8000244, 8000115, 8010097, 8010101, 8010205, 8010222, 8011113],
+      "assigned_rank": 0,
+      "best_score": 8,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_09:27_de-DELFI_3517781135",
+      "iris_ride_id": "12818502356575353-261212",
+      "transitous_line": "ICE 597",
+      "iris_type": "ICE",
+      "iris_number": "597",
+      "lcs_length": 9,
+      "transitous_eva_stops": 10,
+      "sequence_coverage": 0.9,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8010222, 8010205, 8010101, 8010097, 8000115, 8000244, 8000170, 8000013, 8004158
+      ],
+      "assigned_rank": 0,
+      "best_score": 9,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_09:31_de-DELFI_3517715762",
+      "iris_ride_id": "-456731314007007745-261212",
+      "transitous_line": "S6",
+      "iris_type": "S",
+      "iris_number": "30651",
+      "lcs_length": 23,
+      "transitous_eva_stops": 33,
+      "sequence_coverage": 0.697,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8003672, 8003540, 8003539, 8004920, 8001589, 8001584, 8001594, 8001588, 8001591, 8001581,
+        8000085, 8001582, 8001583, 8001586, 8001593, 8001592, 8004948, 8002919, 8003245, 8000198,
+        8001915, 8001908, 8001897
+      ],
+      "assigned_rank": 0,
+      "best_score": 23,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_09:48_de-DELFI_3517761917",
+      "iris_ride_id": "-2070447701476347864-261212",
+      "transitous_line": "S8",
+      "iris_type": "S",
+      "iris_number": "35827",
+      "lcs_length": 19,
+      "transitous_eva_stops": 22,
+      "sequence_coverage": 0.8636,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8000240, 8003816, 8003818, 8000241, 8005221, 8005220, 8004962, 8003228, 8002060, 8002040,
+        8002050, 8006691, 8006692, 8004429, 8002058, 8002034, 8070092, 8070091, 8070090
+      ],
+      "assigned_rank": 0,
+      "best_score": 19,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_10:11_de-DELFI_3517803843",
+      "iris_ride_id": "8078444578579704009-261212",
+      "transitous_line": "ICE 2593",
+      "iris_type": "ICE",
+      "iris_number": "2593",
+      "lcs_length": 4,
+      "transitous_eva_stops": 4,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8000068, 8000031, 8000377, 8000156],
+      "assigned_rank": 0,
+      "best_score": 4,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_10:13_de-DELFI_3517795010",
+      "iris_ride_id": "725773881308706177-261212",
+      "transitous_line": "ICE 722",
+      "iris_type": "ICE",
+      "iris_number": "722",
+      "lcs_length": 6,
+      "transitous_eva_stops": 7,
+      "sequence_coverage": 0.8571,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8000260, 8000150, 8070003, 8005556, 8000085, 8000086],
+      "assigned_rank": 0,
+      "best_score": 6,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_10:19_de-DELFI_3517799609",
+      "iris_ride_id": "7844358081895785158-261212",
+      "transitous_line": "ICE 918",
+      "iris_type": "ICE",
+      "iris_number": "918",
+      "lcs_length": 7,
+      "transitous_eva_stops": 8,
+      "sequence_coverage": 0.875,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8000013, 8000170, 8000244, 8070003, 8000085, 8000086, 8000098],
+      "assigned_rank": 0,
+      "best_score": 7,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_10:44_de-DELFI_3517288986",
+      "iris_ride_id": "6930660918965656289-261212",
+      "transitous_line": "RE55 (4610)",
+      "iris_type": "RE",
+      "iris_number": "4610",
+      "lcs_length": 6,
+      "transitous_eva_stops": 6,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8003314, 8001427, 8003143, 8000150, 8000349, 8002041],
+      "assigned_rank": 0,
+      "best_score": 6,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_11:20_de-DELFI_3517763571",
+      "iris_ride_id": "4520233852324746405-261212",
+      "transitous_line": "S6",
+      "iris_type": "S",
+      "iris_number": "35631",
+      "lcs_length": 24,
+      "transitous_eva_stops": 24,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8001196, 8004353, 8004664, 8002388, 8001514, 8000760, 8000761, 8002043, 8002044, 8002045,
+        8002042, 8079632, 8006690, 8006691, 8006692, 8004429, 8002058, 8002038, 8002041, 8002059,
+        8002047, 8004246, 8001236, 8003526
+      ],
+      "assigned_rank": 0,
+      "best_score": 24,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_11:26_de-DELFI_3517796508",
+      "iris_ride_id": "5653087570567167872-261212",
+      "transitous_line": "ICE 611",
+      "iris_type": "ICE",
+      "iris_number": "611",
+      "lcs_length": 13,
+      "transitous_eva_stops": 14,
+      "sequence_coverage": 0.9286,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8002548, 8002549, 8000050, 8000294, 8000263, 8000080, 8000142, 8000266, 8000087, 8070003,
+        8000244, 8000170, 8000013
+      ],
+      "assigned_rank": 0,
+      "best_score": 13,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_11:26_de-DELFI_3517938260",
+      "iris_ride_id": "-6341375793071528498-261212",
+      "transitous_line": "S3",
+      "iris_type": "S",
+      "iris_number": "28323",
+      "lcs_length": 15,
+      "transitous_eva_stops": 15,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8003913, 8004233, 8006479, 8005454, 8004333, 8000180, 8001974, 8005774, 8004357, 8005769,
+        8006700, 8006699, 8006698, 8006513, 8005779
+      ],
+      "assigned_rank": 0,
+      "best_score": 15,
+      "second_best_score": 10,
+      "score_margin": 5
+    },
+    {
+      "transitous_trip_id": "20261212_11:31_de-DELFI_3517762098",
+      "iris_ride_id": "-7019994803896889309-261212",
+      "transitous_line": "S9",
+      "iris_type": "S",
+      "iris_number": "35934",
+      "lcs_length": 22,
+      "transitous_eva_stops": 23,
+      "sequence_coverage": 0.9565,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8005706, 8070088, 8004112, 8004645, 8070090, 8070091, 8070092, 8002034, 8002058, 8004429,
+        8006692, 8006691, 8002050, 8002040, 8002060, 8003228, 8004962, 8005220, 8005221, 8000241,
+        8000615, 8006404
+      ],
+      "assigned_rank": 0,
+      "best_score": 22,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_11:37_de-DELFI_3517941413",
+      "iris_ride_id": "7271107614461082752-261212",
+      "transitous_line": "S5",
+      "iris_type": "S",
+      "iris_number": "7529",
+      "lcs_length": 9,
+      "transitous_eva_stops": 9,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8005820, 8000630, 8000235, 8003411, 8005778, 8005770, 8005767, 8006700, 8006699
+      ],
+      "assigned_rank": 0,
+      "best_score": 9,
+      "second_best_score": 7,
+      "score_margin": 2
+    },
+    {
+      "transitous_trip_id": "20261212_11:45_de-DELFI_3517938594",
+      "iris_ride_id": "5274226899640306616-261212",
+      "transitous_line": "S3",
+      "iris_type": "S",
+      "iris_number": "28324",
+      "lcs_length": 15,
+      "transitous_eva_stops": 15,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8005779, 8006513, 8006698, 8006699, 8006700, 8005769, 8004357, 8005774, 8001974, 8000180,
+        8004333, 8005454, 8006479, 8004233, 8003913
+      ],
+      "assigned_rank": 0,
+      "best_score": 15,
+      "second_best_score": 10,
+      "score_margin": 5
+    },
+    {
+      "transitous_trip_id": "20261212_11:51_de-DELFI_3517862698",
+      "iris_ride_id": "-1127051543594531147-261212",
+      "transitous_line": "S1",
+      "iris_type": "S",
+      "iris_number": "6152",
+      "lcs_length": 18,
+      "transitous_eva_stops": 18,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8000262, 8004136, 8004131, 8004135, 8004132, 8004129, 8004128, 8004179, 8004151, 8004155,
+        8004145, 8004147, 8004580, 8006688, 8003735, 8001647, 8004279, 8004900
+      ],
+      "assigned_rank": 0,
+      "best_score": 18,
+      "second_best_score": 17,
+      "score_margin": 1
+    },
+    {
+      "transitous_trip_id": "20261212_11:51_de-DELFI_3517863119",
+      "iris_ride_id": "-5936613164178084101-261212",
+      "transitous_line": "S1",
+      "iris_type": "S",
+      "iris_number": "6952",
+      "lcs_length": 18,
+      "transitous_eva_stops": 18,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8000262, 8004136, 8004131, 8004135, 8004132, 8004129, 8004128, 8004179, 8004151, 8004155,
+        8004145, 8004147, 8004580, 8006688, 8003735, 8001647, 8004279, 8004167
+      ],
+      "assigned_rank": 0,
+      "best_score": 18,
+      "second_best_score": 17,
+      "score_margin": 1
+    },
+    {
+      "transitous_trip_id": "20261212_11:57_de-DELFI_3517937003",
+      "iris_ride_id": "-3839002302897574901-261212",
+      "transitous_line": "S60",
+      "iris_type": "S",
+      "iris_number": "7032",
+      "lcs_length": 18,
+      "transitous_eva_stops": 18,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8006699, 8006700, 8005767, 8005770, 8005778, 8004338, 8003409, 8006268, 8001476, 8002892,
+        8003652, 8005236, 8000313, 8005001, 8003807, 8003834, 8003808, 8005574
+      ],
+      "assigned_rank": 0,
+      "best_score": 18,
+      "second_best_score": 13,
+      "score_margin": 5
+    },
+    {
+      "transitous_trip_id": "20261212_11:57_de-DELFI_3517937854",
+      "iris_ride_id": "3112151770582767081-261212",
+      "transitous_line": "S6",
+      "iris_type": "S",
+      "iris_number": "7932",
+      "lcs_length": 14,
+      "transitous_eva_stops": 14,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8006699, 8006700, 8005767, 8005770, 8005778, 8004338, 8003409, 8006268, 8001476, 8002892,
+        8003652, 8005236, 8000313, 8003831
+      ],
+      "assigned_rank": 0,
+      "best_score": 14,
+      "second_best_score": 13,
+      "score_margin": 1
+    },
+    {
+      "transitous_trip_id": "20261212_12:02_de-DELFI_3517430134",
+      "iris_ride_id": "5976351519825901553-261212",
+      "transitous_line": "RB56 (86873)",
+      "iris_type": "BRB",
+      "iris_number": "86873",
+      "lcs_length": 9,
+      "transitous_eva_stops": 10,
+      "sequence_coverage": 0.9,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8004128, 8004130, 8004161, 8002980, 8006210, 8005311, 8000758, 8002173, 8004531
+      ],
+      "assigned_rank": 0,
+      "best_score": 9,
+      "second_best_score": 6,
+      "score_margin": 3
+    },
+    {
+      "transitous_trip_id": "20261212_12:11_de-DELFI_3517799340",
+      "iris_ride_id": "-5763151150910106247-261212",
+      "transitous_line": "ICE 919",
+      "iris_type": "ICE",
+      "iris_number": "919",
+      "lcs_length": 7,
+      "transitous_eva_stops": 8,
+      "sequence_coverage": 0.875,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8000098, 8000086, 8000085, 8070003, 8000244, 8000170, 8000013],
+      "assigned_rank": 0,
+      "best_score": 7,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_12:21_de-DELFI_3517787438",
+      "iris_ride_id": "1107401163985695681-261212",
+      "transitous_line": "ICE 7",
+      "iris_type": "ICE",
+      "iris_number": "7",
+      "lcs_length": 9,
+      "transitous_eva_stops": 9,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8002549, 8000168, 8000152, 8000128, 8003200, 8000244, 8000191, 8000290, 8000107
+      ],
+      "assigned_rank": 0,
+      "best_score": 9,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_12:32_de-DELFI_3517667427",
+      "iris_ride_id": "2801648899825006544-261212",
+      "transitous_line": "RB25 (10547)",
+      "iris_type": "RB",
+      "iris_number": "10547",
+      "lcs_length": 17,
+      "transitous_eva_stops": 18,
+      "sequence_coverage": 0.9444,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8001213, 8002535, 8003950, 8070483, 8002462, 8000363, 8005218, 8001789, 8004739, 8002988,
+        8002932, 8005134, 8005143, 8003358, 8003320, 8003368, 8000207
+      ],
+      "assigned_rank": 0,
+      "best_score": 17,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_12:43_de-DELFI_3517783015",
+      "iris_ride_id": "3952514927742044059-261212",
+      "transitous_line": "ICE 375",
+      "iris_type": "ICE",
+      "iris_number": "375",
+      "lcs_length": 8,
+      "transitous_eva_stops": 8,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8010159, 8010101, 8000115, 8000150, 8000244, 8000191, 8000290, 8000107],
+      "assigned_rank": 0,
+      "best_score": 8,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_12:58_de-DELFI_3517760978",
+      "iris_ride_id": "2531696362398743035-261212",
+      "transitous_line": "S8",
+      "iris_type": "S",
+      "iris_number": "35838",
+      "lcs_length": 21,
+      "transitous_eva_stops": 22,
+      "sequence_coverage": 0.9545,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8070090, 8070091, 8070092, 8002034, 8002058, 8004429, 8006692, 8006691, 8002050, 8002040,
+        8002060, 8003228, 8004962, 8005220, 8005221, 8000241, 8003818, 8003816, 8000240, 8003815,
+        8006404
+      ],
+      "assigned_rank": 0,
+      "best_score": 21,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_13:34_de-DELFI_3517805255",
+      "iris_ride_id": "-5676785138972199399-261212",
+      "transitous_line": "ICE 124",
+      "iris_type": "ICE",
+      "iris_number": "124",
+      "lcs_length": 6,
+      "transitous_eva_stops": 6,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8070003, 8005556, 8000207, 8000085, 8000086, 8000286],
+      "assigned_rank": 0,
+      "best_score": 6,
+      "second_best_score": 4,
+      "score_margin": 2
+    },
+    {
+      "transitous_trip_id": "20261212_14:11_de-DELFI_3517803823",
+      "iris_ride_id": "5156976801507484215-261212",
+      "transitous_line": "ICE 2595",
+      "iris_type": "ICE",
+      "iris_number": "2595",
+      "lcs_length": 7,
+      "transitous_eva_stops": 7,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8000068, 8000031, 8000377, 8000156, 8000170, 8000139, 8000013],
+      "assigned_rank": 0,
+      "best_score": 7,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_14:19_de-DELFI_3517721069",
+      "iris_ride_id": "2510542149347664277-261212",
+      "transitous_line": "RB27 (10618)",
+      "iris_type": "RB",
+      "iris_number": "10618",
+      "lcs_length": 9,
+      "transitous_eva_stops": 9,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8000207, 8000208, 8004898, 8005746, 8005159, 8000133, 8000390, 8005073, 8000318
+      ],
+      "assigned_rank": 0,
+      "best_score": 9,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_16:20_de-DELFI_3517763541",
+      "iris_ride_id": "-5891566918905058995-261212",
+      "transitous_line": "S6",
+      "iris_type": "S",
+      "iris_number": "35651",
+      "lcs_length": 24,
+      "transitous_eva_stops": 24,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8001196, 8004353, 8004664, 8002388, 8001514, 8000760, 8000761, 8002043, 8002044, 8002045,
+        8002042, 8079632, 8006690, 8006691, 8006692, 8004429, 8002058, 8002038, 8002041, 8002059,
+        8002047, 8004246, 8001236, 8003526
+      ],
+      "assigned_rank": 0,
+      "best_score": 24,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_16:26_de-DELFI_3517938296",
+      "iris_ride_id": "-2893701100633523601-261212",
+      "transitous_line": "S3",
+      "iris_type": "S",
+      "iris_number": "28343",
+      "lcs_length": 15,
+      "transitous_eva_stops": 15,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8003913, 8004233, 8006479, 8005454, 8004333, 8000180, 8001974, 8005774, 8004357, 8005769,
+        8006700, 8006699, 8006698, 8006513, 8005779
+      ],
+      "assigned_rank": 0,
+      "best_score": 15,
+      "second_best_score": 10,
+      "score_margin": 5
+    },
+    {
+      "transitous_trip_id": "20261212_16:31_de-DELFI_3517762068",
+      "iris_ride_id": "-3485382270337726137-261212",
+      "transitous_line": "S9",
+      "iris_type": "S",
+      "iris_number": "35954",
+      "lcs_length": 22,
+      "transitous_eva_stops": 23,
+      "sequence_coverage": 0.9565,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8005706, 8070088, 8004112, 8004645, 8070090, 8070091, 8070092, 8002034, 8002058, 8004429,
+        8006692, 8006691, 8002050, 8002040, 8002060, 8003228, 8004962, 8005220, 8005221, 8000241,
+        8000615, 8006404
+      ],
+      "assigned_rank": 0,
+      "best_score": 22,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_16:37_de-DELFI_3517941403",
+      "iris_ride_id": "-4827015275996172889-261212",
+      "transitous_line": "S5",
+      "iris_type": "S",
+      "iris_number": "7549",
+      "lcs_length": 9,
+      "transitous_eva_stops": 9,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8005820, 8000630, 8000235, 8003411, 8005778, 8005770, 8005767, 8006700, 8006699
+      ],
+      "assigned_rank": 0,
+      "best_score": 9,
+      "second_best_score": 7,
+      "score_margin": 2
+    },
+    {
+      "transitous_trip_id": "20261212_16:45_de-DELFI_3517938667",
+      "iris_ride_id": "2582125625561096928-261212",
+      "transitous_line": "S3",
+      "iris_type": "S",
+      "iris_number": "28344",
+      "lcs_length": 15,
+      "transitous_eva_stops": 15,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8005779, 8006513, 8006698, 8006699, 8006700, 8005769, 8004357, 8005774, 8001974, 8000180,
+        8004333, 8005454, 8006479, 8004233, 8003913
+      ],
+      "assigned_rank": 0,
+      "best_score": 15,
+      "second_best_score": 10,
+      "score_margin": 5
+    },
+    {
+      "transitous_trip_id": "20261212_16:51_de-DELFI_3517862683",
+      "iris_ride_id": "-7751193036124283822-261212",
+      "transitous_line": "S1",
+      "iris_type": "S",
+      "iris_number": "6182",
+      "lcs_length": 18,
+      "transitous_eva_stops": 18,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8000262, 8004136, 8004131, 8004135, 8004132, 8004129, 8004128, 8004179, 8004151, 8004155,
+        8004145, 8004147, 8004580, 8006688, 8003735, 8001647, 8004279, 8004900
+      ],
+      "assigned_rank": 0,
+      "best_score": 18,
+      "second_best_score": 17,
+      "score_margin": 1
+    },
+    {
+      "transitous_trip_id": "20261212_16:51_de-DELFI_3517863105",
+      "iris_ride_id": "-4664006970778271104-261212",
+      "transitous_line": "S1",
+      "iris_type": "S",
+      "iris_number": "6982",
+      "lcs_length": 18,
+      "transitous_eva_stops": 18,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8000262, 8004136, 8004131, 8004135, 8004132, 8004129, 8004128, 8004179, 8004151, 8004155,
+        8004145, 8004147, 8004580, 8006688, 8003735, 8001647, 8004279, 8004167
+      ],
+      "assigned_rank": 0,
+      "best_score": 18,
+      "second_best_score": 17,
+      "score_margin": 1
+    },
+    {
+      "transitous_trip_id": "20261212_16:57_de-DELFI_3517936983",
+      "iris_ride_id": "5386957509204665-261212",
+      "transitous_line": "S60",
+      "iris_type": "S",
+      "iris_number": "7052",
+      "lcs_length": 18,
+      "transitous_eva_stops": 18,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8006699, 8006700, 8005767, 8005770, 8005778, 8004338, 8003409, 8006268, 8001476, 8002892,
+        8003652, 8005236, 8000313, 8005001, 8003807, 8003834, 8003808, 8005574
+      ],
+      "assigned_rank": 0,
+      "best_score": 18,
+      "second_best_score": 13,
+      "score_margin": 5
+    },
+    {
+      "transitous_trip_id": "20261212_16:57_de-DELFI_3517937834",
+      "iris_ride_id": "-5449274342935044491-261212",
+      "transitous_line": "S6",
+      "iris_type": "S",
+      "iris_number": "7952",
+      "lcs_length": 14,
+      "transitous_eva_stops": 14,
+      "sequence_coverage": 1.0,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8006699, 8006700, 8005767, 8005770, 8005778, 8004338, 8003409, 8006268, 8001476, 8002892,
+        8003652, 8005236, 8000313, 8003831
+      ],
+      "assigned_rank": 0,
+      "best_score": 14,
+      "second_best_score": 13,
+      "score_margin": 1
+    },
+    {
+      "transitous_trip_id": "20261212_17:00_de-DELFI_3517766275",
+      "iris_ride_id": "1959904200152427246-261212",
+      "transitous_line": "S7",
+      "iris_type": "S",
+      "iris_number": "35755",
+      "lcs_length": 6,
+      "transitous_eva_stops": 8,
+      "sequence_coverage": 0.75,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [8002050, 8002040, 8006648, 8006175, 8004065, 8002386],
+      "assigned_rank": 0,
+      "best_score": 6,
+      "second_best_score": null,
+      "score_margin": null
+    },
+    {
+      "transitous_trip_id": "20261212_17:02_de-DELFI_3517430129",
+      "iris_ride_id": "4120970526880386466-261212",
+      "transitous_line": "RB56 (86889)",
+      "iris_type": "BRB",
+      "iris_number": "86889",
+      "lcs_length": 9,
+      "transitous_eva_stops": 10,
+      "sequence_coverage": 0.9,
+      "median_time_diff_min": 0.0,
+      "aligned_evas": [
+        8004128, 8004130, 8004161, 8002980, 8006210, 8005311, 8000758, 8002173, 8004531
+      ],
+      "assigned_rank": 0,
+      "best_score": 9,
+      "second_best_score": 6,
+      "score_margin": 3
+    }
+  ],
+  "gt_unique_iris_rides": 42,
+  "gt_duplicate_iris_rides": [],
+  "gt_assignment": {
+    "method": "maximum_weight_bipartite_hungarian",
+    "weight": "lcs*1000 + int(coverage*100)",
+    "matching_total_weight": 531862,
+    "greedy_top1_total_weight": 531862,
+    "matching_ge_greedy": true,
+    "eligible_trips": 42,
+    "candidate_rides": 55
+  },
+  "gt_assignment_rejected": [
+    {
+      "transitous_trip_id": "20261212_12:02_de-DELFI_3517430644",
+      "reason": "sequence_ambiguous_top_tie",
+      "top_candidates": [
+        {
+          "iris_ride_id": "2389924499577402141-261212",
+          "score": 6,
+          "coverage": 1.0,
+          "median_time_diff_min": 0.0
+        },
+        {
+          "iris_ride_id": "5976351519825901553-261212",
+          "score": 6,
+          "coverage": 1.0,
+          "median_time_diff_min": 0.0
+        }
+      ]
+    },
+    {
+      "transitous_trip_id": "20261212_17:02_de-DELFI_3517430634",
+      "reason": "sequence_ambiguous_top_tie",
+      "top_candidates": [
+        {
+          "iris_ride_id": "-1249615491412180502-261212",
+          "score": 6,
+          "coverage": 1.0,
+          "median_time_diff_min": 0.0
+        },
+        {
+          "iris_ride_id": "4120970526880386466-261212",
+          "score": 6,
+          "coverage": 1.0,
+          "median_time_diff_min": 0.0
+        }
+      ]
+    }
+  ],
+  "by_category": {
+    "EC": {
+      "trips": 1,
+      "gt_trips": 0,
+      "eva_stopovers": 4
+    },
+    "ICE": {
+      "trips": 28,
+      "gt_trips": 15,
+      "eva_stopovers": 201
+    },
+    "RB": {
+      "trips": 9,
+      "gt_trips": 4,
+      "eva_stopovers": 93
+    },
+    "RE": {
+      "trips": 2,
+      "gt_trips": 1,
+      "eva_stopovers": 11
+    },
+    "S": {
+      "trips": 32,
+      "gt_trips": 22,
+      "eva_stopovers": 577
+    }
+  },
+  "rules": {
+    "A_type+number+eva+planned": {
+      "dev": {
+        "tp": 104,
+        "fp": 0,
+        "fn": 424,
+        "ambiguous": 0,
+        "unverifiable_predictions": 26,
+        "pred_trips": 6,
+        "fp_trips": 0,
+        "pred_trains": ["ICE 2595", "ICE 279", "ICE 7", "ICE 918", "ICE 919", "RB 10547"],
+        "fp_trains": [],
+        "precision": 1.0,
+        "precision_ci95": [0.9644, 1.0],
+        "coverage": 0.197,
+        "coverage_ci95": [0.1653, 0.233],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 70,
+            "fp": 0,
+            "fn": 0
+          },
+          "S": {
+            "precision": null,
+            "coverage": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 406
+          },
+          "RB": {
+            "precision": 1.0,
+            "coverage": 0.6538,
+            "tp": 34,
+            "fp": 0,
+            "fn": 18
+          }
+        }
+      },
+      "holdout": {
+        "tp": 166,
+        "fp": 0,
+        "fn": 362,
+        "ambiguous": 0,
+        "unverifiable_predictions": 52,
+        "pred_trips": 12,
+        "fp_trips": 0,
+        "pred_trains": [
+          "ICE 1010",
+          "ICE 124",
+          "ICE 2593",
+          "ICE 375",
+          "ICE 591",
+          "ICE 597",
+          "ICE 611",
+          "ICE 690",
+          "ICE 722",
+          "ICE 785",
+          "RB 10618",
+          "RE 4610"
+        ],
+        "fp_trains": [],
+        "precision": 1.0,
+        "precision_ci95": [0.9774, 1.0],
+        "coverage": 0.3144,
+        "coverage_ci95": [0.2763, 0.3552],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 136,
+            "fp": 0,
+            "fn": 0
+          },
+          "RE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 12,
+            "fp": 0,
+            "fn": 0
+          },
+          "S": {
+            "precision": null,
+            "coverage": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 344
+          },
+          "RB": {
+            "precision": 1.0,
+            "coverage": 0.5,
+            "tp": 18,
+            "fp": 0,
+            "fn": 18
+          }
+        }
+      },
+      "all": {
+        "tp": 270,
+        "fp": 0,
+        "fn": 786,
+        "ambiguous": 0,
+        "unverifiable_predictions": 78,
+        "pred_trips": 18,
+        "fp_trips": 0,
+        "pred_trains": [
+          "ICE 1010",
+          "ICE 124",
+          "ICE 2593",
+          "ICE 2595",
+          "ICE 279",
+          "ICE 375",
+          "ICE 591",
+          "ICE 597",
+          "ICE 611",
+          "ICE 690",
+          "ICE 7",
+          "ICE 722",
+          "ICE 785",
+          "ICE 918",
+          "ICE 919",
+          "RB 10547",
+          "RB 10618",
+          "RE 4610"
+        ],
+        "fp_trains": [],
+        "precision": 1.0,
+        "precision_ci95": [0.986, 1],
+        "coverage": 0.2557,
+        "coverage_ci95": [0.2303, 0.2828],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 206,
+            "fp": 0,
+            "fn": 0
+          },
+          "RE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 12,
+            "fp": 0,
+            "fn": 0
+          },
+          "S": {
+            "precision": null,
+            "coverage": 0.0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 750
+          },
+          "RB": {
+            "precision": 1.0,
+            "coverage": 0.5909,
+            "tp": 52,
+            "fp": 0,
+            "fn": 36
+          }
+        }
+      }
+    },
+    "C_type+eva+planned(no number)": {
+      "dev": {
+        "tp": 361,
+        "fp": 0,
+        "fn": 167,
+        "ambiguous": 149,
+        "unverifiable_predictions": 24,
+        "pred_trips": 17,
+        "fp_trips": 0,
+        "pred_trains": [
+          "ICE 2595",
+          "ICE 279",
+          "ICE 7",
+          "ICE 918",
+          "ICE 919",
+          "RB 10547",
+          "S 1",
+          "S 3",
+          "S 5",
+          "S 6",
+          "S 60",
+          "S 8",
+          "S 9"
+        ],
+        "fp_trains": [],
+        "precision": 1.0,
+        "precision_ci95": [0.9895, 1],
+        "coverage": 0.6837,
+        "coverage_ci95": [0.6428, 0.7219],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 0.9571,
+            "tp": 67,
+            "fp": 0,
+            "fn": 3
+          },
+          "S": {
+            "precision": 1.0,
+            "coverage": 0.6429,
+            "tp": 261,
+            "fp": 0,
+            "fn": 145
+          },
+          "RB": {
+            "precision": 1.0,
+            "coverage": 0.6346,
+            "tp": 33,
+            "fp": 0,
+            "fn": 19
+          }
+        }
+      },
+      "holdout": {
+        "tp": 330,
+        "fp": 0,
+        "fn": 198,
+        "ambiguous": 180,
+        "unverifiable_predictions": 51,
+        "pred_trips": 23,
+        "fp_trips": 0,
+        "pred_trains": [
+          "ICE 1010",
+          "ICE 124",
+          "ICE 2593",
+          "ICE 375",
+          "ICE 591",
+          "ICE 597",
+          "ICE 611",
+          "ICE 690",
+          "ICE 722",
+          "ICE 785",
+          "RB 10618",
+          "RE 4610",
+          "S 1",
+          "S 3",
+          "S 5",
+          "S 6",
+          "S 60",
+          "S 7",
+          "S 9"
+        ],
+        "fp_trains": [],
+        "precision": 1.0,
+        "precision_ci95": [0.9885, 1],
+        "coverage": 0.625,
+        "coverage_ci95": [0.5829, 0.6653],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 0.9338,
+            "tp": 127,
+            "fp": 0,
+            "fn": 9
+          },
+          "RE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 12,
+            "fp": 0,
+            "fn": 0
+          },
+          "S": {
+            "precision": 1.0,
+            "coverage": 0.5029,
+            "tp": 173,
+            "fp": 0,
+            "fn": 171
+          },
+          "RB": {
+            "precision": 1.0,
+            "coverage": 0.5,
+            "tp": 18,
+            "fp": 0,
+            "fn": 18
+          }
+        }
+      },
+      "all": {
+        "tp": 691,
+        "fp": 0,
+        "fn": 365,
+        "ambiguous": 329,
+        "unverifiable_predictions": 75,
+        "pred_trips": 40,
+        "fp_trips": 0,
+        "pred_trains": [
+          "ICE 1010",
+          "ICE 124",
+          "ICE 2593",
+          "ICE 2595",
+          "ICE 279",
+          "ICE 375",
+          "ICE 591",
+          "ICE 597",
+          "ICE 611",
+          "ICE 690",
+          "ICE 7",
+          "ICE 722",
+          "ICE 785",
+          "ICE 918",
+          "ICE 919",
+          "RB 10547",
+          "RB 10618",
+          "RE 4610",
+          "S 1",
+          "S 3",
+          "S 5",
+          "S 6",
+          "S 60",
+          "S 7",
+          "S 8",
+          "S 9"
+        ],
+        "fp_trains": [],
+        "precision": 1.0,
+        "precision_ci95": [0.9945, 1.0],
+        "coverage": 0.6544,
+        "coverage_ci95": [0.6252, 0.6824],
+        "by_category": {
+          "ICE": {
+            "precision": 1.0,
+            "coverage": 0.9417,
+            "tp": 194,
+            "fp": 0,
+            "fn": 12
+          },
+          "RE": {
+            "precision": 1.0,
+            "coverage": 1.0,
+            "tp": 12,
+            "fp": 0,
+            "fn": 0
+          },
+          "S": {
+            "precision": 1.0,
+            "coverage": 0.5787,
+            "tp": 434,
+            "fp": 0,
+            "fn": 316
+          },
+          "RB": {
+            "precision": 1.0,
+            "coverage": 0.5795,
+            "tp": 51,
+            "fp": 0,
+            "fn": 37
+          }
+        }
+      }
+    }
   }
- ],
- "by_category": {
-  "EC": {
-   "trips": 1,
-   "gt_trips": 0,
-   "eva_stopovers": 4
-  },
-  "ICE": {
-   "trips": 28,
-   "gt_trips": 15,
-   "eva_stopovers": 201
-  },
-  "RB": {
-   "trips": 9,
-   "gt_trips": 4,
-   "eva_stopovers": 93
-  },
-  "RE": {
-   "trips": 2,
-   "gt_trips": 1,
-   "eva_stopovers": 11
-  },
-  "S": {
-   "trips": 32,
-   "gt_trips": 22,
-   "eva_stopovers": 577
-  }
- },
- "rules": {
-  "A_type+number+eva+planned": {
-   "dev": {
-    "tp": 104,
-    "fp": 0,
-    "fn": 424,
-    "ambiguous": 0,
-    "unverifiable_predictions": 26,
-    "pred_trips": 6,
-    "fp_trips": 0,
-    "pred_trains": [
-     "ICE 2595",
-     "ICE 279",
-     "ICE 7",
-     "ICE 918",
-     "ICE 919",
-     "RB 10547"
-    ],
-    "fp_trains": [],
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9644,
-     1.0
-    ],
-    "coverage": 0.197,
-    "coverage_ci95": [
-     0.1653,
-     0.233
-    ],
-    "by_category": {
-     "ICE": {
-      "precision": 1.0,
-      "coverage": 1.0,
-      "tp": 70,
-      "fp": 0,
-      "fn": 0
-     },
-     "S": {
-      "precision": null,
-      "coverage": 0.0,
-      "tp": 0,
-      "fp": 0,
-      "fn": 406
-     },
-     "RB": {
-      "precision": 1.0,
-      "coverage": 0.6538,
-      "tp": 34,
-      "fp": 0,
-      "fn": 18
-     }
-    }
-   },
-   "holdout": {
-    "tp": 166,
-    "fp": 0,
-    "fn": 362,
-    "ambiguous": 0,
-    "unverifiable_predictions": 52,
-    "pred_trips": 12,
-    "fp_trips": 0,
-    "pred_trains": [
-     "ICE 1010",
-     "ICE 124",
-     "ICE 2593",
-     "ICE 375",
-     "ICE 591",
-     "ICE 597",
-     "ICE 611",
-     "ICE 690",
-     "ICE 722",
-     "ICE 785",
-     "RB 10618",
-     "RE 4610"
-    ],
-    "fp_trains": [],
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9774,
-     1.0
-    ],
-    "coverage": 0.3144,
-    "coverage_ci95": [
-     0.2763,
-     0.3552
-    ],
-    "by_category": {
-     "ICE": {
-      "precision": 1.0,
-      "coverage": 1.0,
-      "tp": 136,
-      "fp": 0,
-      "fn": 0
-     },
-     "RE": {
-      "precision": 1.0,
-      "coverage": 1.0,
-      "tp": 12,
-      "fp": 0,
-      "fn": 0
-     },
-     "S": {
-      "precision": null,
-      "coverage": 0.0,
-      "tp": 0,
-      "fp": 0,
-      "fn": 344
-     },
-     "RB": {
-      "precision": 1.0,
-      "coverage": 0.5,
-      "tp": 18,
-      "fp": 0,
-      "fn": 18
-     }
-    }
-   },
-   "all": {
-    "tp": 270,
-    "fp": 0,
-    "fn": 786,
-    "ambiguous": 0,
-    "unverifiable_predictions": 78,
-    "pred_trips": 18,
-    "fp_trips": 0,
-    "pred_trains": [
-     "ICE 1010",
-     "ICE 124",
-     "ICE 2593",
-     "ICE 2595",
-     "ICE 279",
-     "ICE 375",
-     "ICE 591",
-     "ICE 597",
-     "ICE 611",
-     "ICE 690",
-     "ICE 7",
-     "ICE 722",
-     "ICE 785",
-     "ICE 918",
-     "ICE 919",
-     "RB 10547",
-     "RB 10618",
-     "RE 4610"
-    ],
-    "fp_trains": [],
-    "precision": 1.0,
-    "precision_ci95": [
-     0.986,
-     1
-    ],
-    "coverage": 0.2557,
-    "coverage_ci95": [
-     0.2303,
-     0.2828
-    ],
-    "by_category": {
-     "ICE": {
-      "precision": 1.0,
-      "coverage": 1.0,
-      "tp": 206,
-      "fp": 0,
-      "fn": 0
-     },
-     "RE": {
-      "precision": 1.0,
-      "coverage": 1.0,
-      "tp": 12,
-      "fp": 0,
-      "fn": 0
-     },
-     "S": {
-      "precision": null,
-      "coverage": 0.0,
-      "tp": 0,
-      "fp": 0,
-      "fn": 750
-     },
-     "RB": {
-      "precision": 1.0,
-      "coverage": 0.5909,
-      "tp": 52,
-      "fp": 0,
-      "fn": 36
-     }
-    }
-   }
-  },
-  "C_type+eva+planned(no number)": {
-   "dev": {
-    "tp": 361,
-    "fp": 0,
-    "fn": 167,
-    "ambiguous": 149,
-    "unverifiable_predictions": 24,
-    "pred_trips": 17,
-    "fp_trips": 0,
-    "pred_trains": [
-     "ICE 2595",
-     "ICE 279",
-     "ICE 7",
-     "ICE 918",
-     "ICE 919",
-     "RB 10547",
-     "S 1",
-     "S 3",
-     "S 5",
-     "S 6",
-     "S 60",
-     "S 8",
-     "S 9"
-    ],
-    "fp_trains": [],
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9895,
-     1
-    ],
-    "coverage": 0.6837,
-    "coverage_ci95": [
-     0.6428,
-     0.7219
-    ],
-    "by_category": {
-     "ICE": {
-      "precision": 1.0,
-      "coverage": 0.9571,
-      "tp": 67,
-      "fp": 0,
-      "fn": 3
-     },
-     "S": {
-      "precision": 1.0,
-      "coverage": 0.6429,
-      "tp": 261,
-      "fp": 0,
-      "fn": 145
-     },
-     "RB": {
-      "precision": 1.0,
-      "coverage": 0.6346,
-      "tp": 33,
-      "fp": 0,
-      "fn": 19
-     }
-    }
-   },
-   "holdout": {
-    "tp": 330,
-    "fp": 0,
-    "fn": 198,
-    "ambiguous": 180,
-    "unverifiable_predictions": 51,
-    "pred_trips": 23,
-    "fp_trips": 0,
-    "pred_trains": [
-     "ICE 1010",
-     "ICE 124",
-     "ICE 2593",
-     "ICE 375",
-     "ICE 591",
-     "ICE 597",
-     "ICE 611",
-     "ICE 690",
-     "ICE 722",
-     "ICE 785",
-     "RB 10618",
-     "RE 4610",
-     "S 1",
-     "S 3",
-     "S 5",
-     "S 6",
-     "S 60",
-     "S 7",
-     "S 9"
-    ],
-    "fp_trains": [],
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9885,
-     1
-    ],
-    "coverage": 0.625,
-    "coverage_ci95": [
-     0.5829,
-     0.6653
-    ],
-    "by_category": {
-     "ICE": {
-      "precision": 1.0,
-      "coverage": 0.9338,
-      "tp": 127,
-      "fp": 0,
-      "fn": 9
-     },
-     "RE": {
-      "precision": 1.0,
-      "coverage": 1.0,
-      "tp": 12,
-      "fp": 0,
-      "fn": 0
-     },
-     "S": {
-      "precision": 1.0,
-      "coverage": 0.5029,
-      "tp": 173,
-      "fp": 0,
-      "fn": 171
-     },
-     "RB": {
-      "precision": 1.0,
-      "coverage": 0.5,
-      "tp": 18,
-      "fp": 0,
-      "fn": 18
-     }
-    }
-   },
-   "all": {
-    "tp": 691,
-    "fp": 0,
-    "fn": 365,
-    "ambiguous": 329,
-    "unverifiable_predictions": 75,
-    "pred_trips": 40,
-    "fp_trips": 0,
-    "pred_trains": [
-     "ICE 1010",
-     "ICE 124",
-     "ICE 2593",
-     "ICE 2595",
-     "ICE 279",
-     "ICE 375",
-     "ICE 591",
-     "ICE 597",
-     "ICE 611",
-     "ICE 690",
-     "ICE 7",
-     "ICE 722",
-     "ICE 785",
-     "ICE 918",
-     "ICE 919",
-     "RB 10547",
-     "RB 10618",
-     "RE 4610",
-     "S 1",
-     "S 3",
-     "S 5",
-     "S 6",
-     "S 60",
-     "S 7",
-     "S 8",
-     "S 9"
-    ],
-    "fp_trains": [],
-    "precision": 1.0,
-    "precision_ci95": [
-     0.9945,
-     1.0
-    ],
-    "coverage": 0.6544,
-    "coverage_ci95": [
-     0.6252,
-     0.6824
-    ],
-    "by_category": {
-     "ICE": {
-      "precision": 1.0,
-      "coverage": 0.9417,
-      "tp": 194,
-      "fp": 0,
-      "fn": 12
-     },
-     "RE": {
-      "precision": 1.0,
-      "coverage": 1.0,
-      "tp": 12,
-      "fp": 0,
-      "fn": 0
-     },
-     "S": {
-      "precision": 1.0,
-      "coverage": 0.5787,
-      "tp": 434,
-      "fp": 0,
-      "fn": 316
-     },
-     "RB": {
-      "precision": 1.0,
-      "coverage": 0.5795,
-      "tp": 51,
-      "fp": 0,
-      "fn": 37
-     }
-    }
-   }
-  }
- }
 }
