@@ -136,14 +136,249 @@
       "ride_id": "-7906017824379584014-261214"
     }
   ],
-  "gt_trips": 34,
-  "gt_events": 842,
+  "gt_trips": 33,
+  "gt_events": 836,
   "trip_reject": {
-    "no_sequence_match": 33,
-    "sequence_coverage<60%": 2,
+    "no_sequence_match": 34,
     "<3_eva_stops": 4,
-    "non_iris_category": 86
+    "non_iris_category": 86,
+    "sequence_ambiguous": 2
   },
+  "gt_pairs": [
+    {
+      "transitous_trip_id": "20261214_08:19_de-DELFI_3522539396",
+      "iris_ride_id": "-1202781486977583710-261214",
+      "transitous_line": "ICE 1010",
+      "iris_type": "ICE",
+      "iris_number": "1010"
+    },
+    {
+      "transitous_trip_id": "20261214_08:45_de-DELFI_3522530048",
+      "iris_ride_id": "-2543008509222161707-261214",
+      "transitous_line": "ICE 690",
+      "iris_type": "ICE",
+      "iris_number": "690"
+    },
+    {
+      "transitous_trip_id": "20261214_09:17_de-DELFI_3522529859",
+      "iris_ride_id": "5254114651454294172-261214",
+      "transitous_line": "ICE 597",
+      "iris_type": "ICE",
+      "iris_number": "597"
+    },
+    {
+      "transitous_trip_id": "20261214_09:54_de-DELFI_3522537286",
+      "iris_ride_id": "-7906017824379584014-261214",
+      "transitous_line": "ICE 722",
+      "iris_type": "ICE",
+      "iris_number": "722"
+    },
+    {
+      "transitous_trip_id": "20261214_10:19_de-DELFI_3522539324",
+      "iris_ride_id": "7844358081895785158-261214",
+      "transitous_line": "ICE 918",
+      "iris_type": "ICE",
+      "iris_number": "918"
+    },
+    {
+      "transitous_trip_id": "20261214_11:25_de-DELFI_3522537611",
+      "iris_ride_id": "820986990187950372-261214",
+      "transitous_line": "ICE 1079",
+      "iris_type": "ICE",
+      "iris_number": "1079"
+    },
+    {
+      "transitous_trip_id": "20261214_11:37_de-DELFI_3522569283",
+      "iris_ride_id": "7271107614461082752-261214",
+      "transitous_line": "S5",
+      "iris_type": "S",
+      "iris_number": "7529"
+    },
+    {
+      "transitous_trip_id": "20261214_11:45_de-DELFI_3522568296",
+      "iris_ride_id": "5274226899640306616-261214",
+      "transitous_line": "S3",
+      "iris_type": "S",
+      "iris_number": "28324"
+    },
+    {
+      "transitous_trip_id": "20261214_11:50_de-DELFI_3522559928",
+      "iris_ride_id": "-5936613164178084101-261214",
+      "transitous_line": "S1",
+      "iris_type": "S",
+      "iris_number": "6952"
+    },
+    {
+      "transitous_trip_id": "20261214_11:50_de-DELFI_3522560037",
+      "iris_ride_id": "-1127051543594531147-261214",
+      "transitous_line": "S1",
+      "iris_type": "S",
+      "iris_number": "6152"
+    },
+    {
+      "transitous_trip_id": "20261214_11:57_de-DELFI_3522567262",
+      "iris_ride_id": "-3839002302897574901-261214",
+      "transitous_line": "S60",
+      "iris_type": "S",
+      "iris_number": "7032"
+    },
+    {
+      "transitous_trip_id": "20261214_11:57_de-DELFI_3522567599",
+      "iris_ride_id": "3112151770582767081-261214",
+      "transitous_line": "S6",
+      "iris_type": "S",
+      "iris_number": "7932"
+    },
+    {
+      "transitous_trip_id": "20261214_12:02_de-DELFI_3517430192",
+      "iris_ride_id": "-6060958361266236778-261214",
+      "transitous_line": "RB56 (86819)",
+      "iris_type": "BRB",
+      "iris_number": "86819"
+    },
+    {
+      "transitous_trip_id": "20261214_12:02_de-DELFI_3522513635",
+      "iris_ride_id": "-6215479156753641691-261214",
+      "transitous_line": "RB55 (77319)",
+      "iris_type": "BRB",
+      "iris_number": "77319"
+    },
+    {
+      "transitous_trip_id": "20261214_12:08_de-DELFI_3522505537",
+      "iris_ride_id": "8225804490881038002-261214",
+      "transitous_line": "RE7 (17419)",
+      "iris_type": "NX",
+      "iris_number": "17419"
+    },
+    {
+      "transitous_trip_id": "20261214_12:11_de-DELFI_3522539206",
+      "iris_ride_id": "-5763151150910106247-261214",
+      "transitous_line": "ICE 919",
+      "iris_type": "ICE",
+      "iris_number": "919"
+    },
+    {
+      "transitous_trip_id": "20261214_12:21_de-DELFI_3522532703",
+      "iris_ride_id": "1107401163985695681-261214",
+      "transitous_line": "ICE 7",
+      "iris_type": "ICE",
+      "iris_number": "7"
+    },
+    {
+      "transitous_trip_id": "20261214_12:40_de-DELFI_3522451699",
+      "iris_ride_id": "-7105285619908231792-261214",
+      "transitous_line": "RB27 (10868)",
+      "iris_type": "RB",
+      "iris_number": "10868"
+    },
+    {
+      "transitous_trip_id": "20261214_12:42_de-DELFI_3522530469",
+      "iris_ride_id": "3952514927742044059-261214",
+      "transitous_line": "ICE 375",
+      "iris_type": "ICE",
+      "iris_number": "375"
+    },
+    {
+      "transitous_trip_id": "20261214_12:58_de-DELFI_3517761057",
+      "iris_ride_id": "2531696362398743035-261214",
+      "transitous_line": "S8",
+      "iris_type": "S",
+      "iris_number": "35838"
+    },
+    {
+      "transitous_trip_id": "20261214_13:34_de-DELFI_3522542058",
+      "iris_ride_id": "-5676785138972199399-261214",
+      "transitous_line": "ICE 124",
+      "iris_type": "ICE",
+      "iris_number": "124"
+    },
+    {
+      "transitous_trip_id": "20261214_14:11_de-DELFI_3522541480",
+      "iris_ride_id": "6107646079787836440-261214",
+      "transitous_line": "ICE 1095",
+      "iris_type": "ICE",
+      "iris_number": "1095"
+    },
+    {
+      "transitous_trip_id": "20261214_16:26_de-DELFI_3522568011",
+      "iris_ride_id": "-2893701100633523601-261214",
+      "transitous_line": "S3",
+      "iris_type": "S",
+      "iris_number": "28343"
+    },
+    {
+      "transitous_trip_id": "20261214_16:37_de-DELFI_3522569273",
+      "iris_ride_id": "-4827015275996172889-261214",
+      "transitous_line": "S5",
+      "iris_type": "S",
+      "iris_number": "7549"
+    },
+    {
+      "transitous_trip_id": "20261214_16:45_de-DELFI_3522568276",
+      "iris_ride_id": "2582125625561096928-261214",
+      "transitous_line": "S3",
+      "iris_type": "S",
+      "iris_number": "28344"
+    },
+    {
+      "transitous_trip_id": "20261214_16:50_de-DELFI_3522559914",
+      "iris_ride_id": "-4664006970778271104-261214",
+      "transitous_line": "S1",
+      "iris_type": "S",
+      "iris_number": "6982"
+    },
+    {
+      "transitous_trip_id": "20261214_16:50_de-DELFI_3522560022",
+      "iris_ride_id": "-7751193036124283822-261214",
+      "transitous_line": "S1",
+      "iris_type": "S",
+      "iris_number": "6182"
+    },
+    {
+      "transitous_trip_id": "20261214_16:57_de-DELFI_3522567242",
+      "iris_ride_id": "5386957509204665-261214",
+      "transitous_line": "S60",
+      "iris_type": "S",
+      "iris_number": "7052"
+    },
+    {
+      "transitous_trip_id": "20261214_17:00_de-DELFI_3522467839",
+      "iris_ride_id": "6947815277426482402-261214",
+      "transitous_line": "RE20 (15212)",
+      "iris_type": "RE",
+      "iris_number": "15212"
+    },
+    {
+      "transitous_trip_id": "20261214_17:00_de-DELFI_3522480735",
+      "iris_ride_id": "6941385099426743797-261214",
+      "transitous_line": "RB16 (59174)",
+      "iris_type": "RB",
+      "iris_number": "59174"
+    },
+    {
+      "transitous_trip_id": "20261214_17:00_de-DELFI_3522541084",
+      "iris_ride_id": "8723558896603301381-261214",
+      "transitous_line": "ICE 266",
+      "iris_type": "ICE",
+      "iris_number": "266"
+    },
+    {
+      "transitous_trip_id": "20261214_17:01_de-DELFI_3522465688",
+      "iris_ride_id": "3799909535135843438-261214",
+      "transitous_line": "RE30 (15376)",
+      "iris_type": "RE",
+      "iris_number": "15376"
+    },
+    {
+      "transitous_trip_id": "20261214_17:01_de-DELFI_3522481486",
+      "iris_ride_id": "686041168076377478-261214",
+      "transitous_line": "RE2 (59298)",
+      "iris_type": "RE",
+      "iris_number": "59298"
+    }
+  ],
+  "gt_unique_iris_rides": 33,
+  "gt_duplicate_iris_rides": [],
   "by_category": {
     "EC": {
       "trips": 1,
@@ -162,7 +397,7 @@
     },
     "RB": {
       "trips": 9,
-      "gt_trips": 5,
+      "gt_trips": 4,
       "eva_stopovers": 104
     },
     "RE": {
@@ -181,13 +416,13 @@
       "dev": {
         "tp": 198,
         "fp": 0,
-        "fn": 156,
+        "fn": 150,
         "ambiguous": 0,
         "unverifiable_predictions": 16,
         "precision": 1.0,
         "precision_ci95": [0.981, 1],
-        "coverage": 0.5593,
-        "coverage_ci95": [0.5072, 0.6101],
+        "coverage": 0.569,
+        "coverage_ci95": [0.5165, 0.62],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -198,10 +433,10 @@
           },
           "RB": {
             "precision": 1.0,
-            "coverage": 0.85,
+            "coverage": 1.0,
             "tp": 68,
             "fp": 0,
-            "fn": 12
+            "fn": 0
           },
           "RE": {
             "precision": 1.0,
@@ -215,7 +450,7 @@
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 144
+            "fn": 150
           }
         }
       },
@@ -263,13 +498,13 @@
       "all": {
         "tp": 334,
         "fp": 0,
-        "fn": 508,
+        "fn": 502,
         "ambiguous": 0,
         "unverifiable_predictions": 52,
         "precision": 1.0,
         "precision_ci95": [0.9886, 1],
-        "coverage": 0.3967,
-        "coverage_ci95": [0.3642, 0.4301],
+        "coverage": 0.3995,
+        "coverage_ci95": [0.3669, 0.4331],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -280,17 +515,17 @@
           },
           "RB": {
             "precision": 1.0,
-            "coverage": 0.5484,
+            "coverage": 0.6071,
             "tp": 68,
             "fp": 0,
-            "fn": 56
+            "fn": 44
           },
           "S": {
             "precision": null,
             "coverage": 0.0,
             "tp": 0,
             "fp": 0,
-            "fn": 406
+            "fn": 412
           },
           "RE": {
             "precision": 1.0,
@@ -304,15 +539,15 @@
     },
     "C_type+eva+planned(no number)": {
       "dev": {
-        "tp": 275,
+        "tp": 257,
         "fp": 0,
-        "fn": 79,
-        "ambiguous": 67,
-        "unverifiable_predictions": 38,
+        "fn": 91,
+        "ambiguous": 91,
+        "unverifiable_predictions": 56,
         "precision": 1.0,
-        "precision_ci95": [0.9862, 1],
-        "coverage": 0.7768,
-        "coverage_ci95": [0.7306, 0.8171],
+        "precision_ci95": [0.9853, 1],
+        "coverage": 0.7385,
+        "coverage_ci95": [0.6899, 0.7819],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -323,10 +558,10 @@
           },
           "RB": {
             "precision": 1.0,
-            "coverage": 0.8375,
+            "coverage": 0.9853,
             "tp": 67,
             "fp": 0,
-            "fn": 13
+            "fn": 1
           },
           "RE": {
             "precision": 1.0,
@@ -337,10 +572,10 @@
           },
           "S": {
             "precision": 1.0,
-            "coverage": 0.6111,
-            "tp": 88,
+            "coverage": 0.4667,
+            "tp": 70,
             "fp": 0,
-            "fn": 56
+            "fn": 80
           }
         }
       },
@@ -386,15 +621,15 @@
         }
       },
       "all": {
-        "tp": 495,
+        "tp": 477,
         "fp": 0,
-        "fn": 347,
-        "ambiguous": 245,
-        "unverifiable_predictions": 76,
+        "fn": 359,
+        "ambiguous": 269,
+        "unverifiable_predictions": 94,
         "precision": 1.0,
-        "precision_ci95": [0.9923, 1],
-        "coverage": 0.5879,
-        "coverage_ci95": [0.5543, 0.6207],
+        "precision_ci95": [0.992, 1.0],
+        "coverage": 0.5706,
+        "coverage_ci95": [0.5368, 0.6037],
         "by_category": {
           "ICE": {
             "precision": 1.0,
@@ -405,17 +640,17 @@
           },
           "RB": {
             "precision": 1.0,
-            "coverage": 0.5403,
+            "coverage": 0.5982,
             "tp": 67,
             "fp": 0,
-            "fn": 57
+            "fn": 45
           },
           "S": {
             "precision": 1.0,
-            "coverage": 0.4384,
-            "tp": 178,
+            "coverage": 0.3883,
+            "tp": 160,
             "fp": 0,
-            "fn": 228
+            "fn": 252
           },
           "RE": {
             "precision": 1.0,

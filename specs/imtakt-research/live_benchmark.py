@@ -132,9 +132,13 @@ def main():
         for e in set(evs): eva_to_rides[e].add(rid)
 
     # --- independent GT via EVA-sequence alignment ---
+    # Two passes: collect per-trip candidates, then assign greedily by score so
+    # each IRIS ride instance is used at most once (one-to-one). Uniqueness is
+    # verified explicitly in the output (gt_pairs + duplicate count).
     gt_trips = {}   # transitous trip_id -> iris ride_id
     gt_events = {}  # (trip_id, stop_i, event) -> iris stop_id
     trip_reject = Counter()
+    proposals = []  # (score, coverage, trip_id, ride_id, tevas, pairs)
     for tr in tt:
         if not tr["type"]: trip_reject["non_iris_category"] += 1; continue
         tevas = [(i, s["eva"]) for i, s in enumerate(tr["stops"]) if s["eva"]]
@@ -144,7 +148,8 @@ def main():
         scored = []
         for rid, _ in cand.most_common(60):
             pairs = lcs_alignment([e for _, e in tevas], ride_evas[rid])
-            if len(pairs) < 3: continue
+            if len(pairs) < 4: continue
+            if len(pairs) < 0.6 * len(tevas): continue
             diffs = []
             for ti2, ri2 in pairs:
                 ts2 = tr["stops"][tevas[ti2][0]]
@@ -154,16 +159,29 @@ def main():
             if not diffs or sorted(diffs)[len(diffs) // 2] > 10: continue  # median aligned diff gate (frequent S-Bahn runs)
             scored.append((len(pairs), rid, pairs))
         scored.sort(reverse=True)
-        if not scored or scored[0][0] < 4: trip_reject["no_sequence_match"] += 1; continue
+        if not scored: trip_reject["no_sequence_match"] += 1; continue
         if len(scored) > 1 and scored[1][0] >= scored[0][0]: trip_reject["sequence_ambiguous"] += 1; continue
         score, rid, pairs = scored[0]
-        if score < 0.6 * len(tevas): trip_reject["sequence_coverage<60%"] += 1; continue
-        gt_trips[tr["trip_id"]] = rid
+        proposals.append((score, score / len(tevas), tr["trip_id"], rid, tevas, pairs))
+    proposals.sort(key=lambda p: (-p[0], -p[1], p[2], p[3]))
+    used_trips, used_rides = set(), set()
+    for score, cov, trip_id, rid, tevas, pairs in proposals:
+        if trip_id in used_trips: continue
+        if rid in used_rides:
+            trip_reject["duplicate_ride_lost_in_assignment"] += 1; continue
+        used_trips.add(trip_id); used_rides.add(rid)
+        gt_trips[trip_id] = rid
+        tr = next(t for t in tt if t["trip_id"] == trip_id)
         for ti, ri in pairs:
             tstop_i = tevas[ti][0]; is_ = rides[rid][ri]
             for ev, tk, ik in (("arrival", "arr", "arr"), ("departure", "dep", "dep")):
                 if tr["stops"][tstop_i][tk] and is_[ik] and minutes(tr["stops"][tstop_i][tk], is_[ik]) <= 15:
-                    gt_events[(tr["trip_id"], tstop_i, ev)] = is_["stop_id"]
+                    gt_events[(trip_id, tstop_i, ev)] = is_["stop_id"]
+    gt_pairs = [dict(transitous_trip_id=tid, iris_ride_id=rid,
+                     transitous_line=next(t["line_name"] for t in tt if t["trip_id"] == tid),
+                     iris_type=rides[rid][0]["type"], iris_number=rides[rid][0]["number"])
+                for tid, rid in sorted(gt_trips.items())]
+    duplicate_rides = [r for r, c in Counter(gt_trips.values()).items() if c > 1]
 
     # --- rule evaluation ---
     def iris_key(s, ev, rule):
@@ -235,6 +253,8 @@ def main():
                                   ride_id=gt_trips[tr["trip_id"]]))
     result = dict(service_day=DAY.isoformat(), transitous_trips=len(tt), iris_rides=len(rides), gt_sample=gt_sample,
                   gt_trips=len(gt_trips), gt_events=len(gt_events), trip_reject=dict(trip_reject),
+                  gt_pairs=gt_pairs, gt_unique_iris_rides=len(set(gt_trips.values())),
+                  gt_duplicate_iris_rides=duplicate_rides,
                   by_category=by_cat,
                   rules={"A_type+number+eva+planned": evaluate(("type", "number")),
                          "C_type+eva+planned(no number)": evaluate(("type",))})
