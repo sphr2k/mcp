@@ -1,6 +1,6 @@
 {
   "name": "dhl",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "private": true,
   "description": "Cloudflare Worker MCP server generated from OpenAPI spec for dhl",
   "type": "module",
