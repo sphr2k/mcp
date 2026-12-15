@@ -27,3 +27,16 @@ uv run specs/imtakt-research/live_benchmark.py 2026-12-11 2026-12-12 2026-12-13 
 
 Downloads are cached in `cache/` (gitignored): piebro HF parquet files
 (Dec 2024) and db-vendo-client traffic dumps @ `c228bffaa279`.
+
+## Counter-check capture, egress probe, D1 measurement
+
+```sh
+# disjoint station/corridor set (frozen rules and GT logic)
+cd specs/imtakt-research && CAPTURE_SET=holdout bun capture-live.mjs 2026-12-11 2026-12-12 2026-12-13 2026-12-14
+CAPTURE_SET=holdout uv run specs/imtakt-research/live_benchmark.py 2026-12-11 2026-12-12 2026-12-13 2026-12-14
+# -> results/live-benchmark-holdout.json
+
+# Temporary Cloudflare Worker probes (need `cf auth login`; replace <PROBE_KEY>, delete Worker/DB afterwards)
+#   egress-probe/  Vendo reachability from a Worker -> results/worker-egress-probe.json
+#   d1-spike/      remote D1 import (load.py) + in-Worker latency (worker.mjs) -> results/d1-remote-measurement.json
+```

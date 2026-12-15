@@ -1,0 +1,91 @@
+{
+  "note": "Remote D1 measurement 2026-12-15: synthetic one-month upper bound (604,800 aggregate rows, schema+indexing of agg_spike.sqlite), temporary DB and Worker deleted afterwards. Worker colo DUS, D1 primary WEUR/LHR. performance.now() in Workers has ms granularity.",
+  "import_": {
+    "rows_requested": 604800,
+    "rows_per_stmt": 100,
+    "stmts_per_call": 5,
+    "parallel": 6,
+    "calls": 1210,
+    "import_wall_s": 141.7,
+    "rows_per_s": 4270,
+    "call_p50_s": 0.65,
+    "call_p95_s": 0.95,
+    "index_build_s": 1.1,
+    "count": 604800
+  },
+  "db_size_bytes": 46227456,
+  "worker_latency_runs": [
+    {
+      "at": "2026-12-15T21:24:16.364Z",
+      "colo": "DUS",
+      "first_query_ms": 21,
+      "point": {
+        "n": 200,
+        "p50_ms": 20,
+        "p95_ms": 24,
+        "max_ms": 30
+      },
+      "station_all": {
+        "n": 100,
+        "p50_ms": 22,
+        "p95_ms": 34,
+        "max_ms": 52
+      },
+      "batch_of_6": {
+        "n": 50,
+        "p50_ms": 23,
+        "p95_ms": 27,
+        "max_ms": 30
+      },
+      "rows": 604800
+    },
+    {
+      "at": "2026-12-15T21:24:29.306Z",
+      "colo": "DUS",
+      "first_query_ms": 15,
+      "point": {
+        "n": 200,
+        "p50_ms": 20,
+        "p95_ms": 28,
+        "max_ms": 79
+      },
+      "station_all": {
+        "n": 100,
+        "p50_ms": 21,
+        "p95_ms": 27,
+        "max_ms": 35
+      },
+      "batch_of_6": {
+        "n": 50,
+        "p50_ms": 22,
+        "p95_ms": 26,
+        "max_ms": 27
+      },
+      "rows": 604800
+    },
+    {
+      "at": "2026-12-15T21:24:42.179Z",
+      "colo": "DUS",
+      "first_query_ms": 20,
+      "point": {
+        "n": 200,
+        "p50_ms": 22,
+        "p95_ms": 27,
+        "max_ms": 43
+      },
+      "station_all": {
+        "n": 100,
+        "p50_ms": 22,
+        "p95_ms": 25,
+        "max_ms": 31
+      },
+      "batch_of_6": {
+        "n": 50,
+        "p50_ms": 23,
+        "p95_ms": 26,
+        "max_ms": 28
+      },
+      "rows": 604800
+    }
+  ]
+}

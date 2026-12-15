@@ -33,6 +33,9 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 CACHE = ROOT / "cache"; RESULTS = ROOT / "results"
 CACHE.mkdir(exist_ok=True); RESULTS.mkdir(exist_ok=True)
+# CAPTURE_SET=holdout: evaluate the disjoint station/corridor capture (outputs get a -holdout infix)
+import os
+SET_SUFFIX = "" if os.environ.get("CAPTURE_SET", "dev") == "dev" else "-" + os.environ["CAPTURE_SET"]
 HF_API = "https://huggingface.co/api/datasets/piebro/deutsche-bahn-data"
 
 def fetch(url, dest):
@@ -45,7 +48,7 @@ def gtfs_type(pn):
     return {"ECE": "EC", "IC": "IC", "ICE": "ICE", "RE": "RE", "RB": "RB", "S": "S"}.get(pn)
 
 def load_transitous(day):
-    d = json.loads((RESULTS / f"live-capture-{day.isoformat()}.json").read_text())
+    d = json.loads((RESULTS / f"live-capture{SET_SUFFIX}-{day.isoformat()}.json").read_text())
     trips = []
     for tid, wrap in d["trips"].items():
         t = wrap.get("trip") or {}
@@ -424,7 +427,7 @@ def run_day(day, con):
                   by_category=by_cat,
                   rules={"A_type+number+eva+planned": evaluate(("type", "number")),
                          "C_type+eva+planned(no number)": evaluate(("type",))})
-    (RESULTS / f"live-benchmark-{day.isoformat()}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False, default=str))
+    (RESULTS / f"live-benchmark{SET_SUFFIX}-{day.isoformat()}.json").write_text(json.dumps(result, indent=1, ensure_ascii=False, default=str))
     return result
 
 def pool(results):
@@ -481,7 +484,7 @@ def main():
         except Exception as e: print("SKIP", day, type(e).__name__, e)
     if not results: raise SystemExit("no day evaluated")
     pooled = pool(results)
-    (RESULTS / "live-benchmark.json").write_text(json.dumps(pooled, indent=1, ensure_ascii=False, default=str))
+    (RESULTS / f"live-benchmark{SET_SUFFIX}.json").write_text(json.dumps(pooled, indent=1, ensure_ascii=False, default=str))
     print(json.dumps({k: pooled[k] for k in ("days", "gt_trips", "gt_events")}, ensure_ascii=False))
     for rule, rr in pooled["rules"].items():
         for split, v in rr.items():

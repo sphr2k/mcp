@@ -14,41 +14,97 @@ const client = createClient(
   "sphr2k-mcp-imtakt-research https://github.com/sphr2k/mcp",
 );
 const days = process.argv.slice(2).length ? process.argv.slice(2) : ["2026-12-14", "2026-12-15"];
-const stationQueries = [
-  "Frankfurt (Main) Hbf",
-  "Stuttgart Hbf",
-  "Mannheim Hbf",
-  "München Hbf",
-  "Hannover Hbf",
-  "Köln Hbf",
-  "Berlin Hbf",
-  "Hamburg Hbf",
-  "Nürnberg Hbf",
-  "Leipzig Hbf",
-  "Dortmund Hbf",
-  "Düsseldorf Hbf",
-  "Dresden Hbf",
-  "Würzburg Hbf",
-];
-// Corridors: Fernverkehr backbone (Nord-Süd, Ost-West, Rhein-Ruhr) plus regional runs.
-const corridors = [
-  ["Frankfurt (Main) Hbf", "Stuttgart Hbf"],
-  ["Frankfurt (Main) Hbf", "Mannheim Hbf"],
-  ["München Hbf", "Stuttgart Hbf"],
-  ["Hannover Hbf", "Frankfurt (Main) Hbf"],
-  ["Köln Hbf", "Frankfurt (Main) Hbf"],
-  ["Berlin Hbf", "Hamburg Hbf"],
-  ["Berlin Hbf", "Leipzig Hbf"],
-  ["Berlin Hbf", "Hannover Hbf"],
-  ["Hamburg Hbf", "Hannover Hbf"],
-  ["Nürnberg Hbf", "München Hbf"],
-  ["Nürnberg Hbf", "Würzburg Hbf"],
-  ["Würzburg Hbf", "Frankfurt (Main) Hbf"],
-  ["Köln Hbf", "Dortmund Hbf"],
-  ["Düsseldorf Hbf", "Köln Hbf"],
-  ["Leipzig Hbf", "Dresden Hbf"],
-  ["Leipzig Hbf", "Nürnberg Hbf"],
-];
+// CAPTURE_SET=holdout selects stations/corridors disjoint from the development set
+// (fresh counter-check after the ground truth and rules were frozen).
+const sets = {
+  dev: {
+    stations: [
+      "Frankfurt (Main) Hbf",
+      "Stuttgart Hbf",
+      "Mannheim Hbf",
+      "München Hbf",
+      "Hannover Hbf",
+      "Köln Hbf",
+      "Berlin Hbf",
+      "Hamburg Hbf",
+      "Nürnberg Hbf",
+      "Leipzig Hbf",
+      "Dortmund Hbf",
+      "Düsseldorf Hbf",
+      "Dresden Hbf",
+      "Würzburg Hbf",
+    ],
+    corridors: [
+      ["Frankfurt (Main) Hbf", "Stuttgart Hbf"],
+      ["Frankfurt (Main) Hbf", "Mannheim Hbf"],
+      ["München Hbf", "Stuttgart Hbf"],
+      ["Hannover Hbf", "Frankfurt (Main) Hbf"],
+      ["Köln Hbf", "Frankfurt (Main) Hbf"],
+      ["Berlin Hbf", "Hamburg Hbf"],
+      ["Berlin Hbf", "Leipzig Hbf"],
+      ["Berlin Hbf", "Hannover Hbf"],
+      ["Hamburg Hbf", "Hannover Hbf"],
+      ["Nürnberg Hbf", "München Hbf"],
+      ["Nürnberg Hbf", "Würzburg Hbf"],
+      ["Würzburg Hbf", "Frankfurt (Main) Hbf"],
+      ["Köln Hbf", "Dortmund Hbf"],
+      ["Düsseldorf Hbf", "Köln Hbf"],
+      ["Leipzig Hbf", "Dresden Hbf"],
+      ["Leipzig Hbf", "Nürnberg Hbf"],
+    ],
+  },
+  holdout: {
+    stations: [
+      "Bremen Hbf",
+      "Karlsruhe Hbf",
+      "Freiburg (Breisgau) Hbf",
+      "Essen Hbf",
+      "Münster (Westf) Hbf",
+      "Bielefeld Hbf",
+      "Erfurt Hbf",
+      "Augsburg Hbf",
+      "Ulm Hbf",
+      "Regensburg Hbf",
+      "Kiel Hbf",
+      "Koblenz Hbf",
+      "Mainz Hbf",
+      "Hamburg Hbf",
+      "Hannover Hbf",
+      "Köln Hbf",
+      "Dortmund Hbf",
+      "Stuttgart Hbf",
+      "München Hbf",
+      "Nürnberg Hbf",
+      "Mannheim Hbf",
+      "Leipzig Hbf",
+    ],
+    corridors: [
+      ["Bremen Hbf", "Hamburg Hbf"],
+      ["Bremen Hbf", "Hannover Hbf"],
+      ["Bremen Hbf", "Münster (Westf) Hbf"],
+      ["Essen Hbf", "Dortmund Hbf"],
+      ["Essen Hbf", "Köln Hbf"],
+      ["Münster (Westf) Hbf", "Dortmund Hbf"],
+      ["Bielefeld Hbf", "Hannover Hbf"],
+      ["Bielefeld Hbf", "Dortmund Hbf"],
+      ["Karlsruhe Hbf", "Mannheim Hbf"],
+      ["Karlsruhe Hbf", "Stuttgart Hbf"],
+      ["Freiburg (Breisgau) Hbf", "Karlsruhe Hbf"],
+      ["Mainz Hbf", "Koblenz Hbf"],
+      ["Koblenz Hbf", "Köln Hbf"],
+      ["Augsburg Hbf", "München Hbf"],
+      ["Ulm Hbf", "Stuttgart Hbf"],
+      ["Ulm Hbf", "Augsburg Hbf"],
+      ["Regensburg Hbf", "Nürnberg Hbf"],
+      ["Erfurt Hbf", "Leipzig Hbf"],
+      ["Erfurt Hbf", "Nürnberg Hbf"],
+      ["Kiel Hbf", "Hamburg Hbf"],
+    ],
+  },
+};
+const setName = process.env.CAPTURE_SET || "dev";
+const stationQueries = sets[setName].stations;
+const corridors = sets[setName].corridors;
 const journeyTimes = ["06:00", "09:30", "13:00", "16:30"];
 const journeySpecs = corridors.flatMap(([from, to]) => [
   ...journeyTimes.map((hm) => [from, to, hm]),
@@ -206,7 +262,10 @@ for (const day of days) {
   };
   mkdirSync(new URL("./results", import.meta.url), { recursive: true });
   writeFileSync(
-    new URL(`./results/live-capture-${day}.json`, import.meta.url),
+    new URL(
+      `./results/live-capture${setName === "dev" ? "" : "-" + setName}-${day}.json`,
+      import.meta.url,
+    ),
     JSON.stringify(out, null, 1),
   );
   console.log(
