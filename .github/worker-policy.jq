@@ -1,6 +1,6 @@
-# The caller supplies the pinned Shared CI revision. The release that is promoted now was qualified by the
-# previous pin, and promote verifies it first; drop an entry here once a release at the newer pin is promoted.
-def pins: [$ci, "86e0e8481190152d1a86213836418253103d5b5a"];
+# The caller supplies the pinned Shared CI revision. When it moves, list the previous pin as well for one
+# release: promote verifies the currently promoted release first.
+def pins: [$ci];
 {
   qualifiers: {"sphr2k/ci/.github/workflows/qualify-continuous.yml": pins},
   components: (
