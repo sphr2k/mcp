@@ -155,39 +155,6 @@ function descendants(root: Obj, key: string): Obj[] {
   walk(root);
   return out;
 }
-const notOperated = (e: unknown) => obj(e).reason === "not_in_operator_board";
-// Runs the operator does not run at all are removed, not shown as cancelled:
-// departures, and journeys or options with such a leg. A parallel optionIds
-// list loses the same entries.
-function dropNotOperated(root: Obj): number {
-  let removed = 0;
-  function walk(node: Obj) {
-    for (const key of ["departures", "journeys", "options"]) {
-      const list = node[key];
-      if (!Array.isArray(list)) continue;
-      const keep = list.map((x) => {
-        const e = obj(obj(x).enrichment);
-        return !(notOperated(e) || arr(e.legs).some(notOperated));
-      });
-      const kept = keep.filter(Boolean).length;
-      if (kept === list.length) continue;
-      removed += list.length - kept;
-      node[key] = list.filter((_, i) => keep[i]);
-      if (
-        key === "journeys" &&
-        Array.isArray(node.optionIds) &&
-        node.optionIds.length === list.length
-      )
-        node.optionIds = node.optionIds.filter((_, i) => keep[i]);
-    }
-    for (const v of Object.values(node)) {
-      if (Array.isArray(v)) v.forEach((x) => walk(obj(x)));
-      else if (v && typeof v === "object") walk(obj(v));
-    }
-  }
-  walk(root);
-  return removed;
-}
 export class Enricher {
   private remaining = 42;
   private readonly started = performance.now();
@@ -233,7 +200,7 @@ export class Enricher {
     const v = operatorVerdict(board, line, mode, planned, direction);
     if (v.status === "unknown") return null;
     // SWB drops a run from the board once it has left, and ImTakt's own
-    // realtime proves a run is operated: never remove those.
+    // realtime proves a run is operated: never mark those as not operated.
     if (
       v.status === "cancelled" &&
       v.reason === "not_in_operator_board" &&
@@ -768,9 +735,6 @@ export class Enricher {
     if (op === "plan" || op === "show") await this.plan(data, args, op);
     else if (op === "follow") await this.follow(data, args);
     else if (op === "status") await this.status(data, args);
-    const removed = dropNotOperated(data);
-    if (removed)
-      data.operatorFiltered = { source: "swb", reason: "not_in_operator_board", removed };
     return data;
   }
 }

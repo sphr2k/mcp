@@ -550,7 +550,7 @@ const swbRow = (line: string, time: number, extra: Record<string, unknown> = {})
   ...extra,
 });
 const running = { ...departure, cancelled: false };
-test("a tram or bus run missing from the SWB board inside its time range is removed", async () => {
+test("a tram or bus run missing from the SWB board inside its time range is cancelled", async () => {
   for (const mode of ["tram", "bus"]) {
     const kind = mode === "tram" ? "Strassenbahn" : "Bus";
     const row = (name: string, t: number) => swbRow(name, t, { line: { name, type: kind } });
@@ -573,19 +573,21 @@ test("a tram or bus run missing from the SWB board inside its time range is remo
       },
     });
     const data = await call(proxy, "status", { view: "full" });
-    expect(data.departures).toHaveLength(1);
+    expect(data.departures).toHaveLength(2);
     expect(data.departures[0]).toMatchObject({
       line: { name: "16" },
+      operationalStatus: "realtime",
       enrichment: { source: "swb" },
     });
-    expect(data.operatorFiltered).toEqual({
-      source: "swb",
-      reason: "not_in_operator_board",
-      removed: 1,
+    expect(data.departures[1]).toMatchObject({
+      line: { name: "63" },
+      cancelled: true,
+      operationalStatus: "cancelled",
+      enrichment: { source: "swb", reason: "not_in_operator_board" },
     });
   }
 });
-test("a run is kept when the board lacks its product, or its bus line entirely", async () => {
+test("a run stays undecided when the board lacks its product, or its bus line entirely", async () => {
   const bus = {
     ...fullStatus,
     departures: [{ ...fullStatus.departures[0], line: { name: "554", mode: "bus" } }],
@@ -601,7 +603,9 @@ test("a run is kept when the board lacks its product, or its bus line entirely",
       ],
     },
   });
-  expect((await call(busProxy, "status", { view: "full" })).departures).toHaveLength(1);
+  expect((await call(busProxy, "status", { view: "full" })).departures[0].enrichment.source).toBe(
+    "oepnv.live",
+  );
   const { proxy } = mock({
     original: fullStatus,
     departures: [running],
@@ -649,21 +653,24 @@ test("SWB outside the board range, unmatched stop or down falls back to ÖPNV.li
     });
   }
 });
-test("journeys and compact options riding a run SWB does not operate are removed", async () => {
+test("journeys and compact options riding a run SWB does not operate are unusable", async () => {
   const board = { search: [swbStop], board: [swbRow("16", dep - 60), swbRow("16", dep + 60)] };
   const full = await call(
     mock({ original: fullPlan, departures: [running], swb: board }).proxy,
     "plan",
     { view: "full" },
   );
-  expect(full.journeys).toEqual([]);
-  expect(full.optionIds).toEqual([]);
-  expect(full.operatorFiltered.removed).toBe(1);
+  expect(full.journeys[0]).toMatchObject({
+    usable: false,
+    cancelled: true,
+    operationalStatus: "cancelled",
+    enrichment: { legs: [{ source: "swb", reason: "not_in_operator_board" }] },
+  });
   const compact = await call(mock({ departures: [running], swb: board }).proxy, "plan", {
     from: a.name,
     to: b.name,
   });
-  expect(compact.options).toEqual([]);
+  expect(compact.options[0]).toMatchObject({ usable: false, operationalStatus: "cancelled" });
 });
 test("a run SWB flags as cancelled stays, marked cancelled", async () => {
   const { proxy } = mock({
@@ -678,7 +685,7 @@ test("a run SWB flags as cancelled stays, marked cancelled", async () => {
     enrichment: { legs: [{ source: "swb", reason: "operator_cancelled" }] },
   });
 });
-test("a run ImTakt reports in realtime, or one leaving now, is never removed", async () => {
+test("a run ImTakt reports in realtime, or one leaving now, is not marked not operated", async () => {
   for (const departure of [
     { ...fullStatus.departures[0], realTime: true },
     { ...fullStatus.departures[0], plannedTime: iso(now + 30) },
@@ -689,7 +696,6 @@ test("a run ImTakt reports in realtime, or one leaving now, is never removed", a
       swb: { search: [swbStop], board: [swbRow("16", now - 300), swbRow("16", dep + 600)] },
     });
     const data = await call(proxy, "status", { view: "full" });
-    expect(data.departures).toHaveLength(1);
-    expect(data.operatorFiltered).toBeUndefined();
+    expect(data.departures[0].operationalStatus).not.toBe("cancelled");
   }
 });
