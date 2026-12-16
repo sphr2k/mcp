@@ -2,8 +2,8 @@ import { z } from "zod";
 import { distance, type ResolveInput } from "./netnou";
 
 // The station index from pipelines/stations (DELFI zHV), uploaded to R2 by
-// infra: `current.json` names the build, `<build>/index.json` locates each
-// 0.1° tile in `<build>/pack.bin`. ImTakt station names are DELFI's own, so
+// its workflow under `index/`: `current.json` names the build,
+// `<build>/index.json` locates each 0.1° tile in `<build>/pack.bin`. ImTakt station names are DELFI's own, so
 // the same name nearby identifies a station's DHID.
 export type Bucket = {
   get(
@@ -39,6 +39,7 @@ export class StationIndex {
     private readonly clock: () => number = Date.now,
   ) {}
   private async text(key: string, range?: { offset: number; length: number }) {
+    key = "index/" + key;
     const object = await this.bucket.get(key, range ? { range } : undefined);
     if (!object) throw new Error(`station index object missing: ${key}`);
     return object.text();
