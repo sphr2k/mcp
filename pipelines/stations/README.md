@@ -29,10 +29,11 @@ uv run python -m stations --out build/out
    concatenated) and `index.json` (build, sources and each 0.1° tile's offset
    and length in the pack); the contract is in `stations/tiles.py`. The build
    ID is the pack's hash, so an unchanged input produces the same build.
-4. **Release (`.github/workflows/stations.yml`, main only).** Weekly and on
-   changes, a new build becomes the GitHub release `stations-<build>`. infra
-   pins a release, verifies its hash and uploads it to the R2 bucket imtakt-plus
-   reads.
+4. **Upload (`.github/workflows/stations.yml`, main only).** Weekly and on
+   dispatch, a new build is uploaded to the R2 bucket `mcp-stations` with a
+   Forge lease limited to that bucket: `<build>/pack.bin`, `<build>/index.json`,
+   then `current.json`, which imtakt-plus reads to find the build. An unchanged
+   build uploads nothing.
 
 Add a source as another dlt resource plus a staging model, and join it in
 `stations`.
