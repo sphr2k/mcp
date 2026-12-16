@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import zipfile
@@ -7,7 +8,7 @@ import duckdb
 
 from stations.publish import publish
 from stations.sources import gtfs_stop_rows, zhv_rows
-from stations.tiles import TILE_DEGREES, tile_of, tile_path
+from stations.tiles import TILE_DEGREES, tile_key, tile_of
 
 
 def zip_with(path: Path, name: str, text: str, encoding: str = "utf-8") -> Path:
@@ -23,7 +24,7 @@ def test_tile_contract_matches_the_worker_formula():
     assert tile_of(50.93577, 6.947678) == (509, 69)
     assert tile_of(50.9, 7.0) == (508, 70)
     assert tile_of(-0.05, -0.05) == (-1, -1)
-    assert tile_path("b", 509, 69) == "b/tiles/509/69.json"
+    assert tile_key(509, 69) == "509/69"
 
 
 def test_zhv_keeps_stations_and_parses_decimal_commas(tmp_path):
@@ -64,7 +65,7 @@ def test_gtfs_stops(tmp_path):
     ]
 
 
-def test_publish_writes_tiles_and_a_manifest_naming_its_sources(tmp_path):
+def test_publish_writes_a_pack_whose_index_locates_each_tile(tmp_path):
     db = tmp_path / "s.duckdb"
     with duckdb.connect(str(db)) as con:
         con.execute("create schema raw")
@@ -79,10 +80,13 @@ def test_publish_writes_tiles_and_a_manifest_naming_its_sources(tmp_path):
             " 'm' as last_modified, 1 as bytes, 'h' as sha256, now() as fetched_at"
         )
     out = tmp_path / "out"
-    manifest = publish(db, out)
-    assert manifest["stations"] == 2 and manifest["tiles"] == 2
-    assert json.loads((out / "manifest.json").read_text())["sources"][0]["sha256"] == "h"
-    tile = json.loads((out / tile_path(manifest["build"], 509, 69)).read_text())
+    index = publish(db, out)
+    assert index["stations"] == 2 and len(index["tiles"]) == 2
+    assert json.loads((out / "index.json").read_text())["sources"][0]["sha256"] == "h"
+    pack = (out / "pack.bin").read_bytes()
+    assert index["pack"] == {"bytes": len(pack), "sha256": hashlib.sha256(pack).hexdigest()}
+    offset, length = index["tiles"]["509/69"]
+    tile = json.loads(pack[offset : offset + length])
     assert tile == [["de:05315:11111", "Köln Neumarkt", 50.93577, 6.947678]]
-    # Same content, same build id: an unchanged input publishes nothing new.
-    assert publish(db, tmp_path / "again")["build"] == manifest["build"]
+    # Same content, same build: an unchanged input produces the same build.
+    assert publish(db, tmp_path / "again")["build"] == index["build"]

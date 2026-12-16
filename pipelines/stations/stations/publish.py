@@ -1,4 +1,4 @@
-"""Write the `stations` model as tiles plus a manifest into a directory."""
+"""Write the `stations` model as a pack plus its index (see tiles.py)."""
 
 import datetime as dt
 import hashlib
@@ -8,7 +8,7 @@ from pathlib import Path
 
 import duckdb
 
-from .tiles import FORMAT, TILE_DEGREES, tile_of, tile_path
+from .tiles import FORMAT, TILE_DEGREES, tile_key, tile_of
 
 
 def publish(database: Path, out: Path) -> dict:
@@ -23,28 +23,30 @@ def publish(database: Path, out: Path) -> dict:
     tiles: dict[tuple[int, int], list] = defaultdict(list)
     for dhid, name, lat, lon in rows:
         tiles[tile_of(lat, lon)].append([dhid, name, round(lat, 6), round(lon, 6)])
-    # The build id is the content hash, so an unchanged input republishes nothing new.
-    content = hashlib.sha256(
-        json.dumps(sorted(tiles.items()), ensure_ascii=False).encode()
-    ).hexdigest()
-    build = content[:16]
-    for (i, j), entries in tiles.items():
-        path = out / tile_path(build, i, j)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(json.dumps(entries, ensure_ascii=False, separators=(",", ":")))
-    manifest = {
+    pack = bytearray()
+    offsets = {}
+    for (i, j) in sorted(tiles):
+        text = json.dumps(tiles[(i, j)], ensure_ascii=False, separators=(",", ":")).encode()
+        offsets[tile_key(i, j)] = [len(pack), len(text)]
+        pack += text
+    digest = hashlib.sha256(pack).hexdigest()
+    # The build id is the pack's hash, so an unchanged input produces the same build.
+    index = {
         "format": FORMAT,
-        "build": build,
+        "build": digest[:16],
         "tileDegrees": TILE_DEGREES,
         "stations": len(rows),
-        "tiles": len(tiles),
+        "pack": {"bytes": len(pack), "sha256": digest},
         "generatedAt": dt.datetime.now(dt.UTC).isoformat(timespec="seconds"),
         "sources": [
             dict(zip(["dataset", "url", "lastModified", "bytes", "sha256", "fetchedAt"], f))
             for f in files
         ],
+        "tiles": offsets,
     }
-    (out / "manifest.json").write_text(
-        json.dumps(manifest, ensure_ascii=False, indent=1, default=str)
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "pack.bin").write_bytes(pack)
+    (out / "index.json").write_text(
+        json.dumps(index, ensure_ascii=False, separators=(",", ":"), default=str)
     )
-    return manifest
+    return index

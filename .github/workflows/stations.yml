@@ -1,12 +1,20 @@
 name: Stations pipeline
 # Builds the station index for imtakt-plus: dlt loads the zHV and the VRS GTFS
-# stops into DuckDB, dbt models and tests them, and the publish step writes
-# tiles plus a manifest. Publishing to R2 follows once the bucket exists.
+# stops into DuckDB, dbt models and tests them, and the publish step writes a
+# pack plus its index. On main, a new build becomes the GitHub release
+# stations-<build>; infra pins it and uploads it to R2.
 on:
   pull_request:
     paths:
       - pipelines/stations/**
       - .github/workflows/stations.yml
+  push:
+    branches: [main]
+    paths:
+      - pipelines/stations/**
+      - .github/workflows/stations.yml
+  schedule:
+    - cron: "17 2 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -33,6 +41,36 @@ jobs:
       - run: uv run python -m stations --out build/out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: stations-tiles
+          name: stations-pack
           path: pipelines/stations/build/out
           retention-days: 7
+
+  release:
+    needs: build
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: stations-pack
+          path: out
+      - name: Release a new build
+        working-directory: out
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          build=$(jq -er '.build | select(test("^[0-9a-f]{16}$"))' index.json)
+          tag="stations-$build"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "$tag exists; the inputs did not change."
+            exit 0
+          fi
+          jq -r '"Station index \(.build): \(.stations) stations.\n\nSources:\n" +
+            ([.sources[] | "- \(.dataset): \(.url) (\(.lastModified), sha256 \(.sha256))"] | join("\n"))' \
+            index.json > notes.md
+          gh release create "$tag" pack.bin index.json --target "$GITHUB_SHA" \
+            --title "$tag" --notes-file notes.md --latest=false
