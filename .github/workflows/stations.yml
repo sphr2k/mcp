@@ -75,7 +75,7 @@ jobs:
           identity = call(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=forge-cloudflare-r2",
                           os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"])["value"]
           lease = call(os.environ["FORGE_ORIGIN"] + "/v1/sts/cloudflare/r2", identity, {
-              "account": os.environ["ACCOUNT"], "ttl_seconds": 900,
+              "account": os.environ["ACCOUNT"], "ttl_seconds": 300,
               "r2": {"bucket": "mcp-stations", "prefix": "", "actions": ["HeadObject", "GetObject", "PutObject"]}})
           names = {"access_key_id": "AWS_ACCESS_KEY_ID", "secret_access_key": "AWS_SECRET_ACCESS_KEY",
                    "session_token": "AWS_SESSION_TOKEN"}
