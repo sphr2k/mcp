@@ -177,6 +177,7 @@ type Scenario = {
   useSse?: boolean;
   responseStatus?: number;
   wrongStation?: boolean;
+  swb?: { search?: unknown[]; board?: unknown[]; down?: boolean };
 };
 function mock(s: Scenario = {}) {
   const calls: string[] = [];
@@ -217,6 +218,13 @@ function mock(s: Scenario = {}) {
       }
       if (u.pathname === "/v1/follow") return Response.json(s.full ?? fullFollow);
       throw new Error("unexpected ImTakt request");
+    }
+    if (u.hostname === "swb-mobil.de") {
+      if (!s.swb || s.swb.down) throw new Error("SWB unavailable");
+      if (u.pathname === "/api/v1/search/tlnp") return Response.json({ data: s.swb.search ?? [] });
+      if (u.pathname === "/api/v1/stationboards/ass/61208")
+        return Response.json({ data: s.swb.board ?? [] });
+      throw new Error("unexpected SWB request");
     }
     if (s.fail) throw new Error("upstream unavailable");
     if (u.pathname === "/api/search") return Response.json(index, { headers: { ETag: '"1"' } });
@@ -523,5 +531,81 @@ test("upstream calls use redirect modes the Workers runtime accepts and refuse r
   expect(await res.json()).toMatchObject({
     id: 7,
     error: { message: "ImTakt upstream unavailable" },
+  });
+});
+
+const swbStop = {
+  type: "stop",
+  title: "Bonn, Bundesrechnungshof/ Auswärtiges Amt",
+  jp_id: "61208",
+  centerx: 7.1112133,
+  centery: 50.7261895,
+};
+const swbRow = (line: string, time: number, extra: Record<string, unknown> = {}) => ({
+  time,
+  realtime: time,
+  cancelled: false,
+  headsign: "Bad Godesberg",
+  line: { name: line, type: "Strassenbahn" },
+  ...extra,
+});
+const running = { ...departure, cancelled: false };
+test("a tram run missing from the SWB board inside its time range is cancelled", async () => {
+  const { proxy } = mock({
+    original: fullStatus,
+    departures: [running],
+    swb: { search: [swbStop], board: [swbRow("16", dep - 300), swbRow("16", dep + 300)] },
+  });
+  const data = await call(proxy, "status", { view: "full" });
+  expect(data.departures[0]).toMatchObject({
+    cancelled: true,
+    operationalStatus: "cancelled",
+    enrichment: { source: "swb", status: "cancelled", reason: "not_in_operator_board" },
+  });
+});
+test("SWB cancellation flag and SWB delay decide over ÖPNV.live", async () => {
+  for (const [row, status] of [
+    [swbRow("63", dep, { cancelled: true }), "cancelled"],
+    [swbRow("63", dep, { realtime: dep + 120 }), "realtime"],
+  ] as const) {
+    const { proxy } = mock({
+      original: fullStatus,
+      departures: [running],
+      swb: { search: [swbStop], board: [row] },
+    });
+    const data = await call(proxy, "status", { view: "full" });
+    expect(data.departures[0]).toMatchObject({
+      operationalStatus: status,
+      enrichment: { source: "swb" },
+    });
+    if (status === "realtime") expect(data.departures[0].effectiveDelayMinutes).toBe(2);
+  }
+});
+test("SWB outside the board range, unmatched stop or down falls back to ÖPNV.live", async () => {
+  for (const swb of [
+    { search: [swbStop], board: [swbRow("16", dep + 60), swbRow("16", dep + 600)] },
+    { search: [{ ...swbStop, title: "Bonn, Colmantstraße/ Hbf" }], board: [] },
+    { down: true },
+  ]) {
+    const { proxy } = mock({ original: fullStatus, departures: [running], swb });
+    const data = await call(proxy, "status", { view: "full" });
+    expect(data.departures[0]).toMatchObject({
+      operationalStatus: "unknown",
+      enrichment: { source: "oepnv.live" },
+    });
+  }
+});
+test("a plan leg on a run SWB does not operate makes the journey unusable", async () => {
+  const { proxy } = mock({
+    original: fullPlan,
+    departures: [running],
+    swb: { search: [swbStop], board: [swbRow("16", dep - 60), swbRow("16", dep + 60)] },
+  });
+  const data = await call(proxy, "plan", { view: "full" });
+  expect(data.journeys[0]).toMatchObject({
+    usable: false,
+    cancelled: true,
+    operationalStatus: "cancelled",
+    enrichment: { legs: [{ source: "swb", reason: "not_in_operator_board" }] },
   });
 });

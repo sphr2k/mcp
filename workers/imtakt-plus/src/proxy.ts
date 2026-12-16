@@ -1,5 +1,6 @@
 import { Enricher, type ImtaktCall } from "./enrichment";
 import { Netnou, defaultUpstream, type Fetcher } from "./netnou";
+import { Swb, defaultSwb } from "./swb";
 type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj =>
   x && typeof x === "object" && !Array.isArray(x) ? (x as Obj) : {};
@@ -63,13 +64,16 @@ function enrichFailure(data: Obj, reason: string) {
 }
 export class ImtaktProxy {
   private netnou: Netnou;
+  private swb: Swb;
   constructor(
     private imtakt = defaultImtakt,
     oepnv = defaultUpstream,
     private fetcher: Fetcher = (url, init) => fetch(url, init),
     private clock: () => number = Date.now,
+    swb = defaultSwb,
   ) {
     this.netnou = new Netnou(oepnv, fetcher, clock);
+    this.swb = new Swb(swb, fetcher);
   }
   private details: ImtaktCall = async (operation, args) => {
     const response = await this.fetcher(new URL("/v1/" + operation, this.imtakt), {
@@ -155,7 +159,7 @@ export class ImtaktProxy {
           if (typeof t.name === "string" && OPERATIONS.has(t.name.slice(7)))
             t.description =
               String(t.description ?? "") +
-              " Includes automatic ÖPNV.live operational enrichment. Exclude cancelled/usable=false journeys; unknown means not verified, not confirmed. ImTakt prediction and risk scores remain original.";
+              " Includes automatic operational enrichment from ÖPNV.live and, around Bonn, the SWB operator board; runs SWB does not operate are marked cancelled. Exclude cancelled/usable=false journeys; unknown means not verified, not confirmed. ImTakt prediction and risk scores remain original.";
         }
       return jsonRpc(rpc, accept, response.status, outgoing);
     }
@@ -179,7 +183,7 @@ export class ImtaktProxy {
     const original = obj(result.structuredContent);
     let enriched: Obj;
     try {
-      enriched = await new Enricher(this.netnou, this.details, this.clock).enrich(
+      enriched = await new Enricher(this.netnou, this.details, this.clock, this.swb).enrich(
         op,
         structuredClone(original),
         obj(obj(message.params).arguments),

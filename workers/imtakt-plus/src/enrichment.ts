@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Netnou, compatible, normalizedName, distance, type ResolveInput } from "./netnou";
+import { type Swb, operatorVerdict, type SwbBoard } from "./swb";
 
 // All caches and I/O budgets here are request-scoped. The station index alone
 // is cached across requests by Netnou.
@@ -35,6 +36,7 @@ const localModes = [
 ];
 type Evidence = {
   status: "unknown" | "cancelled" | "realtime";
+  source?: string;
   reason?: string;
   tripId?: string;
   delaySeconds?: number | null;
@@ -118,8 +120,8 @@ function addEvidence(target: Obj, e: Evidence) {
     delayMinutes: target.delayMinutes ?? null,
   };
   target.enrichment = {
-    source: e.reason === "imtakt_cancelled" ? "imtakt" : "oepnv.live",
     ...e,
+    source: e.source ?? (e.reason === "imtakt_cancelled" ? "imtakt" : "oepnv.live"),
     original,
   };
   target.operationalStatus =
@@ -160,12 +162,46 @@ export class Enricher {
   private trips = new Map<string, Promise<Trip | null>>();
   private details = new Map<string, Promise<Obj | null>>();
   private mappings = new Map<string, Promise<Awaited<ReturnType<Netnou["find"]>> | null>>();
+  private swbBoards = new Map<string, Promise<SwbBoard | null>>();
   private fresh?: Promise<number | null>;
   constructor(
     private netnou: Netnou,
     private imtakt: ImtaktCall,
     private now: () => number = Date.now,
+    private swb?: Swb,
   ) {}
+  private swbBoard(p: ResolveInput) {
+    const swb = this.swb;
+    if (!swb || !swb.covers(p)) return Promise.resolve(null);
+    const key = JSON.stringify(p);
+    let task = this.swbBoards.get(key);
+    if (!task) {
+      task = this.budget(async () => {
+        const stop = await swb.stop(p);
+        return stop ? swb.board(stop) : null;
+      });
+      this.swbBoards.set(key, task);
+    }
+    return task;
+  }
+  // The operator's own board decides cancellations and delays where it has
+  // them; anything it cannot decide falls through to ÖPNV.live.
+  private async operator(
+    p: ResolveInput,
+    line: string,
+    mode: string,
+    planned: number,
+  ): Promise<Evidence | null> {
+    if (!line || !["tram", "bus"].includes(mode)) return null;
+    const board = await this.swbBoard(p);
+    if (!board) return null;
+    const v = operatorVerdict(board, line, mode, planned);
+    if (v.status === "unknown") return null;
+    const asOf = new Date(this.now()).toISOString();
+    return v.status === "cancelled"
+      ? { status: "cancelled", source: "swb", reason: v.reason, asOf, scope: "stop" }
+      : { status: "realtime", source: "swb", delaySeconds: v.delaySeconds, asOf, scope: "stop" };
+  }
   private async budget<T>(fn: () => Promise<T>): Promise<T | null> {
     if (this.remaining-- <= 0 || performance.now() - this.started > 20000) return null;
     try {
@@ -319,6 +355,8 @@ export class Enricher {
       a = epoch(l.plannedArrival);
     if (!origin || !dest || dep === null || a === null)
       return unknown("missing_scheduled_leg_identity");
+    const operator = await this.operator(origin, line, mode, dep);
+    if (operator) return operator;
     const b = await this.board(origin);
     if (!b) return unknown("station_unmatched_or_upstream_unavailable");
     const d = unique(this.candidates(b, line, mode, dep));
@@ -653,6 +691,11 @@ export class Enricher {
         const t = epoch(f.plannedTime),
           line = lineName(f.line),
           direction = str(f.direction);
+        const operator = t !== null ? await this.operator(station, line, lineMode(f), t) : null;
+        if (operator) {
+          addEvidence(row, operator);
+          continue;
+        }
         const d =
           b && t !== null && direction
             ? unique(this.candidates(b, line, lineMode(f), t, direction))
