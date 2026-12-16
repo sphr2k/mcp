@@ -77,7 +77,8 @@ export class ImtaktProxy {
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify(args),
       signal: AbortSignal.timeout(12000),
-      redirect: "error",
+      // Workers reject redirect: "error"; a redirect stays unfollowed and fails below.
+      redirect: "manual",
     });
     if (!response.ok) throw new Error("ImTakt detail unavailable");
     const result = obj(await response.json());
@@ -106,9 +107,11 @@ export class ImtaktProxy {
         method: request.method,
         headers,
         body,
-        redirect: "error",
+        // Workers reject redirect: "error"; never follow one to another origin.
+        redirect: "manual",
         ...(request.method === "POST" ? { signal: AbortSignal.timeout(25000) } : {}),
       });
+      if (response.status >= 300 && response.status < 400) throw new Error("redirect");
     } catch {
       return jsonRpc(
         {
