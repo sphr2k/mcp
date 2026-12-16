@@ -1,5 +1,5 @@
 {
-  "name": "@homelab/oepnv-live-mcp-worker",
+  "name": "@homelab/imtakt-plus-mcp-worker",
   "version": "0.1.0",
   "private": true,
   "type": "module",

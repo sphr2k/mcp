@@ -4,7 +4,7 @@ def pins: [$ci];
 {
   qualifiers: {"sphr2k/ci/.github/workflows/qualify-continuous.yml": pins},
   components: (
-    ["bring", "dhl", "gmail-filters", "imtakt", "nextbike", "offers", "offers-python", "pocket-casts", "skills"]
+    ["bring", "dhl", "gmail-filters", "imtakt-plus", "nextbike", "offers", "offers-python", "pocket-casts", "skills"]
     | map({key: ., value: {
         kind: "oci",
         vulnerabilityScan: "off",

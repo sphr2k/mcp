@@ -20,4 +20,4 @@ Data attribution: [GTFS.de](https://gtfs.de/) and [DELFI](https://www.delfi.de/)
 
 ## Validation and rollout
 
-Run `bun install --frozen-lockfile && bun test` from this directory. The repository build/release component is named `imtakt`, retaining the existing Portal server ID. Production must switch the existing external ImTakt server to this managed Worker using the private infra configuration, not register a second competing server. Production membership, access settings and deployment remain separate from this source change. Validate live memory, freshness, cancellation evidence, the full tool inventory and rollback to the original external endpoint before accepting the migration.
+Run `bun install --frozen-lockfile && bun test` from this directory. The build/release component and Worker are named `imtakt-plus`. Production registers it as a separate Portal server `imtakt-plus` next to the unchanged external `imtakt` server, because Cloudflare cannot change an existing server's hostname or auth type in place. Portal membership, access settings and deployment live in the private infra configuration. Rollback switches Portal membership back to `imtakt`.

@@ -496,3 +496,32 @@ test("one cancelled ride makes a journey with multiple rides unusable", async ()
   expect(data.journeys[0].legs[0].operationalStatus).toBe("unknown");
   expect(data.journeys[0].legs[2].operationalStatus).toBe("cancelled");
 });
+test("upstream calls use redirect modes the Workers runtime accepts and refuse redirects", async () => {
+  const seen: (RequestRedirect | undefined)[] = [];
+  const fetcher: Fetcher = async (_url, init) => {
+    seen.push(init?.redirect);
+    // The Workers runtime throws on anything but "follow" or "manual".
+    if (init?.redirect !== "follow" && init?.redirect !== "manual")
+      throw new TypeError("Invalid redirect value");
+    return new Response(null, { status: 302, headers: { location: "https://login.example/" } });
+  };
+  const proxy = new ImtaktProxy(
+    "https://imtakt.test",
+    "https://netnou.test",
+    fetcher,
+    () => now * 1000,
+  );
+  const res = await proxy.handle(
+    new Request("https://worker.test/mcp", {
+      method: "POST",
+      headers: { accept: "application/json", "content-type": "application/json" },
+      body: JSON.stringify({ jsonrpc: "2.0", id: 7, method: "tools/list", params: {} }),
+    }),
+  );
+  expect(seen).toEqual(["manual"]);
+  expect(res.status).toBe(502);
+  expect(await res.json()).toMatchObject({
+    id: 7,
+    error: { message: "ImTakt upstream unavailable" },
+  });
+});
