@@ -1,4 +1,4 @@
-"""Run the station pipeline: extract and load (dlt), transform and test (dbt), publish tiles.
+"""Run the station pipeline: extract and load (dlt), transform and test (dbt), publish the pack.
 
     uv run python -m stations --out build
 """
@@ -48,7 +48,7 @@ def main() -> None:
         env={**os.environ, **env_vars},
     )
     manifest = publish(args.database, args.out)
-    json.dump({k: manifest[k] for k in ("build", "stations", "tiles")}, sys.stdout)
+    json.dump({"build": manifest["build"], "stations": manifest["stations"], "tiles": len(manifest["tiles"])}, sys.stdout)
     print()
 
 

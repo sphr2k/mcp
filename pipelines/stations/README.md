@@ -25,9 +25,14 @@ uv run python -m stations --out build/out
    The tests stop the run before publishing on duplicate IDs, coordinates
    outside Germany, fewer than 95 % of VRS feed stations found in the zHV or a
    truncated zHV.
-3. **Publish (`stations/publish.py`).** Writes `manifest.json` and one JSON
-   tile per 0.1° cell; the contract is in `stations/tiles.py`. The build ID is
-   the content hash, so an unchanged input produces the same build.
+3. **Publish (`stations/publish.py`).** Writes `pack.bin` (all tiles' JSON,
+   concatenated) and `index.json` (build, sources and each 0.1° tile's offset
+   and length in the pack); the contract is in `stations/tiles.py`. The build
+   ID is the pack's hash, so an unchanged input produces the same build.
+4. **Release (`.github/workflows/stations.yml`, main only).** Weekly and on
+   changes, a new build becomes the GitHub release `stations-<build>`. infra
+   pins a release, verifies its hash and uploads it to the R2 bucket imtakt-plus
+   reads.
 
 Add a source as another dlt resource plus a staging model, and join it in
 `stations`.
