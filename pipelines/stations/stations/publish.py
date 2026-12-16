@@ -14,15 +14,15 @@ from .tiles import FORMAT, TILE_DEGREES, tile_of, tile_path
 def publish(database: Path, out: Path) -> dict:
     with duckdb.connect(str(database), read_only=True) as db:
         rows = db.execute(
-            "select dhid, name, lat::double, lon::double, vrs_number from main.stations order by dhid"
+            "select dhid, name, lat::double, lon::double from main.stations order by dhid"
         ).fetchall()
         files = db.execute(
             "select dataset, url, last_modified, bytes, sha256, fetched_at"
             " from raw.source_files order by dataset"
         ).fetchall()
     tiles: dict[tuple[int, int], list] = defaultdict(list)
-    for dhid, name, lat, lon, vrs in rows:
-        tiles[tile_of(lat, lon)].append([dhid, name, round(lat, 6), round(lon, 6), vrs])
+    for dhid, name, lat, lon in rows:
+        tiles[tile_of(lat, lon)].append([dhid, name, round(lat, 6), round(lon, 6)])
     # The build id is the content hash, so an unchanged input republishes nothing new.
     content = hashlib.sha256(
         json.dumps(sorted(tiles.items()), ensure_ascii=False).encode()

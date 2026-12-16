@@ -70,9 +70,9 @@ def test_publish_writes_tiles_and_a_manifest_naming_its_sources(tmp_path):
         con.execute("create schema raw")
         con.execute(
             "create table main.stations as select * from (values"
-            " ('de:05315:11111', 'Köln Neumarkt', 50.93577, 6.947678, '11111'),"
-            " ('de:05111:18235', 'Düsseldorf Hbf', 51.220254, 6.792997, null))"
-            " t(dhid, name, lat, lon, vrs_number)"
+            " ('de:05315:11111', 'Köln Neumarkt', 50.93577, 6.947678),"
+            " ('de:05111:18235', 'Düsseldorf Hbf', 51.220254, 6.792997))"
+            " t(dhid, name, lat, lon)"
         )
         con.execute(
             "create table raw.source_files as select 'zhv' as dataset, 'u' as url,"
@@ -83,6 +83,6 @@ def test_publish_writes_tiles_and_a_manifest_naming_its_sources(tmp_path):
     assert manifest["stations"] == 2 and manifest["tiles"] == 2
     assert json.loads((out / "manifest.json").read_text())["sources"][0]["sha256"] == "h"
     tile = json.loads((out / tile_path(manifest["build"], 509, 69)).read_text())
-    assert tile == [["de:05315:11111", "Köln Neumarkt", 50.93577, 6.947678, "11111"]]
+    assert tile == [["de:05315:11111", "Köln Neumarkt", 50.93577, 6.947678]]
     # Same content, same build id: an unchanged input publishes nothing new.
     assert publish(db, tmp_path / "again")["build"] == manifest["build"]

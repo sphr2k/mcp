@@ -4,7 +4,7 @@ A build is a directory `<build>/` with one JSON file per tile and a top-level
 `manifest.json` that names the current build, so a reader switches builds
 atomically. A tile is `<build>/tiles/<i>/<j>.json` with
 i = floor(lat / TILE_DEGREES) and j = floor(lon / TILE_DEGREES), and holds
-rows [dhid, name, lat, lon, vrs_number | null].
+rows [dhid, name, lat, lon].
 """
 
 import math

@@ -4,8 +4,6 @@ models:
     columns:
       - name: dhid
         data_tests: [unique, not_null]
-      - name: vrs_number
-        data_tests: [not_null]
   - name: stations
     description: The published station index (see stations/tiles.py for the tile contract).
     columns:
