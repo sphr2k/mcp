@@ -159,7 +159,7 @@ export class ImtaktProxy {
           if (typeof t.name === "string" && OPERATIONS.has(t.name.slice(7)))
             t.description =
               String(t.description ?? "") +
-              " Includes automatic operational enrichment. Around Bonn the SWB board leads for tram and bus: runs it cancels or does not list are marked cancelled; elsewhere ÖPNV.live. Exclude cancelled/usable=false journeys; unknown means not verified, not confirmed. ImTakt prediction and risk scores remain original.";
+              " Includes automatic operational enrichment. In the VRS area the VRS board leads for tram and bus: runs it cancels or does not list are marked cancelled; elsewhere ÖPNV.live. enrichment.basis states what each verdict rests on. Exclude cancelled/usable=false journeys; unknown means not verified, not confirmed. ImTakt prediction and risk scores remain original.";
         }
       return jsonRpc(rpc, accept, response.status, outgoing);
     }

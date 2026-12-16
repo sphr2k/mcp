@@ -1,25 +1,30 @@
 import { z } from "zod";
 import { distance, normalizedName, type Fetcher, type ResolveInput } from "./netnou";
 
-// SWB Bus und Bahn's own departure board (swb-mobil.de, the BONNmobil app).
-// Unlike GTFS.de/DELFI it carries the operator's dispatch: cancelled runs are
-// flagged, and runs SWB does not operate at all are missing from the board.
+// The VRS timetable system (ASS) as served by swb-mobil.de, the BONNmobil
+// app backend. Unlike GTFS.de/DELFI it carries the operators' dispatch for
+// the VRS area and some neighbours (Düsseldorf, Koblenz): cancelled runs are
+// flagged, and runs that are not operated are missing from the board.
 export const defaultSwb = "https://swb-mobil.de/api/v1/";
-export const swbAttribution = "SWB Bus und Bahn (swb-mobil.de)";
-// Only stations in and around Bonn can be on SWB's board.
-const area = { south: 50.55, north: 50.9, west: 6.9, east: 7.4 };
-const searchSchema = z.object({
-  data: z.array(
-    z
-      .object({
-        type: z.string(),
-        title: z.string(),
-        jp_id: z.string().nullable().optional(),
-        centerx: z.coerce.number(),
-        centery: z.coerce.number(),
-      })
-      .passthrough(),
-  ),
+export const swbAttribution = "VRS timetable system via SWB Bus und Bahn (swb-mobil.de)";
+// Stations outside this box are never looked up.
+const area = { south: 49.8, north: 51.8, west: 5.8, east: 8.5 };
+const locationSchema = z.object({
+  data: z
+    .array(
+      z.object({
+        properties: z
+          .object({
+            title: z.string(),
+            vrsnr: z.string().nullable().optional(),
+            class: z.string().optional(),
+            centerx: z.coerce.number(),
+            centery: z.coerce.number(),
+          })
+          .passthrough(),
+      }),
+    )
+    .nullable(),
 });
 const boardSchema = z.object({
   data: z.array(
@@ -37,7 +42,13 @@ const boardSchema = z.object({
 export type SwbDeparture = z.infer<typeof boardSchema>["data"][number];
 export type SwbStop = { id: string; name: string };
 export type SwbBoard = { stop: SwbStop; departures: SwbDeparture[] };
-const swbName = (n: string) => normalizedName(n.replace(/,/g, " "));
+// "Gottesweg (Köln)" and "Bonn, Colmantstr./ Hbf" as word sets.
+const nameWords = (n: string) =>
+  new Set(
+    normalizedName(n.replace(/[(),/]/g, " ").replace(/\bstr\./g, "straße"))
+      .split(" ")
+      .filter(Boolean),
+  );
 // SWB product types per ImTakt mode: Strassenbahn/Stadtbahn and Bus.
 const products: Record<string, RegExp> = { tram: /bahn/i, bus: /bus/i };
 export class Swb {
@@ -61,31 +72,30 @@ export class Swb {
   covers(p: ResolveInput) {
     return p.lat >= area.south && p.lat <= area.north && p.lon >= area.west && p.lon <= area.east;
   }
-  // The SWB stop number for a station, only on an exact name within 300 m.
+  // The board stop for a station: every word of its VRS name occurs in the
+  // station's name ("Gottesweg (Köln)" for "Köln Zollstock Gottesweg"), it
+  // lies within 300 m, and exactly one stop qualifies.
   async stop(p: ResolveInput): Promise<SwbStop | null> {
     if (!this.covers(p)) return null;
     const key = JSON.stringify([normalizedName(p.name), p.lat.toFixed(3), p.lon.toFixed(3)]);
     if (this.stops.has(key)) return this.stops.get(key) ?? null;
-    const terms = [...new Set([p.name, normalizedName(p.name)])];
-    const data = [];
-    for (const term of terms) {
-      const found = searchSchema.parse(
-        await this.json("search/tlnp", { term, limit: "10", types: "stop" }),
-      ).data;
-      data.push(...found);
-      if (found.some((s) => s.type === "stop" && swbName(s.title) === swbName(p.name))) break;
-    }
-    const matches = data.filter(
-      (s) =>
-        s.type === "stop" &&
-        s.jp_id &&
-        swbName(s.title) === swbName(p.name) &&
-        distance(p, { name: s.title, town: "", lat: s.centery, lon: s.centerx, modes: [] }) <= 300,
+    const { data } = locationSchema.parse(
+      await this.json("journeys/ass/locations", { title: p.name }),
     );
-    const ids = new Set(matches.map((s) => s.jp_id as string));
-    const id =
-      ids.size === 1 ? { id: [...ids][0], name: matches[0].title.replace(/\s*\/\s*/g, "/") } : null;
-    if (this.stops.size > 2000) this.stops.clear();
+    const words = nameWords(p.name);
+    const matches = (data ?? [])
+      .map((f) => f.properties)
+      .filter(
+        (s) =>
+          (s.class ?? "Stop") === "Stop" &&
+          s.vrsnr &&
+          [...nameWords(s.title)].every((w) => words.has(w)) &&
+          distance(p, { name: s.title, town: "", lat: s.centery, lon: s.centerx, modes: [] }) <=
+            300,
+      );
+    const ids = new Set(matches.map((s) => s.vrsnr as string));
+    const id = ids.size === 1 ? { id: [...ids][0], name: matches[0].title } : null;
+    if (this.stops.size > 5000) this.stops.clear();
     this.stops.set(key, id);
     return id;
   }

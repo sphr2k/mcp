@@ -221,7 +221,8 @@ function mock(s: Scenario = {}) {
     }
     if (u.hostname === "swb-mobil.de") {
       if (!s.swb || s.swb.down) throw new Error("SWB unavailable");
-      if (u.pathname === "/api/v1/search/tlnp") return Response.json({ data: s.swb.search ?? [] });
+      if (u.pathname === "/api/v1/journeys/ass/locations")
+        return Response.json({ data: (s.swb.search ?? []).map((properties) => ({ properties })) });
       if (u.pathname === "/api/v1/stationboards/ass/61208")
         return Response.json({ data: s.swb.board ?? [] });
       throw new Error("unexpected SWB request");
@@ -535,11 +536,11 @@ test("upstream calls use redirect modes the Workers runtime accepts and refuse r
 });
 
 const swbStop = {
-  type: "stop",
-  title: "Bonn, Bundesrechnungshof/ Auswärtiges Amt",
-  jp_id: "61208",
-  centerx: 7.1112133,
-  centery: 50.7261895,
+  title: "Bundesrechnungshof/Auswärtiges Amt (Bonn)",
+  vrsnr: "61208",
+  class: "Stop",
+  centerx: "7.111573",
+  centery: "50.725561",
 };
 const swbRow = (line: string, time: number, extra: Record<string, unknown> = {}) => ({
   time,
@@ -587,7 +588,7 @@ test("a tram or bus run missing from the SWB board inside its time range is canc
         source: "swb",
         reason: "not_in_operator_board",
         basis: {
-          stop: { id: "61208", name: "Bonn, Bundesrechnungshof/Auswärtiges Amt" },
+          stop: { id: "61208", name: "Bundesrechnungshof/Auswärtiges Amt (Bonn)" },
           boardFrom: iso(dep - 300),
           boardTo: iso(dep + 3600),
         },
@@ -650,7 +651,7 @@ test("SWB cancellation flag and SWB delay decide over ÖPNV.live", async () => {
 test("SWB outside the board range, unmatched stop or down falls back to ÖPNV.live", async () => {
   for (const swb of [
     { search: [swbStop], board: [swbRow("16", dep + 60), swbRow("16", dep + 600)] },
-    { search: [{ ...swbStop, title: "Bonn, Colmantstraße/ Hbf" }], board: [] },
+    { search: [{ ...swbStop, title: "Colmantstr./Hbf (Bonn)" }], board: [] },
     { down: true },
   ]) {
     const { proxy } = mock({ original: fullStatus, departures: [running], swb });

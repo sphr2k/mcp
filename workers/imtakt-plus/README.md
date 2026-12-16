@@ -1,6 +1,6 @@
 # ImTakt MCP enrichment proxy
 
-This managed Worker is a drop-in replacement for the existing external ImTakt MCP upstream. It forwards the official Streamable HTTP MCP protocol, including tool discovery, unchanged tool names and input schemas, session headers, and find/doctor. The proxy automatically enriches the structured and text JSON of status, plan, show, and follow. Clients do not need a second tool call or a particular skill. The upstreams are the official ImTakt API, the public [Netnou JSON API](https://github.com/xiidoz/netnou/blob/main/docs/api.md) and, around Bonn, the SWB operator board behind swb-mobil.de. Configure trusted `IMTAKT_UPSTREAM` and `OEPNV_UPSTREAM` to replace the defaults. No upstream availability guarantee is assumed.
+This managed Worker is a drop-in replacement for the existing external ImTakt MCP upstream. It forwards the official Streamable HTTP MCP protocol, including tool discovery, unchanged tool names and input schemas, session headers, and find/doctor. The proxy automatically enriches the structured and text JSON of status, plan, show, and follow. Clients do not need a second tool call or a particular skill. The upstreams are the official ImTakt API, the public [Netnou JSON API](https://github.com/xiidoz/netnou/blob/main/docs/api.md) and the VRS timetable system (ASS) as served by swb-mobil.de. Configure trusted `IMTAKT_UPSTREAM` and `OEPNV_UPSTREAM` to replace the defaults. No upstream availability guarantee is assumed.
 
 ## Operational evidence
 
@@ -9,11 +9,11 @@ This managed Worker is a drop-in replacement for the existing external ImTakt MC
 - For follow, identify the run using an upcoming departure and verify ordered calling points. All-skipped trips count as cancelled; partial skips are attached to the corresponding stops.
 - Evidence requires fresh upstream feed and snapshot timestamps (120-second maximum age). Nullable delay stays unknown; outside the SWB board rule below, no missing departure, failed request or unmatched trip is interpreted as cancellation.
 
-## SWB operator board (Bonn)
+## VRS board (via swb-mobil.de)
 
-GTFS.de/DELFI carries the planned timetable but no realtime or cancellations for Bonn's Stadtbahn, so ÖPNV.live leaves those runs `unknown`. The board behind swb-mobil.de (`stationboards/ass/<stop>`) carries the dispatch of every operator at the stop (SWB, KVB, RSVG, DB): it flags cancelled runs and omits planned runs that are not operated, which count as cancelled too. Around Bonn it leads for tram and bus.
+GTFS.de/DELFI carries the planned timetable but, for example, no realtime or cancellations for Bonn's Stadtbahn, so ImTakt and ÖPNV.live leave those runs `unknown`. swb-mobil.de, the BONNmobil app backend, serves the VRS timetable system (ASS): `stationboards/ass/<VRS stop number>` carries the dispatch of every operator at the stop (SWB, KVB, RSVG, DB and others) for the VRS area and some neighbours such as Düsseldorf and Koblenz. It flags cancelled runs and omits planned runs that are not operated, which count as cancelled too. Wherever it has the stop, it leads for tram and bus. It is an unofficial app backend; the official VRS interfaces (ASS, TRIAS, GTFS-RT) need a user agreement and are the intended replacement.
 
-- A station maps to a board stop only on an exact normalized name within 300 metres; otherwise the board is not consulted.
+- A station maps to a VRS stop (`journeys/ass/locations`) only when every word of the VRS name occurs in the station name ("Gottesweg (Köln)" for "Köln Zollstock Gottesweg"), it lies within 300 metres and exactly one stop qualifies; otherwise the board is not consulted. Stations outside a box around NRW's south and Koblenz are never looked up.
 - A run is identified by line, the same planned minute (the board has seconds) and a matching direction. Its `cancelled` flag marks it cancelled, its realtime sets the delay, and ÖPNV.live is not used for it.
 - A tram run is marked cancelled (`reason: not_in_operator_board`) when the board's tram departures span its planned time and no run of its line lies within two minutes (DELFI and the board can differ by a minute). A bus run is marked so only under the same condition and when the board lists its line at all, because some bus lines are missing from the board. Runs stay in the response, struck through like any cancellation; journeys riding them become `usable: false`.
 - Never marked as not operated: a run ImTakt itself reports in realtime, and a run planned to leave within the next minute, because the board drops runs once they have left.
