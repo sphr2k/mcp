@@ -19,14 +19,14 @@ export function bucketWith(rows: Row[], build = "0123456789abcdef") {
     pack = new Uint8Array([...pack, ...bytes]);
   }
   const objects: Record<string, string | Uint8Array> = {
-    "current.json": JSON.stringify({ build }),
-    [`${build}/index.json`]: JSON.stringify({
+    "index/current.json": JSON.stringify({ build }),
+    [`index/${build}/index.json`]: JSON.stringify({
       format: "stations-pack/v1",
       build,
       tileDegrees: 0.1,
       tiles: index,
     }),
-    [`${build}/pack.bin`]: pack,
+    [`index/${build}/pack.bin`]: pack,
   };
   const reads: string[] = [];
   const bucket: Bucket = {

@@ -2,8 +2,8 @@ name: Stations pipeline
 # Builds the station index for imtakt-plus: dlt loads the zHV and the VRS GTFS
 # stops into DuckDB, dbt models and tests them, and the publish step writes a
 # pack plus its index. On main (weekly, or on dispatch) a new build is uploaded
-# straight to the R2 bucket mcp-stations with a Forge lease limited to that
-# bucket; current.json switches readers last.
+# straight to the R2 bucket mcp-stations under index/, with a Forge lease
+# limited to that prefix; index/current.json switches readers last.
 on:
   pull_request:
     paths:
@@ -76,7 +76,7 @@ jobs:
                           os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"])["value"]
           lease = call(os.environ["FORGE_ORIGIN"] + "/v1/sts/cloudflare/r2", identity, {
               "account": os.environ["ACCOUNT"], "ttl_seconds": 300,
-              "r2": {"bucket": "mcp-stations", "prefix": "", "actions": ["HeadObject", "GetObject", "PutObject"]}})
+              "r2": {"bucket": "mcp-stations", "prefix": "index/", "actions": ["HeadObject", "GetObject", "PutObject"]}})
           names = {"access_key_id": "AWS_ACCESS_KEY_ID", "secret_access_key": "AWS_SECRET_ACCESS_KEY",
                    "session_token": "AWS_SESSION_TOKEN"}
           with open(os.environ["GITHUB_ENV"], "a") as env:
@@ -95,16 +95,16 @@ jobs:
           build=$(jq -er '.build | select(test("^[0-9a-f]{16}$"))' index.json)
           [[ "$(sha256sum pack.bin | cut -c1-16)" == "$build" ]]
           s3() { aws s3api --endpoint-url "$ENDPOINT" "$@"; }
-          if s3 get-object --bucket mcp-stations --key current.json current.json >/dev/null 2>&1 &&
+          if s3 get-object --bucket mcp-stations --key index/current.json current.json >/dev/null 2>&1 &&
              [[ "$(jq -r .build current.json)" == "$build" ]]; then
             echo "mcp-stations already serves $build"
             exit 0
           fi
-          s3 put-object --bucket mcp-stations --key "$build/pack.bin" --body pack.bin \
+          s3 put-object --bucket mcp-stations --key "index/$build/pack.bin" --body pack.bin \
             --content-type application/octet-stream >/dev/null
-          s3 put-object --bucket mcp-stations --key "$build/index.json" --body index.json \
+          s3 put-object --bucket mcp-stations --key "index/$build/index.json" --body index.json \
             --content-type application/json >/dev/null
           jq -cn --arg build "$build" '{build: $build}' > next.json
-          s3 put-object --bucket mcp-stations --key current.json --body next.json \
+          s3 put-object --bucket mcp-stations --key index/current.json --body next.json \
             --content-type application/json >/dev/null
           echo "mcp-stations serves $build ($(jq .stations index.json) stations)"
