@@ -35,7 +35,8 @@ jobs:
       - id: release-policy
         run: |
           ci=$(git -C .worker-release-ci rev-parse HEAD)
-          policy=$(jq -cne --arg ci "$ci" -f .github/worker-policy.jq)
+          names=$(bun -e 'import { configuredWorkerNames } from "./scripts/assemble-worker-oci.ts"; console.log(JSON.stringify(configuredWorkerNames(".").sort()))')
+          policy=$(jq -cne --arg ci "$ci" --argjson names "$names" -f .github/worker-policy.jq)
           PYTHONPATH=.worker-release-ci/scripts/release python3 -B -c '
           import continuous, sys
           continuous.validate_policy("sphr2k/mcp", continuous.read_record(sys.stdin.buffer.read()))
