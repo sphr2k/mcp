@@ -17,6 +17,7 @@ GTFS.de/DELFI carries the planned timetable but no realtime or cancellations for
 - A run is identified by line, the same planned minute (the board has seconds) and a matching direction. Its `cancelled` flag marks it cancelled, its realtime sets the delay, and ÖPNV.live is not used for it.
 - A tram run is marked cancelled (`reason: not_in_operator_board`) when the board's tram departures span its planned time and no run of its line lies within two minutes (DELFI and the board can differ by a minute). A bus run is marked so only under the same condition and when the board lists its line at all, because some bus lines are missing from the board. Runs stay in the response, struck through like any cancellation; journeys riding them become `usable: false`.
 - Never marked as not operated: a run ImTakt itself reports in realtime, and a run planned to leave within the next minute, because the board drops runs once they have left.
+- Every board verdict carries `enrichment.basis`: the board stop (id and name), the matched run (planned and expected time, headsign, flag) or, for a run that is not operated, the board period checked, and the rule applied.
 - Anything the board cannot decide, or a board failure, falls through to ÖPNV.live. Follow and arrivals are not checked against the board. Trains are not checked against it.
 
 ## Station resolution

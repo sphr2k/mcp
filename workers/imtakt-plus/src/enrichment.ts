@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { Netnou, compatible, normalizedName, distance, type ResolveInput } from "./netnou";
-import { type Swb, operatorVerdict, type SwbBoard } from "./swb";
+import { type Swb, operatorVerdict, swbAttribution, type SwbBoard } from "./swb";
 
 // All caches and I/O budgets here are request-scoped. The station index alone
 // is cached across requests by Netnou.
@@ -37,6 +37,8 @@ const localModes = [
 type Evidence = {
   status: "unknown" | "cancelled" | "realtime";
   source?: string;
+  sourceName?: string;
+  basis?: unknown;
   reason?: string;
   tripId?: string;
   delaySeconds?: number | null;
@@ -208,9 +210,10 @@ export class Enricher {
     )
       return null;
     const asOf = new Date(this.now()).toISOString();
+    const common = { source: "swb", sourceName: swbAttribution, asOf, scope: "stop" as const };
     return v.status === "cancelled"
-      ? { status: "cancelled", source: "swb", reason: v.reason, asOf, scope: "stop" }
-      : { status: "realtime", source: "swb", delaySeconds: v.delaySeconds, asOf, scope: "stop" };
+      ? { status: "cancelled", reason: v.reason, basis: v.basis, ...common }
+      : { status: "realtime", delaySeconds: v.delaySeconds, basis: v.basis, ...common };
   }
   private async budget<T>(fn: () => Promise<T>): Promise<T | null> {
     if (this.remaining-- <= 0 || performance.now() - this.started > 20000) return null;

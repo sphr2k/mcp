@@ -583,7 +583,15 @@ test("a tram or bus run missing from the SWB board inside its time range is canc
       line: { name: "63" },
       cancelled: true,
       operationalStatus: "cancelled",
-      enrichment: { source: "swb", reason: "not_in_operator_board" },
+      enrichment: {
+        source: "swb",
+        reason: "not_in_operator_board",
+        basis: {
+          stop: { id: "61208", name: "Bonn, Bundesrechnungshof/Auswärtiges Amt" },
+          boardFrom: iso(dep - 300),
+          boardTo: iso(dep + 3600),
+        },
+      },
     });
   }
 });
