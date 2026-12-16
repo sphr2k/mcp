@@ -159,7 +159,7 @@ export class ImtaktProxy {
           if (typeof t.name === "string" && OPERATIONS.has(t.name.slice(7)))
             t.description =
               String(t.description ?? "") +
-              " Includes automatic operational enrichment from ÖPNV.live and, around Bonn, the SWB operator board; runs SWB does not operate are marked cancelled. Exclude cancelled/usable=false journeys; unknown means not verified, not confirmed. ImTakt prediction and risk scores remain original.";
+              " Includes automatic operational enrichment. Around Bonn the SWB board leads for tram and bus: runs it does not list are removed, runs it cancels are marked cancelled; elsewhere ÖPNV.live. Exclude cancelled/usable=false journeys; unknown means not verified, not confirmed. ImTakt prediction and risk scores remain original.";
         }
       return jsonRpc(rpc, accept, response.status, outgoing);
     }

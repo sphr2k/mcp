@@ -155,6 +155,39 @@ function descendants(root: Obj, key: string): Obj[] {
   walk(root);
   return out;
 }
+const notOperated = (e: unknown) => obj(e).reason === "not_in_operator_board";
+// Runs the operator does not run at all are removed, not shown as cancelled:
+// departures, and journeys or options with such a leg. A parallel optionIds
+// list loses the same entries.
+function dropNotOperated(root: Obj): number {
+  let removed = 0;
+  function walk(node: Obj) {
+    for (const key of ["departures", "journeys", "options"]) {
+      const list = node[key];
+      if (!Array.isArray(list)) continue;
+      const keep = list.map((x) => {
+        const e = obj(obj(x).enrichment);
+        return !(notOperated(e) || arr(e.legs).some(notOperated));
+      });
+      const kept = keep.filter(Boolean).length;
+      if (kept === list.length) continue;
+      removed += list.length - kept;
+      node[key] = list.filter((_, i) => keep[i]);
+      if (
+        key === "journeys" &&
+        Array.isArray(node.optionIds) &&
+        node.optionIds.length === list.length
+      )
+        node.optionIds = node.optionIds.filter((_, i) => keep[i]);
+    }
+    for (const v of Object.values(node)) {
+      if (Array.isArray(v)) v.forEach((x) => walk(obj(x)));
+      else if (v && typeof v === "object") walk(obj(v));
+    }
+  }
+  walk(root);
+  return removed;
+}
 export class Enricher {
   private remaining = 42;
   private readonly started = performance.now();
@@ -191,12 +224,22 @@ export class Enricher {
     line: string,
     mode: string,
     planned: number,
+    direction: string,
+    upstreamRealtime: boolean,
   ): Promise<Evidence | null> {
     if (!line || !["tram", "bus"].includes(mode)) return null;
     const board = await this.swbBoard(p);
     if (!board) return null;
-    const v = operatorVerdict(board, line, mode, planned);
+    const v = operatorVerdict(board, line, mode, planned, direction);
     if (v.status === "unknown") return null;
+    // SWB drops a run from the board once it has left, and ImTakt's own
+    // realtime proves a run is operated: never remove those.
+    if (
+      v.status === "cancelled" &&
+      v.reason === "not_in_operator_board" &&
+      (upstreamRealtime || planned <= this.now() / 1000 + 60)
+    )
+      return null;
     const asOf = new Date(this.now()).toISOString();
     return v.status === "cancelled"
       ? { status: "cancelled", source: "swb", reason: v.reason, asOf, scope: "stop" }
@@ -355,7 +398,14 @@ export class Enricher {
       a = epoch(l.plannedArrival);
     if (!origin || !dest || dep === null || a === null)
       return unknown("missing_scheduled_leg_identity");
-    const operator = await this.operator(origin, line, mode, dep);
+    const operator = await this.operator(
+      origin,
+      line,
+      mode,
+      dep,
+      str(l.direction),
+      l.realTime === true,
+    );
     if (operator) return operator;
     const b = await this.board(origin);
     if (!b) return unknown("station_unmatched_or_upstream_unavailable");
@@ -691,7 +741,17 @@ export class Enricher {
         const t = epoch(f.plannedTime),
           line = lineName(f.line),
           direction = str(f.direction);
-        const operator = t !== null ? await this.operator(station, line, lineMode(f), t) : null;
+        const operator =
+          t !== null
+            ? await this.operator(
+                station,
+                line,
+                lineMode(f),
+                t,
+                direction,
+                f.realTime === true || row.realTime === true,
+              )
+            : null;
         if (operator) {
           addEvidence(row, operator);
           continue;
@@ -708,6 +768,9 @@ export class Enricher {
     if (op === "plan" || op === "show") await this.plan(data, args, op);
     else if (op === "follow") await this.follow(data, args);
     else if (op === "status") await this.status(data, args);
+    const removed = dropNotOperated(data);
+    if (removed)
+      data.operatorFiltered = { source: "swb", reason: "not_in_operator_board", removed };
     return data;
   }
 }

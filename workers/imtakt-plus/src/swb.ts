@@ -37,7 +37,8 @@ const boardSchema = z.object({
 export type SwbDeparture = z.infer<typeof boardSchema>["data"][number];
 export type SwbBoard = { stop: string; departures: SwbDeparture[] };
 const swbName = (n: string) => normalizedName(n.replace(/,/g, " "));
-const tram = (d: SwbDeparture) => /bahn/i.test(d.line.type);
+// SWB product types per ImTakt mode: Strassenbahn/Stadtbahn and Bus.
+const products: Record<string, RegExp> = { tram: /bahn/i, bus: /bus/i };
 export class Swb {
   // Stop identities are static; keep resolved ones across requests.
   private stops = new Map<string, string | null>();
@@ -64,9 +65,15 @@ export class Swb {
     if (!this.covers(p)) return null;
     const key = JSON.stringify([normalizedName(p.name), p.lat.toFixed(3), p.lon.toFixed(3)]);
     if (this.stops.has(key)) return this.stops.get(key) ?? null;
-    const { data } = searchSchema.parse(
-      await this.json("search/tlnp", { term: p.name, limit: "10", types: "stop" }),
-    );
+    const terms = [...new Set([p.name, normalizedName(p.name)])];
+    const data = [];
+    for (const term of terms) {
+      const found = searchSchema.parse(
+        await this.json("search/tlnp", { term, limit: "10", types: "stop" }),
+      ).data;
+      data.push(...found);
+      if (found.some((s) => s.type === "stop" && swbName(s.title) === swbName(p.name))) break;
+    }
     const ids = new Set(
       data
         .filter(
@@ -86,7 +93,7 @@ export class Swb {
   }
   async board(stop: string): Promise<SwbBoard> {
     const { data } = boardSchema.parse(
-      await this.json(`stationboards/ass/${stop}`, { limit: "100" }),
+      await this.json(`stationboards/ass/${stop}`, { limit: "300" }),
     );
     return { stop, departures: data };
   }
@@ -95,34 +102,63 @@ export type OperatorVerdict =
   | { status: "cancelled"; reason: "operator_cancelled" | "not_in_operator_board" }
   | { status: "realtime"; delaySeconds: number }
   | { status: "unknown"; reason: string };
+// Place words that SWB headsigns drop ("Ramersdorf" for "Bonn Ramersdorf").
+const filler = new Set(["bonn", "köln", "bahnhof", "hauptbahnhof", "bf", "hbf"]);
+const words = (n: string) =>
+  new Set(
+    normalizedName(n.replace(/-/g, " "))
+      .split(" ")
+      .filter((w) => w && !filler.has(w)),
+  );
+function sameDirection(headsign: string, direction: string) {
+  const a = words(headsign),
+    b = words(direction);
+  return (
+    a.size > 0 && b.size > 0 && ([...a].every((w) => b.has(w)) || [...b].every((w) => a.has(w)))
+  );
+}
+// SWB and DELFI planned times can differ by a minute, and SWB has seconds.
+const slack = 120;
 // What SWB says about one scheduled departure at this stop.
 export function operatorVerdict(
   board: SwbBoard,
   line: string,
   mode: string,
   planned: number,
+  direction = "",
 ): OperatorVerdict {
-  const same = board.departures.filter(
-    (d) => normalizedName(d.line.name) === normalizedName(line) && d.time === planned,
+  const runs = board.departures.filter(
+    (d) =>
+      normalizedName(d.line.name) === normalizedName(line) && Math.abs(d.time - planned) <= slack,
   );
-  if (same.length) {
-    if (same.every((d) => d.cancelled))
-      return { status: "cancelled", reason: "operator_cancelled" };
-    const running = same.filter((d) => !d.cancelled);
-    const delays = new Set(running.map((d) => (d.realtime === null ? null : d.realtime - d.time)));
-    const delay = delays.size === 1 ? [...delays][0] : null;
-    return delay === null || same.some((d) => d.cancelled)
+  // Only the same minute and a matching direction identify the run itself.
+  const same = runs.filter(
+    (d) =>
+      Math.floor(d.time / 60) === Math.floor(planned / 60) &&
+      (!direction || sameDirection(d.headsign, direction)),
+  );
+  if (same.length === 1) {
+    const d = same[0];
+    if (d.cancelled) return { status: "cancelled", reason: "operator_cancelled" };
+    return d.realtime === null
       ? { status: "unknown", reason: "operator_no_realtime" }
-      : { status: "realtime", delaySeconds: delay };
+      : { status: "realtime", delaySeconds: d.realtime - d.time };
   }
-  // A tram run inside the board's time range that SWB does not list is not
-  // operated. Buses are left alone: their stops are split and boards differ.
-  const trams = board.departures.filter(tram);
+  if (runs.length) return { status: "unknown", reason: "operator_run_ambiguous" };
+  // The board carries every Stadtbahn run at the stop (SWB, KVB). A tram run
+  // inside the board's tram time range with no run of its line within two
+  // minutes is not operated. Some bus lines are missing from the board
+  // entirely, so a bus counts only when the board lists its line at all.
+  const product = products[mode];
+  const kind = product ? board.departures.filter((d) => product.test(d.line.type)) : [];
+  const listed =
+    mode === "tram" ||
+    board.departures.some((d) => normalizedName(d.line.name) === normalizedName(line));
   if (
-    mode === "tram" &&
-    trams.length > 0 &&
-    planned >= Math.min(...trams.map((d) => d.time)) &&
-    planned <= Math.max(...trams.map((d) => d.time))
+    listed &&
+    kind.length > 0 &&
+    planned >= Math.min(...kind.map((d) => d.time)) &&
+    planned <= Math.max(...kind.map((d) => d.time))
   )
     return { status: "cancelled", reason: "not_in_operator_board" };
   return { status: "unknown", reason: "operator_board_silent" };

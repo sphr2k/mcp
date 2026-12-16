@@ -7,17 +7,17 @@ This managed Worker is a drop-in replacement for the existing external ImTakt MC
 - For departure status, use the resolved station, exact scheduled time, line, compatible mode and direction. For arrivals, check the exact calling point of a matched trip.
 - For routing, verify each ride using a uniquely matched boarding departure plus the trip's boarding and alighting stations, their scheduled times and order. The compact plan is joined to a full plan by option ID (with show fallback); compact show legs are aligned by run and endpoint IDs. A skipped boarding or alighting stop or an explicit trip cancellation makes that leg and the journey unusable. Other skipped stops do not by themselves invalidate the journey.
 - For follow, identify the run using an upcoming departure and verify ordered calling points. All-skipped trips count as cancelled; partial skips are attached to the corresponding stops.
-- Evidence requires fresh upstream feed and snapshot timestamps (120-second maximum age). Nullable delay stays unknown; outside the SWB rule below, no missing departure, failed request or unmatched trip is interpreted as cancellation.
+- Evidence requires fresh upstream feed and snapshot timestamps (120-second maximum age). Nullable delay stays unknown; outside the SWB board rule below, no missing departure, failed request or unmatched trip is interpreted as cancellation.
 
 ## SWB operator board (Bonn)
 
-GTFS.de/DELFI carries the planned timetable but no realtime or cancellations for SWB's Stadtbahn, so ÖPNV.live leaves those runs `unknown`. SWB's own board (`swb-mobil.de/api/v1/stationboards/ass/<stop>`) carries the operator's dispatch: it flags cancelled runs and omits runs SWB does not operate.
+GTFS.de/DELFI carries the planned timetable but no realtime or cancellations for Bonn's Stadtbahn, so ÖPNV.live leaves those runs `unknown`. The board behind swb-mobil.de (`stationboards/ass/<stop>`) carries the dispatch of every operator at the stop (SWB, KVB, RSVG, DB): it flags cancelled runs and omits runs that are not operated. Around Bonn it leads for tram and bus.
 
-- A station in the Bonn area maps to an SWB stop only on an exact normalized name within 300 metres; otherwise SWB is not consulted.
-- A departure is matched by line and exact planned time. SWB's flag `cancelled` marks it cancelled, and SWB's realtime sets the delay. Either way, SWB decides and ÖPNV.live is not used for that row or leg.
-- A tram run that SWB does not list while its planned time lies inside the time range of the board's tram departures is cancelled (`reason: not_in_operator_board`). Buses get no such inference.
-- Anything SWB cannot decide, or an SWB failure, falls through to ÖPNV.live. Follow and arrivals are not checked against SWB. The current implementation is limited by the live departure-board horizon. Enrichment uses a bounded request-local I/O budget and small batches. Unchecked options remain unknown.
-- The original ImTakt response contract, option IDs, booking data, risk scores and predictions are retained. The effective cancellation flag is monotonic (never clears an existing cancellation). Additional `operationalStatus`, `enrichment`, `effectiveDelayMinutes` and journey `usable` fields distinguish the supplementary source. `usable: false` excludes a journey; `null` does not assert usability. Original provider delay, realtime and cancellation fields are retained in provenance when an effective leg flag changes. Historical transfer probabilities are not recomputed.
+- A station maps to a board stop only on an exact normalized name within 300 metres; otherwise the board is not consulted.
+- A run is identified by line, the same planned minute (the board has seconds) and a matching direction. Its `cancelled` flag marks it cancelled, its realtime sets the delay, and ÖPNV.live is not used for it.
+- A tram run is removed from the response when the board's tram departures span its planned time and no run of its line lies within two minutes (DELFI and the board can differ by a minute). A bus run is removed only under the same condition and when the board lists its line at all, because some bus lines are missing from the board. Removed departures, journeys and options are counted in `operatorFiltered`.
+- Never removed: a run ImTakt itself reports in realtime, and a run planned to leave within the next minute, because the board drops runs once they have left.
+- Anything the board cannot decide, or a board failure, falls through to ÖPNV.live. Follow and arrivals are not checked against the board. Trains are not checked against it.
 
 ## Station resolution
 
