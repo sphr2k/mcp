@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { distance, normalizedName, type Fetcher, type ResolveInput } from "./netnou";
+import type { StationIndex } from "./stations";
 
 // The VRS timetable system (ASS) as served by swb-mobil.de, the BONNmobil
 // app backend. Unlike GTFS.de/DELFI it carries the operators' dispatch for
@@ -17,6 +18,7 @@ const locationSchema = z.object({
           .object({
             title: z.string(),
             vrsnr: z.string().nullable().optional(),
+            gloablId: z.string().nullable().optional(),
             class: z.string().optional(),
             centerx: z.coerce.number(),
             centery: z.coerce.number(),
@@ -40,7 +42,7 @@ const boardSchema = z.object({
   ),
 });
 export type SwbDeparture = z.infer<typeof boardSchema>["data"][number];
-export type SwbStop = { id: string; name: string };
+export type SwbStop = { id: string; name: string; dhid?: string };
 export type SwbBoard = { stop: SwbStop; departures: SwbDeparture[] };
 // "Gottesweg (Köln)" and "Bonn, Colmantstr./ Hbf" as word sets.
 const nameWords = (n: string) =>
@@ -57,6 +59,7 @@ export class Swb {
   constructor(
     private readonly upstream = defaultSwb,
     private readonly fetcher: Fetcher = (input, init) => fetch(input, init),
+    private readonly stations?: StationIndex,
   ) {}
   private async json(path: string, params: Record<string, string>) {
     const url = new URL(path, this.upstream);
@@ -72,32 +75,55 @@ export class Swb {
   covers(p: ResolveInput) {
     return p.lat >= area.south && p.lat <= area.north && p.lon >= area.west && p.lon <= area.east;
   }
-  // The board stop for a station: every word of its VRS name occurs in the
-  // station's name ("Gottesweg (Köln)" for "Köln Zollstock Gottesweg"), it
-  // lies within 300 m, and exactly one stop qualifies.
+  // The board stop for a station. With the station index: the station's DHID
+  // (same DELFI name within 1 km), then the VRS stop whose global ID is that
+  // DHID. Without it: every word of the VRS name occurs in the station's name,
+  // within 300 m, unique.
   async stop(p: ResolveInput): Promise<SwbStop | null> {
     if (!this.covers(p)) return null;
     const key = JSON.stringify([normalizedName(p.name), p.lat.toFixed(3), p.lon.toFixed(3)]);
     if (this.stops.has(key)) return this.stops.get(key) ?? null;
-    const { data } = locationSchema.parse(
-      await this.json("journeys/ass/locations", { title: p.name }),
-    );
-    const words = nameWords(p.name);
-    const matches = (data ?? [])
-      .map((f) => f.properties)
-      .filter(
-        (s) =>
-          (s.class ?? "Stop") === "Stop" &&
-          s.vrsnr &&
-          [...nameWords(s.title)].every((w) => words.has(w)) &&
-          distance(p, { name: s.title, town: "", lat: s.centery, lon: s.centerx, modes: [] }) <=
-            300,
-      );
-    const ids = new Set(matches.map((s) => s.vrsnr as string));
-    const id = ids.size === 1 ? { id: [...ids][0], name: matches[0].title } : null;
+    const station = this.stations ? await this.stations.find(p).catch(() => undefined) : undefined;
+    const id = station !== undefined ? await this.byDhid(p, station) : await this.byName(p);
     if (this.stops.size > 5000) this.stops.clear();
     this.stops.set(key, id);
     return id;
+  }
+  private async locations(title: string) {
+    const { data } = locationSchema.parse(await this.json("journeys/ass/locations", { title }));
+    return (data ?? []).map((f) => f.properties).filter((s) => (s.class ?? "Stop") === "Stop");
+  }
+  private async byDhid(
+    p: ResolveInput,
+    station: { dhid: string; name: string } | null,
+  ): Promise<SwbStop | null> {
+    if (!station) return null;
+    // The VRS search does not find every DELFI name ("Bonn Buschdorf Egerstr."
+    // is "Egerstr. (Bonn)"), so shorter tails of the name are tried as well.
+    // Only a stop whose global ID is the DHID counts, so a wider search cannot
+    // pick a wrong one.
+    const words = station.name.split(" ").filter(Boolean);
+    const tails = words.slice(1).map((_, i) => words.slice(i + 1).join(" "));
+    for (const title of new Set([p.name, station.name, ...tails].slice(0, 5))) {
+      const hits = (await this.locations(title)).filter(
+        (s) => s.gloablId === station.dhid && s.vrsnr,
+      );
+      const ids = new Set(hits.map((s) => s.vrsnr as string));
+      if (ids.size === 1) return { id: [...ids][0], name: hits[0].title, dhid: station.dhid };
+      if (ids.size > 1) return null;
+    }
+    return null;
+  }
+  private async byName(p: ResolveInput): Promise<SwbStop | null> {
+    const words = nameWords(p.name);
+    const matches = (await this.locations(p.name)).filter(
+      (s) =>
+        s.vrsnr &&
+        [...nameWords(s.title)].every((w) => words.has(w)) &&
+        distance(p, { name: s.title, town: "", lat: s.centery, lon: s.centerx, modes: [] }) <= 300,
+    );
+    const ids = new Set(matches.map((s) => s.vrsnr as string));
+    return ids.size === 1 ? { id: [...ids][0], name: matches[0].title } : null;
   }
   async board(stop: SwbStop): Promise<SwbBoard> {
     const { data } = boardSchema.parse(

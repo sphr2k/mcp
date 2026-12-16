@@ -1,6 +1,7 @@
 import { Enricher, type ImtaktCall } from "./enrichment";
 import { Netnou, defaultUpstream, type Fetcher } from "./netnou";
 import { Swb, defaultSwb } from "./swb";
+import type { StationIndex } from "./stations";
 type Obj = Record<string, unknown>;
 const obj = (x: unknown): Obj =>
   x && typeof x === "object" && !Array.isArray(x) ? (x as Obj) : {};
@@ -71,9 +72,10 @@ export class ImtaktProxy {
     private fetcher: Fetcher = (url, init) => fetch(url, init),
     private clock: () => number = Date.now,
     swb = defaultSwb,
+    stations?: StationIndex,
   ) {
     this.netnou = new Netnou(oepnv, fetcher, clock);
-    this.swb = new Swb(swb, fetcher);
+    this.swb = new Swb(swb, fetcher, stations);
   }
   private details: ImtaktCall = async (operation, args) => {
     const response = await this.fetcher(new URL("/v1/" + operation, this.imtakt), {
