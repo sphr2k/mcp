@@ -169,7 +169,7 @@ withValidator(
         runAttempt: "1",
       };
       const names = configuredWorkerNames(root).sort();
-      expect(names).toContain("imtakt");
+      expect(names).toContain("imtakt-plus");
       expect(names).toHaveLength(9);
       const reused = names[0];
       const fresh = names[1];
