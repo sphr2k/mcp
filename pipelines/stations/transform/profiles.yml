@@ -1,0 +1,8 @@
+stations:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('STATIONS_DUCKDB') }}"
+      schema: main
+      threads: 4
