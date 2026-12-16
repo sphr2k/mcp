@@ -1,0 +1,11 @@
+version: 2
+sources:
+  - name: raw
+    description: Loaded unchanged by dlt (stations/sources.py).
+    schema: raw
+    tables:
+      - name: zhv_stations
+        description: DELFI zentrales Haltestellenverzeichnis, stations (Type S) only.
+      - name: vrs_stops
+        description: stops.txt of the go.Rheinland GTFS feed (VRS), stop_id is the DHID.
+      - name: source_files

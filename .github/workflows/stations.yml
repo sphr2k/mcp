@@ -1,0 +1,38 @@
+name: Stations pipeline
+# Builds the station index for imtakt-plus: dlt loads the zHV and the VRS GTFS
+# stops into DuckDB, dbt models and tests them, and the publish step writes
+# tiles plus a manifest. Publishing to R2 follows once the bucket exists.
+on:
+  pull_request:
+    paths:
+      - pipelines/stations/**
+      - .github/workflows/stations.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: pipelines/stations
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.13
+          enable-cache: false
+      - run: uv sync --frozen
+      - run: uv run pytest -q
+      - run: uv run python -m stations --out build/out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: stations-tiles
+          path: pipelines/stations/build/out
+          retention-days: 7
