@@ -45,7 +45,7 @@ function editDistance(a: string, b: string) {
 }
 
 // Rows read are metered, so the queue is read through an index on `published`
-// and /status reads stored totals instead of counting the tables.
+// and /status reads a stored episode total instead of counting the tables.
 export const nextPendingEpisodes =
   "SELECT episode,payload,attempts FROM pending_episodes ORDER BY published DESC LIMIT 3";
 export const statusQuery = `WITH RECURSIVE shows(podcast) AS (
@@ -54,7 +54,6 @@ export const statusQuery = `WITH RECURSIVE shows(podcast) AS (
     WHERE shows.podcast IS NOT NULL)
   SELECT (SELECT value FROM totals WHERE name='episodes') AS indexedEpisodes,
     (SELECT count(podcast) FROM shows) AS indexedPodcasts,
-    (SELECT value FROM totals WHERE name='passages') AS indexedPassages,
     (SELECT count(*) FROM scope) AS scopedPodcasts,
     (SELECT count(*) FROM pending_shows) AS pendingPodcasts,
     (SELECT count(*) FROM pending_episodes) AS pendingEpisodes`;
@@ -89,7 +88,7 @@ export class TranscriptIndex {
     `);
   }
 
-  private add(name: "episodes" | "passages", change: number) {
+  private add(name: "episodes", change: number) {
     this.sql.exec("UPDATE totals SET value=value+? WHERE name=?", change, name);
   }
 
@@ -213,13 +212,8 @@ export class TranscriptIndex {
           "DELETE FROM fts WHERE rowid IN (SELECT id FROM passages WHERE episode_id=?)",
           previous.id,
         );
-        const removed = this.sql.exec(
-          "DELETE FROM passages WHERE episode_id=? RETURNING id",
-          previous.id,
-        );
-        this.add("passages", -removed.toArray().length);
+        this.sql.exec("DELETE FROM passages WHERE episode_id=?", previous.id);
       } else this.add("episodes", 1);
-      this.add("passages", document.passages.length);
       const { id } = this.sql
         .exec<{ id: number }>(
           `INSERT INTO episodes(episode,podcast,podcast_title,title,published,object_key) VALUES(?,?,?,?,?,?)
@@ -258,10 +252,10 @@ export class TranscriptIndex {
     const url = new URL(request.url);
     if (url.pathname === "/search" && request.method === "GET") return this.search(url);
     if (url.pathname === "/status" && request.method === "GET") {
-      // An index from before the totals existed counts its tables once.
-      if (this.sql.exec("SELECT count(*) AS stored FROM totals").one().stored !== 2)
+      // An index from before the total existed counts its episodes once.
+      if (!this.sql.exec("SELECT 1 FROM totals WHERE name='episodes'").toArray().length)
         this.sql.exec(`INSERT OR REPLACE INTO totals(name,value)
-          SELECT 'episodes', count(*) FROM episodes UNION ALL SELECT 'passages', count(*) FROM passages`);
+          SELECT 'episodes', count(*) FROM episodes`);
       return Response.json(this.sql.exec(statusQuery).one());
     }
     if (url.pathname === "/import" && request.method === "POST")
