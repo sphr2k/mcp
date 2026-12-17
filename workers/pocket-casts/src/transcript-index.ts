@@ -44,6 +44,21 @@ function editDistance(a: string, b: string) {
   return previous[b.length];
 }
 
+// Rows read are metered, so the queue is read through an index on `published`
+// and /status reads stored totals instead of counting the tables.
+export const nextPendingEpisodes =
+  "SELECT episode,payload,attempts FROM pending_episodes ORDER BY published DESC LIMIT 3";
+export const statusQuery = `WITH RECURSIVE shows(podcast) AS (
+    SELECT min(podcast) FROM episodes
+    UNION ALL SELECT (SELECT min(podcast) FROM episodes WHERE podcast > shows.podcast) FROM shows
+    WHERE shows.podcast IS NOT NULL)
+  SELECT (SELECT value FROM totals WHERE name='episodes') AS indexedEpisodes,
+    (SELECT count(podcast) FROM shows) AS indexedPodcasts,
+    (SELECT value FROM totals WHERE name='passages') AS indexedPassages,
+    (SELECT count(*) FROM scope) AS scopedPodcasts,
+    (SELECT count(*) FROM pending_shows) AS pendingPodcasts,
+    (SELECT count(*) FROM pending_episodes) AS pendingEpisodes`;
+
 export class TranscriptIndex {
   private readonly sql: SqlStorage;
 
@@ -69,7 +84,13 @@ export class TranscriptIndex {
       CREATE TABLE IF NOT EXISTS pending_episodes (
         episode TEXT PRIMARY KEY, published TEXT NOT NULL, payload TEXT NOT NULL, attempts INTEGER NOT NULL DEFAULT 0
       );
+      CREATE INDEX IF NOT EXISTS pending_episodes_published ON pending_episodes(published);
+      CREATE TABLE IF NOT EXISTS totals (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
     `);
+  }
+
+  private add(name: "episodes" | "passages", change: number) {
+    this.sql.exec("UPDATE totals SET value=value+? WHERE name=?", change, name);
   }
 
   private candidates(term: string) {
@@ -192,8 +213,13 @@ export class TranscriptIndex {
           "DELETE FROM fts WHERE rowid IN (SELECT id FROM passages WHERE episode_id=?)",
           previous.id,
         );
-        this.sql.exec("DELETE FROM passages WHERE episode_id=?", previous.id);
-      }
+        const removed = this.sql.exec(
+          "DELETE FROM passages WHERE episode_id=? RETURNING id",
+          previous.id,
+        );
+        this.add("passages", -removed.toArray().length);
+      } else this.add("episodes", 1);
+      this.add("passages", document.passages.length);
       const { id } = this.sql
         .exec<{ id: number }>(
           `INSERT INTO episodes(episode,podcast,podcast_title,title,published,object_key) VALUES(?,?,?,?,?,?)
@@ -232,13 +258,11 @@ export class TranscriptIndex {
     const url = new URL(request.url);
     if (url.pathname === "/search" && request.method === "GET") return this.search(url);
     if (url.pathname === "/status" && request.method === "GET") {
-      const counts = this.sql
-        .exec(`SELECT count(*) AS indexedEpisodes, count(DISTINCT podcast) AS indexedPodcasts,
-        (SELECT count(*) FROM passages) AS indexedPassages, (SELECT count(*) FROM scope) AS scopedPodcasts,
-        (SELECT count(*) FROM pending_shows) AS pendingPodcasts,
-        (SELECT count(*) FROM pending_episodes) AS pendingEpisodes FROM episodes`)
-        .one();
-      return Response.json(counts);
+      // An index from before the totals existed counts its tables once.
+      if (this.sql.exec("SELECT count(*) AS stored FROM totals").one().stored !== 2)
+        this.sql.exec(`INSERT OR REPLACE INTO totals(name,value)
+          SELECT 'episodes', count(*) FROM episodes UNION ALL SELECT 'passages', count(*) FROM passages`);
+      return Response.json(this.sql.exec(statusQuery).one());
     }
     if (url.pathname === "/import" && request.method === "POST")
       return this.importDocument(await request.json<TranscriptDocument>());
@@ -273,9 +297,7 @@ export class TranscriptIndex {
     type Entry = Awaited<ReturnType<typeof transcriptCatalog>>[number];
     type Job = { show: Podcast; entry: Entry };
     const pending = this.sql
-      .exec<{ episode: string; payload: string; attempts: number }>(
-        "SELECT episode,payload,attempts FROM pending_episodes ORDER BY published DESC LIMIT 3",
-      )
+      .exec<{ episode: string; payload: string; attempts: number }>(nextPendingEpisodes)
       .toArray();
     if (pending.length) {
       await Promise.all(
