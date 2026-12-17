@@ -11,9 +11,13 @@ import {
   segmentsToVtt,
 } from "./innertube";
 
-import { egressFetch, type EgressEnv } from "./egress";
+import { egressFetch } from "./egress";
+import type { Env } from "./env";
+import { streamDeps } from "./runtime";
+import { newExpiry, signedMediaUrl } from "./stream-signing";
+import { pickAudio, pickVideo, resolveStreams, type Container } from "./streams";
 
-export type Env = EgressEnv;
+export type { Env };
 
 const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 
@@ -143,6 +147,87 @@ export function createServer(env: Env) {
     },
   );
 
+  const container = z
+    .enum(["mp4", "webm"])
+    .default("mp4")
+    .describe("mp4 = H.264 + AAC (most compatible), webm = VP9/AV1 + Opus.");
+
+  server.registerTool(
+    "youtube_get_audio_stream_url",
+    {
+      description:
+        "Get a signed, expiring URL that streams the video's audio track (Range requests supported). Prefer youtube_get_transcript when only the spoken text is needed.",
+      inputSchema: z.object({ ...videoRef, container }),
+      annotations,
+    },
+    async ({ video_id, url, container }) => {
+      try {
+        const id = requireVideoId({ video_id, url });
+        const set = await resolveStreams(id, streamDeps(env));
+        const audio = pickAudio(set, container as Container);
+        if (!audio) return fail("This video has no audio stream in that container.");
+        const exp = newExpiry();
+        return ok({
+          videoId: id,
+          streamUrl: await signedMediaUrl(env, id, `audio-${container}`, exp),
+          expiresAt: new Date(exp * 1000).toISOString(),
+          mimeType: audio.mimeType,
+          bitrate: audio.bitrate,
+          itag: audio.itag,
+          contentLength: audio.contentLength,
+        });
+      } catch {
+        return fail("Could not resolve an audio stream for this video.");
+      }
+    },
+  );
+
+  server.registerTool(
+    "youtube_get_dash_manifest_url",
+    {
+      description:
+        "Get a signed, expiring DASH manifest (MPD) that joins the best video stream up to max_height with the best audio stream. Play it in mpv, VLC or dash.js, or save it with `ffmpeg -i <url> -c copy out.mkv`. The server does not mux; the player does.",
+      inputSchema: z.object({
+        ...videoRef,
+        container,
+        max_height: z
+          .number()
+          .int()
+          .min(144)
+          .max(4320)
+          .default(1080)
+          .describe("Highest video height in pixels, e.g. 720, 1080, 2160."),
+      }),
+      annotations,
+    },
+    async ({ video_id, url, container, max_height }) => {
+      try {
+        const id = requireVideoId({ video_id, url });
+        const set = await resolveStreams(id, streamDeps(env));
+        const video = pickVideo(set, container as Container, max_height);
+        const audio = pickAudio(set, container as Container);
+        if (!video || !audio) return fail("This video has no matching video and audio streams.");
+        const exp = newExpiry();
+        return ok({
+          videoId: id,
+          manifestUrl: await signedMediaUrl(env, id, `dash-${container}-${max_height}.mpd`, exp),
+          expiresAt: new Date(exp * 1000).toISOString(),
+          durationSec: set.durationMs ? Math.round(set.durationMs / 1000) : undefined,
+          video: {
+            itag: video.itag,
+            height: video.height,
+            fps: video.fps,
+            codecs: video.codecs,
+            bitrate: video.bitrate,
+          },
+          audio: { itag: audio.itag, codecs: audio.codecs, bitrate: audio.bitrate },
+        });
+      } catch {
+        return fail("Could not resolve DASH streams for this video.");
+      }
+    },
+  );
+
   return server;
 }
 
@@ -156,6 +241,9 @@ const reply = (status: number, error: string) =>
 
 export default {
   async fetch(request: Request, env: Env, ctx: Parameters<ReturnType<typeof createMcpHandler>>[2]) {
+    if (!env.YOUTUBE_MEDIA_BASE_URL) {
+      return reply(500, "misconfigured: YOUTUBE_MEDIA_BASE_URL is not set");
+    }
     const { pathname } = new URL(request.url);
     if (pathname !== "/mcp") return reply(404, "not_found");
     if (!ctx?.access) return reply(401, "unauthorized");
