@@ -60,6 +60,12 @@ const common = z.object({
   enabled: z.boolean().default(true),
   onBehalf: z.literal(false).default(false),
 });
+const cronExpression = z
+  .string()
+  .regex(
+    /^[0-9A-Za-z*,/?-]+( [0-9A-Za-z*,/?-]+){4}$/,
+    "A cron trigger has five space-separated fields",
+  );
 const workerSettings = z
   .object({
     name: id,
@@ -79,6 +85,9 @@ const workerSettings = z
     kv: z
       .record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.object({ namespace: id }).strict())
       .optional(),
+    // Cron triggers, five fields in UTC. OpenTofu applies them to the deployed Worker
+    // (cloudflare_workers_cron_trigger); the Worker needs a `scheduled` handler.
+    crons: z.array(cronExpression).max(5).optional(),
     vars: z.record(z.string().regex(/^[A-Z_][A-Z0-9_]*$/), z.string().max(4096)).optional(),
     // Reference secret values by environment variable, never YAML plaintext.
     secrets: z
@@ -143,6 +152,10 @@ function checkWorker(
   workerNames: Set<string>,
   issue: Issue,
 ) {
+  (worker.crons ?? []).forEach((cron, index) => {
+    if (worker.crons?.indexOf(cron) !== index)
+      issue({ code: "custom", path: [...path, "crons", index], message: "Duplicate cron trigger" });
+  });
   if ("MCP_DEPLOY_FINGERPRINT" in worker.secrets)
     issue({
       code: "custom",
