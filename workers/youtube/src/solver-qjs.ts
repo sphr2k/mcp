@@ -6,20 +6,9 @@ import { newQuickJSWASMModuleFromVariant, newVariant } from "quickjs-emscripten-
 import CORE from "../vendor/yt-dlp-ejs/core.min.js?raw";
 import LIB from "../vendor/yt-dlp-ejs/lib.min.js?raw";
 import type { SolveFn, SolverOutput } from "./solver";
+import { buildSolverScript } from "./solver-script";
 
-const PRELUDE = `globalThis.console = { log(){}, warn(){}, error(){}, info(){}, debug(){} };\n`;
-const SHIM = `
-function require(name) {
-  const result = (lib?.lib ?? lib)[name];
-  if (!result) { throw "Missing library: " + name; }
-  return result;
-}
-if (typeof structuredClone !== "function") {
-  globalThis.structuredClone = function (x) { return JSON.parse(JSON.stringify(x)); };
-}
-`;
-const SCRIPT = `${PRELUDE}${LIB}${SHIM}${CORE}
-globalThis.__out = JSON.stringify(jsc.default(JSON.parse(globalThis.__input)));`;
+const SCRIPT = buildSolverScript(LIB, CORE);
 
 // One WASM instance per isolate: every new instance keeps its linear memory for good.
 let moduleOnce: ReturnType<typeof newQuickJSWASMModuleFromVariant> | undefined;
