@@ -48,6 +48,7 @@ def gtfs_type(pn):
     return {"ECE": "EC", "IC": "IC", "ICE": "ICE", "RE": "RE", "RB": "RB", "S": "S"}.get(pn)
 
 def load_transitous(day):
+    # raw captures live in the GitHub release research-imtakt-36-data, see results/MANIFEST.md
     d = json.loads((RESULTS / f"live-capture{SET_SUFFIX}-{day.isoformat()}.json").read_text())
     trips = []
     for tid, wrap in d["trips"].items():
