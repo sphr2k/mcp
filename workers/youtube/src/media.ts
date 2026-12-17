@@ -33,10 +33,14 @@ export default {
       return reply(401, "invalid_stream_url");
     }
     try {
-      return await streamAudio(videoId, {
-        rangeHeader: request.headers.get("range"),
-        headOnly: request.method === "HEAD",
-      }, egressFetch(env));
+      return await streamAudio(
+        videoId,
+        {
+          rangeHeader: request.headers.get("range"),
+          headOnly: request.method === "HEAD",
+        },
+        egressFetch(env),
+      );
     } catch {
       return reply(502, "stream_failed");
     }

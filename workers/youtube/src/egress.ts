@@ -4,6 +4,9 @@
 import type { FetchFn } from "./innertube";
 
 export interface EgressEnv {
+  /** "off" (default), "always" or "fallback": direct first, egress only when YouTube blocks. */
+  YOUTUBE_EGRESS_MODE?: string;
+  /** Legacy switch: "1" means "always". */
   YOUTUBE_EGRESS_ENABLED?: string;
   /** Base of the egress HTTP endpoint, e.g. https://egress-http.homelab.janwerner.de */
   YOUTUBE_EGRESS_HTTP_BASE?: string;
@@ -14,8 +17,24 @@ export interface EgressEnv {
 const ALLOWED_HOST = /^(www\.|m\.)?youtube\.com$|^([a-z0-9-]+\.)*googlevideo\.com$/;
 const MAX_REDIRECTS = 5;
 
-export function isEgressEnabled(env: EgressEnv): boolean {
-  return env.YOUTUBE_EGRESS_ENABLED === "1";
+export type EgressMode = "off" | "always" | "fallback";
+
+export function egressMode(env: EgressEnv): EgressMode {
+  const mode = env.YOUTUBE_EGRESS_MODE;
+  if (mode === "always" || mode === "fallback" || mode === "off") return mode;
+  return env.YOUTUBE_EGRESS_ENABLED === "1" ? "always" : "off";
+}
+
+// A direct answer counts as blocked when YouTube refuses the client or the player says so.
+async function isBlocked(res: Response, url: URL): Promise<boolean> {
+  if (res.status === 403 || res.status === 429) return true;
+  if (!url.pathname.startsWith("/youtubei/v1/player")) return false;
+  try {
+    const body = (await res.clone().json()) as { playabilityStatus?: { status?: string } };
+    return body.playabilityStatus?.status === "LOGIN_REQUIRED";
+  } catch {
+    return false;
+  }
 }
 
 function hostOf(input: string | URL | Request): URL {
@@ -24,13 +43,17 @@ function hostOf(input: string | URL | Request): URL {
 
 // Returns a fetch-compatible function. With egress disabled it is plain fetch.
 export function egressFetch(env: EgressEnv, upstream: FetchFn = fetch): FetchFn {
-  if (!isEgressEnabled(env)) return upstream;
+  const mode = egressMode(env);
+  if (mode === "off") return upstream;
   const base = env.YOUTUBE_EGRESS_HTTP_BASE;
   const token = env.YOUTUBE_EGRESS_TOKEN;
-  if (!base || !token) throw new Error("egress enabled but YOUTUBE_EGRESS_HTTP_BASE or YOUTUBE_EGRESS_TOKEN is missing");
+  if (!base || !token)
+    throw new Error(
+      "egress enabled but YOUTUBE_EGRESS_HTTP_BASE or YOUTUBE_EGRESS_TOKEN is missing",
+    );
   const egressBase = new URL(base);
 
-  return async (input, init) => {
+  const viaEgress: FetchFn = async (input, init) => {
     let target = hostOf(input);
     let method = (init?.method ?? "GET").toUpperCase();
     let body = init?.body;
@@ -46,7 +69,13 @@ export function egressFetch(env: EgressEnv, upstream: FetchFn = fetch): FetchFn 
 
       const url = new URL(target.pathname + target.search, egressBase);
       const res = await upstream(url, { method, headers, body, redirect: "manual" });
-      if (res.status !== 301 && res.status !== 302 && res.status !== 303 && res.status !== 307 && res.status !== 308) {
+      if (
+        res.status !== 301 &&
+        res.status !== 302 &&
+        res.status !== 303 &&
+        res.status !== 307 &&
+        res.status !== 308
+      ) {
         return res;
       }
       const location = res.headers.get("location");
@@ -59,5 +88,18 @@ export function egressFetch(env: EgressEnv, upstream: FetchFn = fetch): FetchFn 
       }
     }
     throw new Error("too many redirects through egress");
+  };
+
+  if (mode === "always") return viaEgress;
+
+  // fallback: direct first, the egress only when YouTube blocks the request.
+  return async (input, init) => {
+    const url = hostOf(input);
+    if (!ALLOWED_HOST.test(url.hostname)) {
+      throw new Error(`host not allowed through egress: ${url.hostname}`);
+    }
+    const direct = await upstream(input, init);
+    if (!(await isBlocked(direct, url))) return direct;
+    return viaEgress(input, init);
   };
 }
