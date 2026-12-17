@@ -171,6 +171,9 @@ servers:
       compatibilityFlags:
         - nodejs_compat
       name: fixture-youtube
+      vars:
+        # Fixture placeholder. The deployed origin of youtube-media comes from Infra.
+        YOUTUBE_MEDIA_BASE_URL: https://fixture-youtube-media.invalid
       secrets:
         YOUTUBE_STREAM_SECRET:
           env: FIXTURE_YOUTUBE_STREAM_SECRET
@@ -182,6 +185,24 @@ servers:
     adapter:
       mode: native
 workers:
+  # Public signed media endpoint: no Access or OAuth, the HMAC in the URL is the check.
+  # See docs/adr/006-media-delivery-worker.md.
+  - id: youtube-media
+    name: youtube-media
+    source:
+      type: local
+      path: ../workers/youtube
+    worker:
+      entrypoint: src/media.ts
+      compatibilityDate: 2026-12-12
+      compatibilityFlags:
+        - nodejs_compat
+      name: fixture-youtube-media
+      secrets:
+        YOUTUBE_STREAM_SECRET:
+          env: FIXTURE_YOUTUBE_STREAM_SECRET
+    auth:
+      type: signed
   - id: gmail-filters
     name: gmail-filters
     source:

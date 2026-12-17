@@ -10,17 +10,13 @@ import {
   segmentsToSrt,
   segmentsToText,
   segmentsToVtt,
-  streamAudio,
 } from "./innertube";
 
-export interface Env {
-  YOUTUBE_STREAM_SECRET?: string;
-  YOUTUBE_ALLOW_UNSIGNED_STREAMS?: string;
-  YOUTUBE_PUBLIC_BASE_URL?: string;
-}
+import { signStreamUrl, type StreamEnv } from "./stream-signing";
+
+export interface Env extends StreamEnv {}
 
 const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
-const STREAM_TTL_SECONDS = 3600;
 
 const videoRef = {
   video_id: z
@@ -54,53 +50,6 @@ function ok(data: Record<string, unknown>) {
 
 function fail(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true as const };
-}
-
-async function hmacHex(secret: string, payload: string): Promise<string> {
-  const key = await crypto.subtle.importKey(
-    "raw",
-    new TextEncoder().encode(secret),
-    { name: "HMAC", hash: "SHA-256" },
-    false,
-    ["sign"],
-  );
-  const signature = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(payload));
-  return [...new Uint8Array(signature)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-function streamSecret(env: Env): string | undefined {
-  if (env.YOUTUBE_STREAM_SECRET) return env.YOUTUBE_STREAM_SECRET;
-  return env.YOUTUBE_ALLOW_UNSIGNED_STREAMS === "1" ? "unsigned-dev-secret" : undefined;
-}
-
-export async function signStreamUrl(
-  env: Env,
-  baseUrl: string,
-  videoId: string,
-): Promise<{ streamUrl: string; expiresAt: string }> {
-  const secret = streamSecret(env);
-  if (secret === undefined) throw new Error("YOUTUBE_STREAM_SECRET is not configured.");
-  const exp = Math.floor(Date.now() / 1000) + STREAM_TTL_SECONDS;
-  const sig = await hmacHex(secret, `${videoId}.${exp}`);
-  const streamUrl = `${baseUrl.replace(/\/$/, "")}/stream/${videoId}?exp=${exp}&sig=${sig}`;
-  return { streamUrl, expiresAt: new Date(exp * 1000).toISOString() };
-}
-
-export async function verifyStream(
-  env: Env,
-  videoId: string,
-  exp: string,
-  sig: string,
-): Promise<boolean> {
-  const secret = streamSecret(env);
-  if (secret === undefined) return false;
-  const expNum = Number(exp);
-  if (!Number.isFinite(expNum) || expNum < Math.floor(Date.now() / 1000)) return false;
-  const expected = await hmacHex(secret, `${videoId}.${expNum}`);
-  if (expected.length !== sig.length) return false;
-  let diff = 0;
-  for (let i = 0; i < expected.length; i += 1) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
-  return diff === 0;
 }
 
 export function createServer(env: Env) {
@@ -202,25 +151,14 @@ export function createServer(env: Env) {
         "Get a signed, expiring URL that streams the video's audio track. The Worker proxies the bytes (upstream Range-chunked) because YouTube throttles plain downloads of the underlying media URLs. Prefer youtube_get_transcript when only the spoken text is needed.",
       inputSchema: z.object({
         ...videoRef,
-        base_url: z
-          .string()
-          .trim()
-          .max(500)
-          .optional()
-          .describe("Override the public base URL used to build the stream URL."),
       }),
       annotations,
     },
-    async ({ video_id, url, base_url }, extra) => {
+    async ({ video_id, url }) => {
       try {
         const id = requireVideoId({ video_id, url });
         const audio = await resolveAudio(id);
-        const origin =
-          base_url ??
-          env.YOUTUBE_PUBLIC_BASE_URL ??
-          requestOrigin(extra) ??
-          "http://localhost:8787";
-        const { streamUrl, expiresAt } = await signStreamUrl(env, origin, id);
+        const { streamUrl, expiresAt } = await signStreamUrl(env, id);
         return ok({
           videoId: id,
           streamUrl,
@@ -240,18 +178,6 @@ export function createServer(env: Env) {
   return server;
 }
 
-type ToolExtra = { requestInfo?: { url?: string } };
-
-function requestOrigin(extra: unknown): string | undefined {
-  const url = (extra as ToolExtra | undefined)?.requestInfo?.url;
-  if (!url) return undefined;
-  try {
-    return new URL(url).origin;
-  } catch {
-    return undefined;
-  }
-}
-
 const jsonHeaders = {
   "Content-Type": "application/json",
   "Cache-Control": "no-store",
@@ -262,30 +188,10 @@ const reply = (status: number, error: string) =>
 
 export default {
   async fetch(request: Request, env: Env, ctx: Parameters<ReturnType<typeof createMcpHandler>>[2]) {
-    const { pathname } = new URL(request.url);
-
-    // Signed capability URL for media players, which cannot present the
-    // Access service token that /mcp requires.
-    const streamMatch = pathname.match(/^\/stream\/([\w-]{11})$/);
-    if (streamMatch) {
-      if (request.method !== "GET" && request.method !== "HEAD") {
-        return reply(405, "method_not_allowed");
-      }
-      const videoId = streamMatch[1];
-      const params = new URL(request.url).searchParams;
-      const exp = params.get("exp") ?? "";
-      const sig = params.get("sig") ?? "";
-      if (!(await verifyStream(env, videoId, exp, sig))) return reply(401, "invalid_stream_url");
-      try {
-        return await streamAudio(videoId, {
-          rangeHeader: request.headers.get("range"),
-          headOnly: request.method === "HEAD",
-        });
-      } catch {
-        return reply(502, "stream_failed");
-      }
+    if (!env.YOUTUBE_MEDIA_BASE_URL) {
+      return reply(500, "misconfigured: YOUTUBE_MEDIA_BASE_URL is not set");
     }
-
+    const { pathname } = new URL(request.url);
     if (pathname !== "/mcp") return reply(404, "not_found");
     if (!ctx?.access) return reply(401, "unauthorized");
     return createMcpHandler(() => createServer(env))(request, env, ctx);
