@@ -6,16 +6,14 @@ import {
   fetchTranscript,
   fetchVideoInfo,
   NoCaptionsError,
-  resolveAudio,
   segmentsToSrt,
   segmentsToText,
   segmentsToVtt,
 } from "./innertube";
 
-import { signStreamUrl, type StreamEnv } from "./stream-signing";
 import { egressFetch, type EgressEnv } from "./egress";
 
-export interface Env extends StreamEnv, EgressEnv {}
+export type Env = EgressEnv;
 
 const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 
@@ -131,7 +129,7 @@ export function createServer(env: Env) {
     "youtube_get_info",
     {
       description:
-        "Get basic metadata for a YouTube video (title, author, duration, views, playability), its caption tracks, and the audio formats that can be streamed through youtube_get_audio_stream_url. Format URLs are not included.",
+        "Get basic metadata for a YouTube video (title, author, duration, views, playability), and its caption tracks.",
       inputSchema: z.object({ ...videoRef }),
       annotations,
     },
@@ -141,37 +139,6 @@ export function createServer(env: Env) {
         return ok(await fetchVideoInfo(id, egressFetch(env)));
       } catch {
         return fail("Could not fetch video info for this video.");
-      }
-    },
-  );
-
-  server.registerTool(
-    "youtube_get_audio_stream_url",
-    {
-      description:
-        "Get a signed, expiring URL that streams the video's audio track. The Worker proxies the bytes (upstream Range-chunked) because YouTube throttles plain downloads of the underlying media URLs. Prefer youtube_get_transcript when only the spoken text is needed.",
-      inputSchema: z.object({
-        ...videoRef,
-      }),
-      annotations,
-    },
-    async ({ video_id, url }) => {
-      try {
-        const id = requireVideoId({ video_id, url });
-        const audio = await resolveAudio(id, egressFetch(env));
-        const { streamUrl, expiresAt } = await signStreamUrl(env, id);
-        return ok({
-          videoId: id,
-          streamUrl,
-          expiresAt,
-          mimeType: audio.mimeType,
-          bitrate: audio.bitrate,
-          itag: audio.itag,
-          source: audio.kind === "adaptive" ? "vr-adaptive" : "muxed",
-          contentLength: audio.contentLength,
-        });
-      } catch {
-        return fail("Could not resolve an audio stream for this video.");
       }
     },
   );
@@ -189,9 +156,6 @@ const reply = (status: number, error: string) =>
 
 export default {
   async fetch(request: Request, env: Env, ctx: Parameters<ReturnType<typeof createMcpHandler>>[2]) {
-    if (!env.YOUTUBE_MEDIA_BASE_URL) {
-      return reply(500, "misconfigured: YOUTUBE_MEDIA_BASE_URL is not set");
-    }
     const { pathname } = new URL(request.url);
     if (pathname !== "/mcp") return reply(404, "not_found");
     if (!ctx?.access) return reply(401, "unauthorized");

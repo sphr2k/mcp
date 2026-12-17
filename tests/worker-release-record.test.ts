@@ -185,8 +185,7 @@ withValidator(
       const names = configuredWorkerNames(root).sort();
       expect(names).toContain("imtakt-plus");
       expect(names).toContain("youtube");
-      expect(names).toContain("youtube-media");
-      expect(names).toHaveLength(11);
+      expect(names).toHaveLength(10);
       const reused = names[0];
       const fresh = names[1];
       const oldStage = join(dir, "old-stage");
