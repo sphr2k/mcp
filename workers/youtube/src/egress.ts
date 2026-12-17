@@ -22,7 +22,10 @@ export type EgressMode = "off" | "always" | "fallback";
 export function egressMode(env: EgressEnv): EgressMode {
   const mode = env.YOUTUBE_EGRESS_MODE;
   if (mode === "always" || mode === "fallback" || mode === "off") return mode;
-  return env.YOUTUBE_EGRESS_ENABLED === "1" ? "always" : "off";
+  if (env.YOUTUBE_EGRESS_ENABLED === "1") return "always";
+  // Default: fallback once the endpoint and token are configured; off until then,
+  // so a Worker without the egress settings keeps working as before.
+  return env.YOUTUBE_EGRESS_HTTP_BASE && env.YOUTUBE_EGRESS_TOKEN ? "fallback" : "off";
 }
 
 // A direct answer counts as blocked when YouTube refuses the client or the player says so.

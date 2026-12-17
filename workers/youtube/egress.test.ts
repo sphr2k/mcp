@@ -144,3 +144,24 @@ describe("egressFetch fallback mode", () => {
     ).toBe("OK");
   });
 });
+
+describe("egress default mode", () => {
+  test("defaults to fallback when endpoint and token are configured", async () => {
+    const { fn, calls } = recorder([new Response("ok", { status: 200 })]);
+    await egressFetch(
+      {
+        YOUTUBE_EGRESS_HTTP_BASE: "https://egress-http.example",
+        YOUTUBE_EGRESS_TOKEN: "t".repeat(32),
+      },
+      fn,
+    )("https://www.youtube.com/x");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].headers.get("x-egress-host")).toBeNull();
+  });
+
+  test("stays off without endpoint and token", async () => {
+    const { fn, calls } = recorder([new Response("ok", { status: 200 })]);
+    await egressFetch({}, fn)("https://www.youtube.com/x");
+    expect(calls[0].url).toBe("https://www.youtube.com/x");
+  });
+});
