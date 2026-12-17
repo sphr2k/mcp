@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterAll, expect, test } from "bun:test";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
@@ -28,7 +28,21 @@ import {
   workerCacheScope,
 } from "../scripts/worker-build-origin";
 
-const ciCheckout = process.env.WORKER_RELEASE_CI_CHECKOUT;
+// The validator needs a clean sphr2k/ci checkout at the same pin CI uses
+// (.github/workflows/ci.yml). Outside CI, clone that pin into a temp dir.
+// Keep the SHA in sync with ci.yml.
+const sharedCiPin = "3e5f3fcc87e2c87bf1fa37f753b3d5c3006bbb66";
+const ownedCheckout = process.env.WORKER_RELEASE_CI_CHECKOUT
+  ? undefined
+  : mkdtempSync(join(tmpdir(), "worker-release-ci-"));
+if (ownedCheckout) {
+  execFileSync("git", ["clone", "--quiet", "https://github.com/sphr2k/ci", ownedCheckout]);
+  execFileSync("git", ["-C", ownedCheckout, "checkout", "--quiet", sharedCiPin]);
+}
+const ciCheckout = process.env.WORKER_RELEASE_CI_CHECKOUT ?? ownedCheckout;
+afterAll(() => {
+  if (ownedCheckout) rmSync(ownedCheckout, { recursive: true, force: true });
+});
 const withValidator = ciCheckout ? test : test.skip;
 const builder = {
   workflow: "sphr2k/mcp/.github/workflows/build-workers.yml",
