@@ -2,4 +2,4 @@ cache/
 node_modules/
 results/*.sqlite
 __pycache__/
-results/live-capture-2026-12-15.json
+results/live-capture*.json
