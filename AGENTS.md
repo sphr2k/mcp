@@ -16,8 +16,9 @@ Do not apply Cloudflare Portal/Worker changes, rotate credentials, modify
 remote membership or access secrets without explicit authorization.
 Use `bun run check` and focused tests for local validation.
 
-Use the `cf` CLI for Cloudflare operations (Portal servers, Access, Worker secrets).
-Use `wrangler` for Worker deployments.
+Use the `cf` CLI for Cloudflare operations (Portal servers, Access, Worker secrets)
+and for Worker deployments.
+Use `wrangler` only for dev and test deployments.
 Retain the README's no-secret-logging and pinned-source guarantees.
 
 ## OpenAPI-backed MCPs
