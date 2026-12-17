@@ -155,7 +155,7 @@ paths:
         "200":
           {
             description: Counts of scoped podcasts,
-            indexed episodes and passages,
+            indexed episodes and podcasts,
             and pending imports.,
           }
   /history:

@@ -77,12 +77,13 @@ test("the SQLite Durable Object indexes transcripts and expands misspelled medic
     const fuzzy = await (await client.fetch("https://index.invalid/search?q=retatrutid")).json();
     expect(fuzzy).toMatchObject({ hits: [{ startSeconds: 41, endSeconds: 45, episodeUuid }] });
     const status = async () => (await client.fetch("https://index.invalid/status")).json();
-    const counts = { indexedEpisodes: 1, indexedPodcasts: 1, indexedPassages: 1 };
+    const counts = { indexedEpisodes: 1, indexedPodcasts: 1 };
     expect(await status()).toMatchObject(counts);
     const longer = original + "\n00:02:00.000 --> 00:02:05.000\nA second passage.\n";
     const passages = transcriptPassages(longer, "text/vtt");
     await send("/import", { ...document, original: longer, passages });
-    expect(await status()).toMatchObject({ ...counts, indexedPassages: 2 });
+    expect(await status()).toMatchObject(counts);
+    expect(await status()).not.toHaveProperty("indexedPassages");
     const rows = (await (await client.fetch("https://index.invalid/rows-read")).json()) as {
       queue: number;
       status: number;
