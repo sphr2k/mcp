@@ -40,6 +40,24 @@ Frische-Fazit: Monatlich prozessiert = bis zu ~2–4 Wochen alt (2026-11-Stand a
 - **Lizenz:** OpenBoards verweist auf die Nutzungsbedingungen der Web-Bahnhofstafel statt CC BY; laut Drittprojekt mit Einschränkungen für kommerzielle Weiterverwendung **[ungeklärt, vor öffentlichem Betrieb prüfen]**.
 - **Hinweis aus imtakt.dev:** Der öffentliche Health-Endpunkt `api.imtakt.dev/health` nennt als Gleisquelle `db-open-boards+historical-priors` und `dbTimetables` mit 6 257 Boards. Die bestehende ImTakt nutzt also wahrscheinlich OpenBoards **[abgeleitet aus Feldnamen, Code nicht öffentlich]**.
 - **Risiko Historie:** Fällt die Timetables-API weg, endet auch piebros Datenstrom, sofern piebro nicht auf OpenBoards migriert **[abgeleitet]**.
+
+**OpenBoards-Messung mit Key [gemessen 2026-12-16]:** 14 Knoten × Abfahrt/Ankunft, 12 Runden à 30-min-Fenster (12:30–18:30 MEZ), Capture auf einem Homelab-Container (`capture-openboards.mjs`, Credentials aus Doppler). 336 Aufrufe, alle HTTP 200, kein Retry, keine Verkehrsart am 50er-Limit; typische Antwortzeit ≈0,3 s. Jeder Eintrag liefert alle Felder von Regel A (`journeyInfo.scheduledStartTime` → Betriebstag, `transport.category`/`journeyNumber`, `evaNumber`, `timeSchedule`) plus `journeyId`, Ursprung/Ziel, Via-Halte, `continuationFor/By` (Durchbindungen) und `cancelled`.
+
+Join gegen piebro/IRIS (`openboards_join.py`): Ground Truth ohne Typ/Nummer – IRIS-Fahrt beginnt am OpenBoards-Ursprung, endet am Ziel, enthält Board-EVA und Via-Halte in Reihenfolge, Sollzeit ±15 min, genau ein Kandidat. Zwei offengelegte GT-Korrekturen: Ankunftstafeln listen Via-Halte rückwärts (vom Board aus), und Via-Halte außerhalb von piebros Stationsliste werden ignoriert (1 667 Halte), weil sie in piebro-Fahrten nicht vorkommen können.
+
+| Kennzahl | Wert |
+|---|---|
+| Ereignisse (dedupliziert) | 5 629 |
+| mit GT | 3 183 (57 %), mehrdeutig 37 |
+| Regel A eindeutig | 4 692 (83 %) |
+| TP / FP | **3 144 / 0** |
+| Precision, Wilson-95-%-Untergrenze Ereignis | **0,9988** |
+| dito Fahrtebene (2 106 Fahrten) | **0,9982** |
+| Recall auf GT | 98,8 % (39 Misses) |
+
+Alle Treffer je Typ korrekt (S 885, ICE 490, RE 469, RB 347, NX 203, …). Die 39 Misses sind ICE/RE, deren OpenBoards-Nummer von IRIS abweicht (z. B. „ICE 2812" ↔ IRIS 1270, „ICE 29000" ↔ IRIS 504, vermutlich Ersatz-/Betriebsnummern) – fail-closed, kein Fehlmatch. GT-Lücken: piebro-Stunde 13 fehlt am 16.12., Ursprung/Ziel im Ausland (EC, RJ, TGV ohne GT), Via-Halte, die in piebro-Fahrten fehlen. Einschränkung: ein Tag, 14 Knoten; Worker-Egress mit Key und Lizenz weiter offen.
+
+**Bahn-Vorhersage-Rohdaten [geprüft 2026-12-16]:** Traines spiegelt die Mobilithek-Datensätze von bahnvorhersage.de für 2025 als Tages-Parquet (`mirror.traines.eu/misc/2025/`, 40–65 MB/Tag). Je Halt: `trip_id`, Halt-EVA, Kategorie, Nummer, Linie, Soll/Ist, `delay`, Gleis, `is_cancelled`, `initial_scheduled_departure`, `initial_stop_id` – also direkt Betriebstag und Starthalt, OpenBoards-ähnlich **[gemessen, Schema]**. Endet 31.12.2025; laufende 2026-Daten und Lizenz **[ungeklärt]**.
 - **Nicht getestet (kein Key):** echte Antworten, Limits, Worker-Egress mit Key, Identitätsfelder (Zugnummer, Fahrt-ID) für den Join mit der Historie.
 
 ## 3. Matching-Benchmark IRIS ↔ Vendo
@@ -104,14 +122,15 @@ Setup **[gemessen]**: Zeitgleiche Paare desselben Verkehrstags 2024-12-16 – Ve
 ## 6. Entscheidungen & Konsequenzen
 
 - **Bevorzugte historische Quelle (#30):** piebro `monthly_processed_data` (Endzustand) als Statistikbasis, täglich inkrementell aus Raw-Blöcken ergänzt (Watermarks: `source_revision` = HF-Commit, `data_through` = max Event-Zeit, `computed_at`, `last_successful_sync`, Fehlerzähler je EVA/Block). Bahn-Vorhersage als längere Historie (ab 2021) für Backfill prüfen, sobald ein Mobilithek-Sample verfügbar ist **[ungeklärt]** – IDs dort sind im Payload erhalten, geparste `trip_id` gehasht.
-- **Matching (#32):** Nur Regel A (s. o.), fail-closed `unknown`; S-Bahn/Bus/Tram/U zunächst ohne Historie. Vor Produktiv-`plan/show`-Prognosen: mehrtägiger Live-Capture (eigene Vendo-Antworten) als Holdout-Goldstandard, Ziel: Precision-KI-Untergrenze ≥0,99 bei Fernverkehr.
-- **Live-Adapter (#29):** Größtes Risiko ist nicht das Datenmodell, sondern **Egress-Blocking**: von dieser Maschine sind alle Vendo-Profile blockiert **[gemessen]**. Der Worker-Test ist gelaufen: **aus einem Worker identisch blockiert, lokal ebenso – also nicht Cloudflare-spezifisch [gemessen]**; damit ist Vendo verworfen. Vorgeschlagene Aufteilung: **Routing über MOTIS/Transitous**, **Live-Tafeln und Sonderfälle über OpenBoards** (offizielle DB-API mit Key, nicht Akamai-gesperrt; Inhalt, Lizenz und Worker-Egress mit Key noch zu messen); RIS::Boards nur kostenpflichtig nach Prüfung. Für Transitous gilt – dort ist der Historien-Join über GTFS-`trip_id`+Datum direkt lösbar **[abgeleitet]**, Abdeckung/Qualität für Fernverkehr **[ungeklärt]**.
+- **Matching (#32):** Nur Regel A (s. o.), fail-closed `unknown`; S-Bahn/Bus/Tram/U zunächst ohne Historie. Vor Produktiv-`plan/show`-Prognosen: mehrtägiger Live-Capture (eigene Vendo-Antworten) als Holdout-Goldstandard, Ziel: Precision-KI-Untergrenze ≥0,99 bei Fernverkehr. Auf OpenBoards für einen Tag erreicht (0,9982 Fahrtebene, alle Verkehrsarten) **[gemessen]**; mehrtägige Wiederholung steht aus.
+- **Live-Adapter (#29):** Größtes Risiko ist nicht das Datenmodell, sondern **Egress-Blocking**: von dieser Maschine sind alle Vendo-Profile blockiert **[gemessen]**. Der Worker-Test ist gelaufen: **aus einem Worker identisch blockiert, lokal ebenso – also nicht Cloudflare-spezifisch [gemessen]**; damit ist Vendo verworfen. Vorgeschlagene Aufteilung: **Routing über MOTIS/Transitous**, **Live-Tafeln und Sonderfälle über OpenBoards** (offizielle DB-API mit Key, nicht Akamai-gesperrt; Inhalt und Regel-A-Join gemessen: 0 FP, Untergrenze 0,998 auf Fahrtebene; Lizenz und Worker-Egress mit Key offen); RIS::Boards nur kostenpflichtig nach Prüfung. Für Transitous gilt – dort ist der Historien-Join über GTFS-`trip_id`+Datum direkt lösbar **[abgeleitet]**, Abdeckung/Qualität für Fernverkehr **[ungeklärt]**.
 - **Storage (#30):** Stateless Worker + D1 ohne DO ist durch Größenordnung gedeckt **[abgeleitet]**; R2 nur als optionaler Raw-Spiegel. Remote-Import und -Latenz sind gemessen (605k Zeilen in 142 s, 46 MB, Punktabfrage p50 ≈21 ms aus einem Worker; ein Batch aus 6 Abfragen ≈ eine Abfrage).
-- **Blocker:** (1) Traines-Rohdaten-Antwort offen – ihre FPTF_alt-Historie könnte die Vendo-ID-Brücke direkt liefern, Äquivalenz ungeklärt. (2) Bahn-Vorhersage-Mobilithek-Sample (Login) nicht wiederhergestellt. (3) Vendo ist von jedem getesteten Egress blockiert (verworfen); archived Dumps sind ein Stichtag (2024-12-16). (4) OpenBoards-Key fehlt – Inhalt, Limits, Lizenz und Worker-Egress ungetestet. (5) Timetables-Abschaltung gefährdet piebro als Historienquelle.
+- **Blocker:** (1) Traines-Rohdaten-Antwort offen – ihre FPTF_alt-Historie könnte die Vendo-ID-Brücke direkt liefern, Äquivalenz ungeklärt. (2) Bahn-Vorhersage: 2025 über den Traines-Mirror verfügbar, 2026 und Lizenz offen. (3) Vendo ist von jedem getesteten Egress blockiert (verworfen); archived Dumps sind ein Stichtag (2024-12-16). (4) OpenBoards: Inhalt und Join gemessen; Lizenz, Worker-Egress mit Key und Mehrtagesstabilität offen. (5) Timetables-Abschaltung gefährdet piebro als Historienquelle.
 
 ## Reproduzierbarkeit
 
 - `uv run specs/imtakt-research/benchmark.py` → `results/benchmark.json`
 - `uv run specs/imtakt-research/storage_spike.py` → `results/storage_spike.json`
 - `cd specs/imtakt-research && bun install && bun run capture:vendo` → `results/vendo-capture.json`
+- `doppler run --project mcp-gateway --config prd --only-secrets DB_API_CLIENT_ID --only-secrets DB_API_KEY -- node specs/imtakt-research/capture-openboards.mjs 12` → `results/openboards-capture-<Tag>-<HHMM>.jsonl.gz`; `uv run specs/imtakt-research/openboards_join.py 2026-12-16` → `results/openboards-join-2026-12-16.json`
 - Quellen: piebro HF `resolve/main` (Datei-SHA256-16 im JSON), db-vendo-client Dumps @ `c228bffaa279`, Bahnvorhersage GitLab `master` @ Clone vom 2026-12-15, Traines Schema `schema.de_db.sql` @ `28b63e9ec880`.

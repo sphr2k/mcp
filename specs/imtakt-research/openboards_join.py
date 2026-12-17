@@ -72,6 +72,8 @@ def main(day_s):
 
     idx_a = defaultdict(set)  # rule A key -> ride ids
     by_eva = defaultdict(set)  # eva -> ride ids (for GT search)
+    # piebro only polls a fixed station list, so its ride sequences contain only those
+    # stations; via stops outside that list can never appear and are dropped from the GT check
     for rid, stops in rides.items():
         for s in stops:
             by_eva[s["eva"]].add(rid)
@@ -93,7 +95,8 @@ def main(day_s):
         per_type[ttype]["events"] += 1
         # --- independent GT (no type/number)
         seq_need = [int(info["origin"]["evaNumber"])] if info.get("origin") else []
-        vias = [int(v["evaNumber"]) for v in t.get("via", []) if v.get("evaNumber")]
+        vias = [int(v["evaNumber"]) for v in t.get("via", []) if v.get("evaNumber") and int(v["evaNumber"]) in by_eva]
+        res["via_dropped_not_in_piebro"] += sum(1 for v in t.get("via", []) if v.get("evaNumber") and int(v["evaNumber"]) not in by_eva)
         dest = int(info["destination"]["evaNumber"]) if info.get("destination") else None
         cands = []
         for rid in by_eva.get(eva, ()):
@@ -108,7 +111,8 @@ def main(day_s):
             here = seq.index(eva)
             if ev == "dep" and not is_subsequence(vias, seq[here + 1 :]):
                 continue
-            if ev == "arr" and not is_subsequence(vias, seq[:here]):
+            # arrival boards list the via stops backwards from the board station (nearest first)
+            if ev == "arr" and not is_subsequence(vias[::-1], seq[:here]):
                 continue
             cands.append(rid)
         gt = cands[0] if len(cands) == 1 else None

@@ -1,0 +1,641 @@
+{
+ "day": "2026-12-16",
+ "calls": {
+  "200": 359
+ },
+ "iris_rides": 40534,
+ "counts": {
+  "events": 5629,
+  "via_dropped_not_in_piebro": 1667,
+  "a_pred": 4692,
+  "a_pred_no_gt": 1548,
+  "gt": 3183,
+  "a_tp": 3144,
+  "a_miss": 39,
+  "gt_ambiguous": 37
+ },
+ "rule_a_precision": 1.0,
+ "rule_a_precision_ci95_lb_events": 0.9987796082242512,
+ "rule_a_recall_on_gt": 0.9877474081055608,
+ "rides": {
+  "gt": 2106,
+  "a_pred": 2883,
+  "a_fp": 0,
+  "ci95_lb_rides": 0.9981791998034355
+ },
+ "per_type": {
+  "S": {
+   "events": 1326,
+   "a_pred": 1129,
+   "gt": 885,
+   "a_tp": 885
+  },
+  "ICE": {
+   "events": 1271,
+   "a_pred": 1007,
+   "gt": 525,
+   "a_tp": 490,
+   "a_miss": 35
+  },
+  "RE": {
+   "events": 786,
+   "a_pred": 665,
+   "gt": 473,
+   "a_tp": 469,
+   "a_miss": 4
+  },
+  "RB": {
+   "events": 521,
+   "a_pred": 447,
+   "gt": 347,
+   "a_tp": 347
+  },
+  "NX": {
+   "events": 347,
+   "gt": 203,
+   "a_pred": 290,
+   "a_tp": 203
+  },
+  "ARV": {
+   "events": 227,
+   "a_pred": 193,
+   "gt": 140,
+   "a_tp": 140
+  },
+  "SBH": {
+   "events": 191,
+   "a_pred": 162,
+   "gt": 140,
+   "a_tp": 140
+  },
+  "IC": {
+   "events": 137,
+   "a_pred": 114,
+   "gt": 57,
+   "a_tp": 57
+  },
+  "VIA": {
+   "events": 129,
+   "a_pred": 113,
+   "gt": 82,
+   "a_tp": 82
+  },
+  "R": {
+   "events": 86,
+   "a_pred": 72,
+   "gt": 8,
+   "a_tp": 8
+  },
+  "OE": {
+   "events": 66,
+   "a_pred": 60,
+   "gt": 45,
+   "a_tp": 45
+  },
+  "ME": {
+   "events": 58,
+   "a_pred": 47,
+   "gt": 37,
+   "a_tp": 37
+  },
+  "HLB": {
+   "events": 56,
+   "a_pred": 47,
+   "gt": 38,
+   "a_tp": 38
+  },
+  "ERB": {
+   "events": 38,
+   "a_pred": 32,
+   "gt": 28,
+   "a_tp": 28
+  },
+  "MRB": {
+   "events": 36,
+   "gt": 23,
+   "a_pred": 30,
+   "a_tp": 23
+  },
+  "WFB": {
+   "events": 33,
+   "a_pred": 27,
+   "gt": 22,
+   "a_tp": 22
+  },
+  "FLX": {
+   "events": 30,
+   "a_pred": 24,
+   "gt": 9,
+   "a_tp": 9
+  },
+  "RJ": {
+   "events": 25,
+   "a_pred": 21
+  },
+  "NBE": {
+   "events": 24,
+   "a_pred": 20,
+   "gt": 17,
+   "a_tp": 17
+  },
+  "EB": {
+   "events": 20,
+   "a_pred": 17,
+   "gt": 10,
+   "a_tp": 10
+  },
+  "TRI": {
+   "events": 19,
+   "a_pred": 16,
+   "gt": 13,
+   "a_tp": 13
+  },
+  "RRB": {
+   "events": 19,
+   "gt": 12,
+   "a_pred": 15,
+   "a_tp": 12
+  },
+  "TGV": {
+   "events": 18,
+   "a_pred": 14
+  },
+  "TR": {
+   "events": 18,
+   "a_pred": 15,
+   "gt": 11,
+   "a_tp": 11
+  },
+  "VLX": {
+   "events": 18,
+   "gt": 14,
+   "a_pred": 17,
+   "a_tp": 14
+  },
+  "EC": {
+   "events": 16,
+   "a_pred": 13
+  },
+  "ENO": {
+   "events": 15,
+   "a_pred": 13,
+   "gt": 11,
+   "a_tp": 11
+  },
+  "TL": {
+   "events": 15,
+   "a_pred": 12,
+   "gt": 9,
+   "a_tp": 9
+  },
+  "TLX": {
+   "events": 14,
+   "a_pred": 11,
+   "gt": 3,
+   "a_tp": 3
+  },
+  "ERX": {
+   "events": 13,
+   "a_pred": 10,
+   "gt": 7,
+   "a_tp": 7
+  },
+  "ECE": {
+   "events": 11,
+   "a_pred": 8
+  },
+  "AG": {
+   "events": 10,
+   "gt": 7,
+   "a_pred": 8,
+   "a_tp": 7
+  },
+  "BUS": {
+   "events": 9
+  },
+  "ALX": {
+   "events": 8,
+   "a_pred": 7,
+   "gt": 2,
+   "a_tp": 2
+  },
+  "RJX": {
+   "events": 6,
+   "a_pred": 5
+  },
+  "ABR": {
+   "events": 6,
+   "gt": 4,
+   "a_pred": 5,
+   "a_tp": 4
+  },
+  "EUR": {
+   "events": 4,
+   "a_pred": 3
+  },
+  "WB": {
+   "events": 2,
+   "a_pred": 2
+  },
+  "DB": {
+   "events": 1,
+   "gt": 1,
+   "a_pred": 1,
+   "a_tp": 1
+  }
+ },
+ "examples": {
+  "miss": [
+   {
+    "kind": "departures",
+    "eva": 8000105,
+    "desc": "ICE 2812",
+    "planned": "2026-12-16T12:46",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "1270",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T12:46"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000105,
+    "desc": "ICE 2812",
+    "planned": "2026-12-16T12:40",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "1270",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T12:40"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000261,
+    "desc": "ICE 2821",
+    "planned": "2026-12-16T12:41",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "583",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T12:41"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8000152,
+    "desc": "ICE 2829",
+    "planned": "2026-12-16T11:22",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "555",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T11:22"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8000152,
+    "desc": "ICE 2831",
+    "planned": "2026-12-16T11:22",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "555",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T11:22"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000152,
+    "desc": "ICE 2829",
+    "planned": "2026-12-16T11:19",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "555",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T11:19"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000152,
+    "desc": "ICE 2831",
+    "planned": "2026-12-16T11:19",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "555",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T11:19"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000152,
+    "desc": "ICE 2826",
+    "planned": "2026-12-16T12:15",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "2374",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T12:15"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000152,
+    "desc": "ICE 2824",
+    "planned": "2026-12-16T12:15",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "2374",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T12:15"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8002549,
+    "desc": "ICE 2804",
+    "planned": "2026-12-16T12:51",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "1036",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T12:51"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000260,
+    "desc": "ICE 2823",
+    "planned": "2026-12-16T12:28",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "585",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T12:28"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8002549,
+    "desc": "ICE 2804",
+    "planned": "2026-12-16T13:06",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "1036",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T13:06"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8011160,
+    "desc": "ICE 2831",
+    "planned": "2026-12-16T14:17",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "555",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T14:17"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8011160,
+    "desc": "ICE 2829",
+    "planned": "2026-12-16T14:17",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "555",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T14:17"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8000261,
+    "desc": "ICE 29000",
+    "planned": "2026-12-16T14:56",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "504",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T14:56"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8000152,
+    "desc": "ICE 2811",
+    "planned": "2026-12-16T14:53",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "1271",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T14:53"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8000105,
+    "desc": "ICE 2834",
+    "planned": "2026-12-16T15:11",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "1716",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T15:11"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8000261,
+    "desc": "ICE 2820",
+    "planned": "2026-12-16T15:20",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "586",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T15:20"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8000152,
+    "desc": "ICE 2812",
+    "planned": "2026-12-16T15:08",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "1270",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T15:08"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000152,
+    "desc": "ICE 2812",
+    "planned": "2026-12-16T15:05",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "1270",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T15:05"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000284,
+    "desc": "RE RE22",
+    "planned": "2026-12-16T15:47",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "RE",
+     "number": "59492",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T15:47"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000207,
+    "desc": "ICE 2834",
+    "planned": "2026-12-16T16:29",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "1716",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T16:29"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8011160,
+    "desc": "ICE 2825",
+    "planned": "2026-12-16T16:17",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "557",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T16:17"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8002549,
+    "desc": "ICE 2812",
+    "planned": "2026-12-16T16:29",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "1270",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T16:29"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8000284,
+    "desc": "ICE 29000",
+    "planned": "2026-12-16T16:05",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "504",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T16:05"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8000284,
+    "desc": "RE RE22",
+    "planned": "2026-12-16T16:11",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "RE",
+     "number": "59493",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T16:11"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000284,
+    "desc": "ICE 29000",
+    "planned": "2026-12-16T16:02",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "504",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T16:02"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000284,
+    "desc": "ICE 2820",
+    "planned": "2026-12-16T16:28",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "ICE",
+     "number": "586",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T16:28"
+    }
+   },
+   {
+    "kind": "departures",
+    "eva": 8000244,
+    "desc": "RE RE1",
+    "planned": "2026-12-16T16:36",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "RE",
+     "number": "4131",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T16:36"
+    }
+   },
+   {
+    "kind": "arrivals",
+    "eva": 8000244,
+    "desc": "RE RE1",
+    "planned": "2026-12-16T16:34",
+    "service_date": "2026-12-16",
+    "iris": {
+     "type": "RE",
+     "number": "4131",
+     "service_date": "2026-12-16",
+     "planned": "2026-12-16T16:34"
+    }
+   }
+  ]
+ }
+}
