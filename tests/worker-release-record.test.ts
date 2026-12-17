@@ -170,7 +170,8 @@ withValidator(
       };
       const names = configuredWorkerNames(root).sort();
       expect(names).toContain("imtakt-plus");
-      expect(names).toHaveLength(9);
+      expect(names).toContain("youtube");
+      expect(names).toHaveLength(10);
       const reused = names[0];
       const fresh = names[1];
       const oldStage = join(dir, "old-stage");
