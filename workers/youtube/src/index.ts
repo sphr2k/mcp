@@ -13,8 +13,9 @@ import {
 } from "./innertube";
 
 import { signStreamUrl, type StreamEnv } from "./stream-signing";
+import { egressFetch, type EgressEnv } from "./egress";
 
-export interface Env extends StreamEnv {}
+export interface Env extends StreamEnv, EgressEnv {}
 
 const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 
@@ -87,7 +88,7 @@ export function createServer(env: Env) {
     async ({ video_id, url, lang, kind, format }) => {
       try {
         const id = requireVideoId({ video_id, url });
-        const result = await fetchTranscript(id, { lang, kind });
+        const result = await fetchTranscript(id, { lang, kind }, egressFetch(env));
         const base = {
           videoId: result.videoId,
           title: result.title,
@@ -118,7 +119,7 @@ export function createServer(env: Env) {
     async ({ video_id, url }) => {
       try {
         const id = requireVideoId({ video_id, url });
-        const info = await fetchVideoInfo(id);
+        const info = await fetchVideoInfo(id, egressFetch(env));
         return ok({ videoId: id, title: info.title, captionTracks: info.captionTracks });
       } catch {
         return fail("Could not list caption tracks for this video.");
@@ -137,7 +138,7 @@ export function createServer(env: Env) {
     async ({ video_id, url }) => {
       try {
         const id = requireVideoId({ video_id, url });
-        return ok(await fetchVideoInfo(id));
+        return ok(await fetchVideoInfo(id, egressFetch(env)));
       } catch {
         return fail("Could not fetch video info for this video.");
       }
@@ -157,7 +158,7 @@ export function createServer(env: Env) {
     async ({ video_id, url }) => {
       try {
         const id = requireVideoId({ video_id, url });
-        const audio = await resolveAudio(id);
+        const audio = await resolveAudio(id, egressFetch(env));
         const { streamUrl, expiresAt } = await signStreamUrl(env, id);
         return ok({
           videoId: id,
