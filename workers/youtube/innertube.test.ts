@@ -5,12 +5,9 @@ import {
   fetchVideoInfo,
   NoCaptionsError,
   parseJson3,
-  parseRangeHeader,
   pickTrack,
-  resetResolveCacheForTests,
   resetTvSessionForTests,
   segmentsToText,
-  streamAudio,
   type CaptionTrack,
 } from "./src/innertube";
 
@@ -204,101 +201,36 @@ describe("fetchTranscript with stubbed fetch", () => {
   });
 });
 
-describe("parseRangeHeader", () => {
-  const total = 1000;
-  test("parses closed, open-ended, and suffix ranges", () => {
-    expect(parseRangeHeader("bytes=100-199", total)).toEqual({ start: 100, end: 199 });
-    expect(parseRangeHeader("bytes=900-", total)).toEqual({ start: 900, end: 999 });
-    expect(parseRangeHeader("bytes=-100", total)).toEqual({ start: 900, end: 999 });
-    expect(parseRangeHeader("bytes=0-99999", total)).toEqual({ start: 0, end: 999 });
-  });
-
-  test("rejects absent, multi, malformed, and out-of-total ranges", () => {
-    expect(parseRangeHeader(null, total)).toBeUndefined();
-    expect(parseRangeHeader("bytes=0-99,200-299", total)).toBeUndefined();
-    expect(parseRangeHeader("bytes=abc", total)).toBeUndefined();
-    expect(parseRangeHeader("bytes=1000-1001", total)).toBeUndefined();
-    expect(parseRangeHeader("bytes=0-", undefined)).toBeUndefined();
-  });
-});
-
-describe("streamAudio range passthrough", () => {
-  const total = 3000;
-  const payload = new Uint8Array(total).map((_, i) => i % 251);
-
-  function stubFetch(): typeof fetch {
-    return (async (input: RequestInfo | URL, init?: RequestInit) => {
-      const url = String(input instanceof URL ? input.href : input);
-      if (url === "https://www.youtube.com/tv") {
-        return new Response('<html>{"VISITOR_DATA":"v","STS":17975}</html>');
-      }
-      if (url.includes("/youtubei/v1/player")) {
-        return Response.json({
-          playabilityStatus: { status: "OK" },
-          streamingData: {
-            adaptiveFormats: [
-              {
-                itag: 251,
-                mimeType: "audio/webm",
-                bitrate: 136000,
-                url: `https://rr.example/videoplayback?itag=251&clen=${total}`,
-              },
-            ],
-            formats: [],
-          },
-        });
-      }
-      if (url.startsWith("https://rr.example/")) {
-        const range = (init?.headers as Record<string, string> | undefined)?.Range ?? "";
-        const m = range.match(/bytes=(\d+)-(\d+)/);
-        if (!m) return new Response("no range", { status: 400 });
-        const start = Number(m[1]);
-        const end = Number(m[2]);
-        const slice = payload.slice(start, end + 1);
-        return new Response(slice, {
-          status: 206,
-          headers: {
-            "Content-Range": `bytes ${start}-${end}/${total}`,
-            "Content-Length": String(slice.byteLength),
-          },
-        });
-      }
-      return new Response("nope", { status: 404 });
-    }) as typeof fetch;
-  }
-
-  test("passes a single bounded range through with 206 headers", async () => {
-    resetTvSessionForTests();
-    resetResolveCacheForTests();
-    const res = await streamAudio(VIDEO_ID, { rangeHeader: "bytes=1000-1999" }, stubFetch());
-    expect(res.status).toBe(206);
-    expect(res.headers.get("Content-Range")).toBe(`bytes 1000-1999/${total}`);
-    const body = await res.arrayBuffer();
-    expect(body.byteLength).toBe(1000);
-    expect(new Uint8Array(body)[0]).toBe(1000 % 251);
-  });
-
-  test("HEAD returns length and mime without a body", async () => {
-    resetResolveCacheForTests();
-    const res = await streamAudio(VIDEO_ID, { headOnly: true }, stubFetch());
-    expect(res.status).toBe(200);
-    expect(res.headers.get("Content-Length")).toBe(String(total));
-    expect(res.headers.get("Accept-Ranges")).toBe("bytes");
-    expect(await res.text()).toBe("");
-  });
-});
-
 describe("fetchVideoInfo with stubbed fetch", () => {
-  test("merges VR adaptive audio and Android muxed formats", async () => {
+  test("reports metadata and caption tracks from the TV client", async () => {
     resetTvSessionForTests();
-    const info = await fetchVideoInfo(VIDEO_ID, fakeFetch([]));
+    const calls: string[] = [];
+    const info = await fetchVideoInfo(VIDEO_ID, fakeFetch(calls));
     expect(info.title).toBe("Some Title");
-    expect(info.durationSec).toBe(213);
-    expect(info.audioFormats).toContainEqual(
-      expect.objectContaining({ itag: 251, kind: "adaptive", hasDirectUrl: true }),
-    );
-    expect(info.audioFormats).toContainEqual(
-      expect.objectContaining({ itag: 18, kind: "muxed", hasDirectUrl: true }),
-    );
+    expect(info.author).toBe("Some Author");
+    expect(info.playability).toBe("OK");
+    expect(info.captionTracks).toHaveLength(3);
+    // One player request, and it is the TV client: no audio clients are asked.
+    expect(calls.filter((c) => c.includes("/youtubei/v1/player"))).toHaveLength(1);
+  });
+
+  test("passes the playability reason through when YouTube blocks the video", async () => {
+    resetTvSessionForTests();
+    const base = fakeFetch([]);
+    const blocked = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      if (String(input).includes("/youtubei/v1/player")) {
+        return Response.json({
+          playabilityStatus: {
+            status: "LOGIN_REQUIRED",
+            reason: "Sign in to confirm you\u2019re not a bot",
+          },
+        });
+      }
+      return base(input, init);
+    }) as typeof fetch;
+    const info = await fetchVideoInfo(VIDEO_ID, blocked);
+    expect(info.playability).toBe("LOGIN_REQUIRED");
+    expect(info.playabilityReason).toContain("not a bot");
+    expect(info.captionTracks).toEqual([]);
   });
 });
