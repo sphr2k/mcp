@@ -67,6 +67,7 @@ test("standalone Workers share Worker naming and binding rules", () => {
   expect(unguarded.success).toBe(false);
 });
 
+// prepareBuild runs a networked `bun install`; match installDependencies' timeout.
 test("a standalone build keeps its own entrypoint without the Access gate", () => {
   const path = mkdtempSync(join(tmpdir(), "standalone-build-"));
   try {
@@ -81,7 +82,7 @@ test("a standalone build keeps its own entrypoint without the Access gate", () =
   } finally {
     rmSync(path, { recursive: true, force: true });
   }
-});
+}, 120_000);
 
 test("a Python standalone Worker parses and Workers are size-checked", async () => {
   const python = schema.safeParse({
