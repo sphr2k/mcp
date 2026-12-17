@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { signStreamUrl, verifyStream, type Env } from "./src/index";
+import { type Env } from "./src/index";
+import { signStreamUrl, verifyStream } from "./src/stream-signing";
 
 const env: Env = { YOUTUBE_STREAM_SECRET: "test-secret" };
 const VIDEO_ID = "dQw4w9WgXcQ";
