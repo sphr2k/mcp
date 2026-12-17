@@ -14,9 +14,7 @@ import {
 
 import { signStreamUrl, type StreamEnv } from "./stream-signing";
 
-export interface Env extends StreamEnv {
-  YOUTUBE_PUBLIC_BASE_URL?: string;
-}
+export interface Env extends StreamEnv {}
 
 const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
 
@@ -153,25 +151,14 @@ export function createServer(env: Env) {
         "Get a signed, expiring URL that streams the video's audio track. The Worker proxies the bytes (upstream Range-chunked) because YouTube throttles plain downloads of the underlying media URLs. Prefer youtube_get_transcript when only the spoken text is needed.",
       inputSchema: z.object({
         ...videoRef,
-        base_url: z
-          .string()
-          .trim()
-          .max(500)
-          .optional()
-          .describe("Override the public base URL used to build the stream URL."),
       }),
       annotations,
     },
-    async ({ video_id, url, base_url }, extra) => {
+    async ({ video_id, url }) => {
       try {
         const id = requireVideoId({ video_id, url });
         const audio = await resolveAudio(id);
-        const origin =
-          base_url ??
-          env.YOUTUBE_PUBLIC_BASE_URL ??
-          requestOrigin(extra) ??
-          "http://localhost:8787";
-        const { streamUrl, expiresAt } = await signStreamUrl(env, origin, id);
+        const { streamUrl, expiresAt } = await signStreamUrl(env, id);
         return ok({
           videoId: id,
           streamUrl,
@@ -191,18 +178,6 @@ export function createServer(env: Env) {
   return server;
 }
 
-type ToolExtra = { requestInfo?: { url?: string } };
-
-function requestOrigin(extra: unknown): string | undefined {
-  const url = (extra as ToolExtra | undefined)?.requestInfo?.url;
-  if (!url) return undefined;
-  try {
-    return new URL(url).origin;
-  } catch {
-    return undefined;
-  }
-}
-
 const jsonHeaders = {
   "Content-Type": "application/json",
   "Cache-Control": "no-store",
@@ -213,6 +188,9 @@ const reply = (status: number, error: string) =>
 
 export default {
   async fetch(request: Request, env: Env, ctx: Parameters<ReturnType<typeof createMcpHandler>>[2]) {
+    if (!env.YOUTUBE_MEDIA_BASE_URL) {
+      return reply(500, "misconfigured: YOUTUBE_MEDIA_BASE_URL is not set");
+    }
     const { pathname } = new URL(request.url);
     if (pathname !== "/mcp") return reply(404, "not_found");
     if (!ctx?.access) return reply(401, "unauthorized");

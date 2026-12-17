@@ -21,7 +21,14 @@ export default {
       return reply(405, "method_not_allowed");
     }
     const videoId = match[1];
-    if (!(await verifyStream(env, videoId, searchParams.get("exp") ?? "", searchParams.get("sig") ?? ""))) {
+    if (
+      !(await verifyStream(
+        env,
+        videoId,
+        searchParams.get("exp") ?? "",
+        searchParams.get("sig") ?? "",
+      ))
+    ) {
       return reply(401, "invalid_stream_url");
     }
     try {

@@ -2,7 +2,7 @@
 export interface StreamEnv {
   YOUTUBE_STREAM_SECRET?: string;
   YOUTUBE_ALLOW_UNSIGNED_STREAMS?: string;
-  /** Origin of the media Worker. Signed URLs point here when set. */
+  /** Origin of the media Worker. Required: the MCP Worker refuses to serve without it. */
   YOUTUBE_MEDIA_BASE_URL?: string;
 }
 
@@ -27,14 +27,14 @@ function streamSecret(env: StreamEnv): string | undefined {
 
 export async function signStreamUrl(
   env: StreamEnv,
-  baseUrl: string,
   videoId: string,
 ): Promise<{ streamUrl: string; expiresAt: string }> {
   const secret = streamSecret(env);
   if (secret === undefined) throw new Error("YOUTUBE_STREAM_SECRET is not configured.");
   const exp = Math.floor(Date.now() / 1000) + STREAM_TTL_SECONDS;
   const sig = await hmacHex(secret, `${videoId}.${exp}`);
-  const origin = env.YOUTUBE_MEDIA_BASE_URL ?? baseUrl;
+  const origin = env.YOUTUBE_MEDIA_BASE_URL;
+  if (!origin) throw new Error("YOUTUBE_MEDIA_BASE_URL is not configured.");
   const streamUrl = `${origin.replace(/\/$/, "")}/stream/${videoId}?exp=${exp}&sig=${sig}`;
   return { streamUrl, expiresAt: new Date(exp * 1000).toISOString() };
 }
@@ -55,4 +55,3 @@ export async function verifyStream(
   for (let i = 0; i < expected.length; i += 1) diff |= expected.charCodeAt(i) ^ sig.charCodeAt(i);
   return diff === 0;
 }
-

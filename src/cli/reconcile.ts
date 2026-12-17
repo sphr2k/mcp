@@ -339,9 +339,13 @@ export function prepareBuild(
     vite: "8.3.5",
   };
   writeFileSync(packagePath, JSON.stringify(pkg, null, 2));
-  // A standalone Worker is a public OAuth server or has no route at all (internal);
-  // either way it gets no controller Access gate.
-  if (server.auth.type === "oauth" || server.auth.type === "internal")
+  // A standalone Worker is a public OAuth server, a public signed endpoint, or has no route
+  // at all (internal); none of them gets a controller Access gate.
+  if (
+    server.auth.type === "oauth" ||
+    server.auth.type === "signed" ||
+    server.auth.type === "internal"
+  )
     return installDependencies(root, entrypoint, frozenModules);
   // Every native entrypoint gets an independent, controller-owned Access gate.
   // Source code from a foreign repository must never be trusted to enforce auth.

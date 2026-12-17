@@ -223,8 +223,9 @@ function checkWorker(
 }
 // A standalone Worker is OpenTofu-deployed but not a Portal upstream and gets no
 // controller-owned Access gate. `oauth` makes it its own public MCP server whose code
-// owns authorization. `internal` has no route, Access application or OAuth at all: only
-// another Worker's service binding reaches it.
+// owns authorization. `signed` is a public route without Access or OAuth whose code verifies
+// a request signature (media URLs). `internal` has no route, Access application or OAuth at
+// all: only another Worker's service binding reaches it.
 const standalone = z
   .object({
     id,
@@ -236,6 +237,7 @@ const standalone = z
     worker: workerSettings,
     auth: z.discriminatedUnion("type", [
       z.object({ type: z.literal("oauth") }).strict(),
+      z.object({ type: z.literal("signed") }).strict(),
       z.object({ type: z.literal("internal") }).strict(),
     ]),
   })
