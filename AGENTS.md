@@ -15,6 +15,9 @@ in `config/build.yaml`, schemas or code. GitHub Issues own acceptance.
 Do not apply Cloudflare Portal/Worker changes, rotate credentials, modify
 remote membership or access secrets without explicit authorization.
 Use `bun run check` and focused tests for local validation.
+
+Use the `cf` CLI for Cloudflare operations (Portal servers, Access, Worker secrets).
+Do not use the `wrangler` CLI.
 Retain the README's no-secret-logging and pinned-source guarantees.
 
 ## OpenAPI-backed MCPs
