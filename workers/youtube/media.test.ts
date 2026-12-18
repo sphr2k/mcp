@@ -323,6 +323,13 @@ describe("handleMedia", () => {
     }
   });
 
+  test("signs manifest segment URLs with the request origin when no origin is configured", async () => {
+    const bare: Env = { YOUTUBE_STREAM_SECRET: env.YOUTUBE_STREAM_SECRET };
+    const res = await handleMedia(get(await signed("dash-mp4-1080.mpd")), bare, deps());
+    expect(res.status).toBe(200);
+    expect(await res.text()).toContain("<BaseURL>https://media.example/m/");
+  });
+
   test("returns 404 for a resource it does not know", async () => {
     expect((await handleMedia(get(await signed("evil")), env, deps())).status).toBe(404);
   });
