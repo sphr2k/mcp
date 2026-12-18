@@ -2,8 +2,8 @@
 // ingress, so media players can fetch without a service token; the HMAC signature is
 // the only check. The MCP Worker (index.ts) signs these URLs.
 //
-// Resources: audio-<mp4|webm>, dash-<mp4|webm>-<maxHeight>.mpd, itag-<n>.
-import { buildMpd } from "./dash";
+// Resources: audio-<mp4|webm>, dash-<mp4|webm>-<maxHeight>.mpd, play-<mp4|webm>-<maxHeight>.html, itag-<n>.
+import { buildMpd, buildPlayerHtml } from "./dash";
 import type { Env } from "./env";
 import { MEDIA_USER_AGENT } from "./innertube";
 import { streamDeps } from "./runtime";
@@ -21,6 +21,8 @@ import {
 const UPSTREAM_CHUNK_BYTES = 8 * 1024 * 1024;
 
 const baseHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+const PLAYER_CSP =
+  "default-src 'none'; script-src 'unsafe-inline' https://cdn.dashjs.org; style-src 'unsafe-inline'; connect-src 'self'; media-src 'self' blob:; base-uri 'none'; form-action 'none'";
 const reply = (status: number, error: string) =>
   new Response(JSON.stringify({ error }), {
     status,
@@ -29,14 +31,17 @@ const reply = (status: number, error: string) =>
 
 type Resource =
   | { kind: "audio"; container: Container }
-  | { kind: "dash"; container: Container; maxHeight: number; exp: number }
+  | { kind: "dash"; container: Container; maxHeight: number }
+  | { kind: "player"; container: Container; maxHeight: number }
   | { kind: "itag"; itag: number };
 
-function parseResource(resource: string): Omit<Resource, "exp"> | undefined {
+function parseResource(resource: string): Resource | undefined {
   let m = resource.match(/^audio-(mp4|webm)$/);
   if (m) return { kind: "audio", container: m[1] as Container };
   m = resource.match(/^dash-(mp4|webm)-(\d{3,4})\.mpd$/);
-  if (m) return { kind: "dash", container: m[1] as Container, maxHeight: Number(m[2]) } as Resource;
+  if (m) return { kind: "dash", container: m[1] as Container, maxHeight: Number(m[2]) };
+  m = resource.match(/^play-(mp4|webm)-(\d{3,4})\.html$/);
+  if (m) return { kind: "player", container: m[1] as Container, maxHeight: Number(m[2]) };
   m = resource.match(/^itag-(\d{1,4})$/);
   if (m) return { kind: "itag", itag: Number(m[1]) };
   return undefined;
@@ -135,6 +140,24 @@ export async function handleMedia(request: Request, env: Env, deps: StreamDeps):
   }
   const parsed = parseResource(resource);
   if (!parsed) return reply(404, "not_found");
+
+  if (parsed.kind === "player") {
+    // Point at the same-origin MPD so browser playback needs no CORS.
+    const mpdUrl = await signedMediaUrl(
+      { ...env, YOUTUBE_MEDIA_BASE_URL: url.origin },
+      videoId,
+      `dash-${parsed.container}-${parsed.maxHeight}.mpd`,
+      Number(exp),
+    );
+    return new Response(request.method === "HEAD" ? null : buildPlayerHtml(mpdUrl), {
+      headers: {
+        ...baseHeaders,
+        "Content-Type": "text/html; charset=utf-8",
+        "Referrer-Policy": "no-referrer",
+        "Content-Security-Policy": PLAYER_CSP,
+      },
+    });
+  }
 
   try {
     const set = await resolveStreams(videoId, deps);

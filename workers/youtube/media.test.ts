@@ -364,6 +364,40 @@ describe("handleMedia", () => {
   test("returns 404 for a resource it does not know", async () => {
     expect((await handleMedia(get(await signed("evil")), env, deps())).status).toBe(404);
   });
+
+  test("serves an iframe-embeddable dash.js player page with a signed same-origin MPD URL", async () => {
+    const bare: Env = { YOUTUBE_STREAM_SECRET: env.YOUTUBE_STREAM_SECRET };
+    const calls: string[] = [];
+    const res = await handleMedia(get(await signed("play-mp4-1080.html")), bare, deps(calls));
+    expect(res.status).toBe(200);
+    expect(calls).toHaveLength(0);
+    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(res.headers.get("x-frame-options")).toBeNull();
+    expect(res.headers.get("content-security-policy")).not.toContain("frame-ancestors");
+    const html = await res.text();
+    expect(html).toContain("https://cdn.dashjs.org/v4.7.4/dash.all.min.js");
+    const m = html.match(/const mpdUrl = "(https:\/\/media\.example\/m\/[^"]+)";/);
+    expect(m).not.toBeNull();
+    const mpdUrl = new URL(m![1]);
+    expect(mpdUrl.pathname).toBe(`/m/${VIDEO}/dash-mp4-1080.mpd`);
+    expect(
+      await verifyMedia(
+        bare,
+        VIDEO,
+        "dash-mp4-1080.mpd",
+        mpdUrl.searchParams.get("exp") ?? "",
+        mpdUrl.searchParams.get("sig") ?? "",
+      ),
+    ).toBe(true);
+
+    const head = await handleMedia(
+      get(await signed("play-mp4-1080.html"), {}, "HEAD"),
+      bare,
+      deps(),
+    );
+    expect(head.status).toBe(200);
+    expect(await head.text()).toBe("");
+  });
 });
 
 describe("warmCache", () => {

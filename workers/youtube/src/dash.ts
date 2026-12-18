@@ -44,3 +44,57 @@ ${representation(audio, input.urlFor(audio))}
 </MPD>
 `;
 }
+
+const DASHJS_URL = "https://cdn.dashjs.org/v4.7.4/dash.all.min.js";
+const DASHJS_SRI = "sha384-fl7i8WZxcPlF9b1503+Gm+izr/2hpilydj0i/DlQTIafROZ1NP4rAWjyl6p3s1ev";
+
+/** Self-contained, iframe-embeddable HTML page that plays a same-origin MPD via dash.js. */
+export function buildPlayerHtml(mpdUrl: string): string {
+  const safeMpdUrl = JSON.stringify(mpdUrl).replace(/</g, "\\u003c");
+  return `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="referrer" content="no-referrer">
+<title>YouTube DASH Player</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; background: #000; color: #eef0f5; font: 14px/1.4 system-ui, sans-serif; overflow: hidden; }
+  video { width: 100%; height: 100%; display: block; object-fit: contain; background: #000; }
+  #status { position: fixed; top: 12px; left: 12px; right: 12px; max-width: 640px; margin: 0 auto; padding: 8px 12px; border-radius: 8px; background: rgba(20, 24, 32, 0.88); color: #d5dce8; text-align: center; pointer-events: none; transition: opacity .2s; }
+  #status[hidden] { display: none; }
+</style>
+<script src="${DASHJS_URL}" integrity="${DASHJS_SRI}" crossorigin="anonymous"></script>
+</head>
+<body>
+<video id="video" controls playsinline preload="auto"></video>
+<div id="status" role="status" aria-live="polite">Loading DASH stream…</div>
+<script>
+(() => {
+  const video = document.getElementById("video");
+  const status = document.getElementById("status");
+  const mpdUrl = ${safeMpdUrl};
+  const say = (msg) => { status.textContent = msg; status.hidden = false; };
+  if (!window.dashjs) {
+    say("Failed to load dash.js from cdn.dashjs.org.");
+    return;
+  }
+  const player = dashjs.MediaPlayer().create();
+  player.on(dashjs.MediaPlayer.events.STREAM_INITIALIZED, () => { status.hidden = true; });
+  player.on(dashjs.MediaPlayer.events.ERROR, (e) => {
+    const detail = [e?.error, e?.event?.message, e?.message].filter(Boolean).join(" — ");
+    say("DASH error: " + (detail || "playback failed"));
+  });
+  player.on(dashjs.MediaPlayer.events.PLAYBACK_ERROR, (e) => {
+    say("Playback error: " + (e?.error?.message || e?.message || "unknown error"));
+  });
+  player.initialize(video, mpdUrl, false);
+  window.addEventListener("beforeunload", () => player.reset(), { once: true });
+})();
+</script>
+</body>
+</html>
+`;
+}

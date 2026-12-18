@@ -192,7 +192,7 @@ export function createServer(env: Env) {
     "youtube_get_dash_manifest_url",
     {
       description:
-        "Get a signed, expiring DASH manifest (MPD) that joins the best video stream up to max_height with the best audio stream. Play it in mpv, VLC or dash.js, or save it with `ffmpeg -i <url> -c copy out.mkv`. The server does not mux; the player does.",
+        "Get a signed, expiring DASH manifest (MPD) and a browser-ready, iframe-embeddable playerUrl (dash.js) that join the best video stream up to max_height with the best audio stream. Open playerUrl in a browser tab, or play manifestUrl in mpv/VLC or save with `ffmpeg -i <manifestUrl> -c copy out.mkv`. The server does not mux; the player does.",
       inputSchema: z.object({
         ...videoRef,
         container,
@@ -218,6 +218,7 @@ export function createServer(env: Env) {
         return ok({
           videoId: id,
           manifestUrl: await signedMediaUrl(env, id, `dash-${container}-${max_height}.mpd`, exp),
+          playerUrl: await signedMediaUrl(env, id, `play-${container}-${max_height}.html`, exp),
           expiresAt: new Date(exp * 1000).toISOString(),
           durationSec: set.durationMs ? Math.round(set.durationMs / 1000) : undefined,
           video: {
