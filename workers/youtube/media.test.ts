@@ -355,3 +355,20 @@ describe("warmCache", () => {
 });
 
 export type { StreamSet };
+
+describe("MCP server without a media Worker", () => {
+  test("keeps serving, and the media tools say they are off", async () => {
+    const { createServer } = await import("./src/index");
+    const server = createServer({}) as unknown as {
+      _registeredTools: Record<
+        string,
+        { handler: (args: unknown) => Promise<{ isError?: boolean; content: { text: string }[] }> }
+      >;
+    };
+    const tool = server._registeredTools.youtube_get_audio_stream_url;
+    const result = await tool.handler({ video_id: VIDEO, container: "mp4" });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("not configured");
+    expect(Object.keys(server._registeredTools)).toContain("youtube_get_transcript");
+  });
+});
