@@ -58,7 +58,7 @@ def output_files(root, name):
     modules = manifest["modules"]
     require(manifest["mainModule"] in modules)
     require(all(
-        set(module) == {"type"} and module["type"] in ("esm", "python", "data")
+        set(module) == {"type"} and module["type"] in ("esm", "python", "data", "wasm")
         for module in modules.values()
     ))
     require(set(paths) == {ROOT, WORKER, *(module_path(module) for module in modules)})

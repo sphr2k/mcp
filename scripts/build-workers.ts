@@ -383,6 +383,8 @@ export const contentTypes: Partial<Record<Manifest["modules"][string]["type"], s
   esm: "application/javascript+module",
   python: "text/x-python",
   data: "application/octet-stream",
+  // A precompiled WebAssembly module; Workers cannot compile WASM from bytes at runtime.
+  wasm: "application/wasm",
 };
 
 function terraformModules(bundleDir: string, manifest: Manifest) {
