@@ -51,6 +51,11 @@ function ok(data: Record<string, unknown>) {
   };
 }
 
+/** Audio and DASH need the media Worker; without it only transcripts and info work. */
+const mediaConfigured = (env: Env) =>
+  Boolean(env.YOUTUBE_MEDIA_BASE_URL && env.YOUTUBE_STREAM_SECRET);
+const MEDIA_OFF = "Media streaming is not configured on this server.";
+
 function fail(message: string) {
   return { content: [{ type: "text" as const, text: message }], isError: true as const };
 }
@@ -161,6 +166,7 @@ export function createServer(env: Env) {
       annotations,
     },
     async ({ video_id, url, container }) => {
+      if (!mediaConfigured(env)) return fail(MEDIA_OFF);
       try {
         const id = requireVideoId({ video_id, url });
         const set = await resolveStreams(id, streamDeps(env));
@@ -201,6 +207,7 @@ export function createServer(env: Env) {
       annotations,
     },
     async ({ video_id, url, container, max_height }) => {
+      if (!mediaConfigured(env)) return fail(MEDIA_OFF);
       try {
         const id = requireVideoId({ video_id, url });
         const set = await resolveStreams(id, streamDeps(env));
@@ -241,9 +248,6 @@ const reply = (status: number, error: string) =>
 
 export default {
   async fetch(request: Request, env: Env, ctx: Parameters<ReturnType<typeof createMcpHandler>>[2]) {
-    if (!env.YOUTUBE_MEDIA_BASE_URL) {
-      return reply(500, "misconfigured: YOUTUBE_MEDIA_BASE_URL is not set");
-    }
     const { pathname } = new URL(request.url);
     if (pathname !== "/mcp") return reply(404, "not_found");
     if (!ctx?.access) return reply(401, "unauthorized");
