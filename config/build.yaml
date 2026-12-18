@@ -140,6 +140,8 @@ servers:
         - nodejs_compat
       durableObjects:
         - TranscriptIndex
+      crons:
+        - 0 5 * * MON
       name: fixture-pocket-casts
       r2:
         HISTORY:
