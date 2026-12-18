@@ -169,6 +169,24 @@ export async function handleMedia(request: Request, env: Env, deps: StreamDeps):
   }
 }
 
+// A short, public, long-lived video. The daily run resolves it from scratch: that
+// caches the preprocessed player for the current YouTube player, so the first user
+// request after a player change does not pay for the full parse. It also proves the
+// whole path (egress, solver, googlevideo) and fails the run when any part breaks.
+const WARM_VIDEO = "jNQXAC9IVRw";
+
+export async function warmCache(deps: StreamDeps): Promise<void> {
+  await forgetStreams(WARM_VIDEO, deps.store);
+  const audio = pickAudio(await resolveStreams(WARM_VIDEO, deps), "mp4");
+  if (!audio) throw new Error("warm-up video has no mp4 audio stream");
+  const res = await deps.fetchFn(audio.url, {
+    headers: { "User-Agent": MEDIA_USER_AGENT, Range: "bytes=0-1023" },
+  });
+  await res.arrayBuffer();
+  if (res.status !== 206) throw new Error(`warm-up range request failed: ${res.status}`);
+}
+
 export default {
   fetch: (request: Request, env: Env) => handleMedia(request, env, streamDeps(env)),
+  scheduled: (_controller: unknown, env: Env) => warmCache(streamDeps(env)),
 };

@@ -198,6 +198,8 @@ workers:
       compatibilityDate: 2026-12-12
       compatibilityFlags:
         - nodejs_compat
+      crons:
+        - 17 5 * * *
       name: fixture-youtube-media
       secrets:
         YOUTUBE_STREAM_SECRET:

@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, test } from "bun:test";
 import { buildMpd } from "./src/dash";
 import type { Env } from "./src/env";
 import { resetTvSessionForTests } from "./src/innertube";
-import { handleMedia, parseRange } from "./src/media";
+import { handleMedia, parseRange, warmCache } from "./src/media";
 import { loadPlayer, solveChallenges, type SolveFn, type SolverOutput } from "./src/solver";
 import { createStore } from "./src/store";
 import { newExpiry, signedMediaUrl, verifyMedia } from "./src/stream-signing";
@@ -325,6 +325,32 @@ describe("handleMedia", () => {
 
   test("returns 404 for a resource it does not know", async () => {
     expect((await handleMedia(get(await signed("evil")), env, deps())).status).toBe(404);
+  });
+});
+
+describe("warmCache", () => {
+  beforeEach(resetTvSessionForTests);
+
+  test("resolves the warm-up video fresh, caches the player and checks a range", async () => {
+    const calls: string[] = [];
+    const d = deps(calls);
+    await d.store.put("streams:v1:jNQXAC9IVRw", "{}", 60);
+    await warmCache(d);
+    expect(calls.some((c) => c.includes("/youtubei/v1/player"))).toBe(true);
+    expect(calls.at(-1)).toContain("googlevideo.com");
+    expect(await d.store.get("player:v1:abc12345")).not.toBeNull();
+  });
+
+  test("fails the run when googlevideo refuses the range request", async () => {
+    const base = deps();
+    const d = {
+      ...base,
+      fetchFn: (async (input: RequestInfo | URL, init?: RequestInit) =>
+        String(input).includes("googlevideo.com")
+          ? new Response("no", { status: 403 })
+          : base.fetchFn(input, init)) as typeof fetch,
+    };
+    await expect(warmCache(d)).rejects.toThrow("403");
   });
 });
 
