@@ -29,30 +29,19 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: sphr2k/ci
-          ref: 3e5f3fcc87e2c87bf1fa37f753b3d5c3006bbb66 # sphr2k/ci main
+          ref: 77989510b81399a15e9aefde3720d29c61acda55 # sphr2k/ci main
           path: .worker-release-ci
           persist-credentials: false
       - id: release-policy
         run: |
           ci=$(git -C .worker-release-ci rev-parse HEAD)
-          names=$(bun -e 'import { configuredWorkerNames } from "./scripts/assemble-worker-oci.ts"; console.log(JSON.stringify(configuredWorkerNames(".").sort()))')
+          names=$(bun -e 'import { loadConfig } from "./src/cli/config.ts"; const { config } = loadConfig("./config/build.yaml"); console.log(JSON.stringify([...config.servers.filter((s) => s.deployment === "managed"), ...config.workers].map((w) => w.id).sort()))')
           policy=$(jq -cne --arg ci "$ci" --argjson names "$names" -f .github/worker-policy.jq)
           PYTHONPATH=.worker-release-ci/scripts/release python3 -B -c '
           import continuous, sys
           continuous.validate_policy("sphr2k/mcp", continuous.read_record(sys.stdin.buffer.read()))
           ' <<< "$policy"
           echo "policy=$policy" >> "$GITHUB_OUTPUT"
-      - run: bun test tests/worker-release-record.test.ts
-        env:
-          WORKER_RELEASE_CI_CHECKOUT: ${{ github.workspace }}/.worker-release-ci
-      - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92
-        with:
-          install: false
-          cache: false
-      - run: .worker-release-ci/scripts/install-tools.sh syft
-      - run: bun test tests/worker-spdx.test.ts
-        env:
-          WORKER_SPDX_TEST: "1"
 
   build:
     needs: check
@@ -63,10 +52,11 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: sphr2k/ci/.github/workflows/build-oci-packages.yml@3e5f3fcc87e2c87bf1fa37f753b3d5c3006bbb66
+    uses: sphr2k/ci/.github/workflows/build-oci-packages.yml@77989510b81399a15e9aefde3720d29c61acda55
     with:
       policy: ${{ needs.check.outputs.policy }}
       vulnerability-scan: false
+      uv-version: ""
 
   qualify:
     needs: [check, build]
@@ -74,7 +64,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: sphr2k/ci/.github/workflows/qualify-continuous.yml@3e5f3fcc87e2c87bf1fa37f753b3d5c3006bbb66
+    uses: sphr2k/ci/.github/workflows/qualify-continuous.yml@77989510b81399a15e9aefde3720d29c61acda55
     with:
       policy: ${{ needs.check.outputs.policy }}
       record: ${{ needs.build.outputs.record }}
@@ -86,13 +76,11 @@ jobs:
       contents: read
       packages: write
       attestations: read
-    uses: sphr2k/ci/.github/workflows/release-continuous.yml@3e5f3fcc87e2c87bf1fa37f753b3d5c3006bbb66
+    uses: sphr2k/ci/.github/workflows/release-continuous.yml@77989510b81399a15e9aefde3720d29c61acda55
     with:
       policy: ${{ needs.check.outputs.policy }}
       record-digest: ${{ needs.qualify.outputs.digest }}
 
-  # Tell the infra autopilot that a release is promoted. Forge issues a short-lived
-  # installation token that can only dispatch workflows of sphr2k/infra.
   notify:
     needs: promote
     if: >-
@@ -104,30 +92,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - name: Start the infra autopilot
-        env:
-          FORGE_ORIGIN: ${{ vars.FORGE_ORIGIN }}
-        run: |
-          python3 -I - <<'PY'
-          import json, os, urllib.request
-
-          def call(url, token, body=None, method=None):
-              request = urllib.request.Request(
-                  url, data=None if body is None else json.dumps(body).encode(), method=method,
-                  headers={"Authorization": "Bearer " + token, "Accept": "application/json", "Content-Type": "application/json"})
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  raw = response.read()
-              return json.loads(raw) if raw else {}
-
-          identity = call(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=forge-github",
-                          os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"])["value"]
-          token = call(os.environ["FORGE_ORIGIN"] + "/v1/sts/github/token", identity, {
-              "scope": {"owner": "sphr2k", "repositories": {"selection": "selected", "names": ["infra"]}},
-              "permissions": {"repository": {"actions": "write"}}})["token"]
-          try:
-              call("https://api.github.com/repos/sphr2k/infra/actions/workflows/autopilot.yml/dispatches", token,
-                   {"ref": "main"}, "POST")
-              print("autopilot dispatched")
-          finally:
-              call("https://api.github.com/installation/token", token, method="DELETE")
-          PY
+      - uses: sphr2k/ci/.github/actions/notify-autopilot@77989510b81399a15e9aefde3720d29c61acda55
+        with:
+          forge-origin: ${{ vars.FORGE_ORIGIN }}
+          stack: mcp-gateway

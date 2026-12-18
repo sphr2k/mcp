@@ -107,10 +107,28 @@ async function restoreWorker(layer: Buffer, target: string, name: string, scratc
   }
 }
 
+export type PackageCache = Previous | { cacheDir: string };
+
+function readPackageCache(previous: PackageCache) {
+  if ("cacheDir" in previous) {
+    const metadata = JSON.parse(readFileSync(join(previous.cacheDir, "cache.json"), "utf8"));
+    return {
+      layout: join(previous.cacheDir, "layout"),
+      cacheScope: metadata.cacheScope as string,
+      workers: metadata.components as Record<
+        string,
+        { buildKey: string; build: any; manifest: any; layer: any }
+      >,
+    };
+  }
+  const prior = readPrevious(previous);
+  return { layout: previous.layout, cacheScope: prior.cacheScope, workers: prior.workers };
+}
+
 export async function packageWorkerSet(
   root: string,
   destination: string,
-  previous?: Previous,
+  previous?: PackageCache,
   frozenWorkerDependencies?: true,
 ) {
   if (existsSync(destination)) throw new Error("Worker set output already exists");
@@ -118,7 +136,7 @@ export async function packageWorkerSet(
   if (previous && !origin) throw new Error("Reuse requires a clean Git checkout");
   if (previous && frozenWorkerDependencies && !origin?.signer)
     throw new Error("Frozen Worker reuse requires a pinned hosted build invocation");
-  const prior = previous && readPrevious(previous);
+  const prior = previous && readPackageCache(previous);
   const cacheScope = workerCacheScope(frozenWorkerDependencies);
   const priorWorkers = prior?.cacheScope === cacheScope ? Object.entries(prior.workers) : [];
   if (frozenWorkerDependencies && priorWorkers.some(([, worker]) => !worker.build.signer))
@@ -157,7 +175,7 @@ export async function packageWorkerSet(
           const hit = byKey.get(key);
           if (!hit) return undefined;
           const { name, worker } = hit;
-          const layer = verifiedWorkerLayer(previous.layout, worker.manifest, worker.layer);
+          const layer = verifiedWorkerLayer(prior!.layout, worker.manifest, worker.layer);
           const artifact = await restoreWorker(layer, join(output, name), name, scratch);
           builds.set(artifact, {
             buildKey: key,

@@ -1,9 +1,9 @@
 name: Stations pipeline
 # Builds the station index for imtakt-plus: dlt loads the zHV and the VRS GTFS
 # stops into DuckDB, dbt models and tests them, and the publish step writes a
-# pack plus its index. On main (weekly, or on dispatch) a new build is uploaded
-# straight to the R2 bucket mcp-stations under index/, with a Forge lease
-# limited to that prefix; index/current.json switches readers last.
+# pack plus its index. On main (weekly, or on dispatch) the bundle is published
+# as an attested OCI artifact in GHCR and sphr2k/infra is dispatched to roll it
+# out to R2 mcp-stations.
 on:
   pull_request:
     paths:
@@ -41,7 +41,7 @@ jobs:
           path: pipelines/stations/build/out
           retention-days: 7
 
-  upload:
+  publish:
     needs: build
     if: >-
       github.repository == 'sphr2k/mcp' && github.ref == 'refs/heads/main' && github.ref_protected &&
@@ -50,61 +50,42 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: read
+      packages: write
       id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: stations-pack
           path: out
-      - name: Obtain an R2 lease for mcp-stations
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
+        with:
+          version: 1.3.4
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - id: push
         working-directory: out
-        env:
-          FORGE_ORIGIN: ${{ vars.FORGE_ORIGIN }}
-          ACCOUNT: 456d2dfa5fb8925920dcfc42d77b3604
-        run: |
-          python3 -I - <<'PY'
-          import json, os, urllib.request
-
-          def call(url, token, body=None):
-              request = urllib.request.Request(
-                  url, data=None if body is None else json.dumps(body).encode(),
-                  headers={"Authorization": "Bearer " + token, "Content-Type": "application/json"})
-              with urllib.request.urlopen(request, timeout=30) as response:
-                  return json.loads(response.read(1 << 20))
-
-          identity = call(os.environ["ACTIONS_ID_TOKEN_REQUEST_URL"] + "&audience=forge-cloudflare-r2",
-                          os.environ["ACTIONS_ID_TOKEN_REQUEST_TOKEN"])["value"]
-          lease = call(os.environ["FORGE_ORIGIN"] + "/v1/sts/cloudflare/r2", identity, {
-              "account": os.environ["ACCOUNT"], "ttl_seconds": 300,
-              "r2": {"bucket": "mcp-stations", "prefix": "index/", "actions": ["HeadObject", "GetObject", "PutObject"]}})
-          names = {"access_key_id": "AWS_ACCESS_KEY_ID", "secret_access_key": "AWS_SECRET_ACCESS_KEY",
-                   "session_token": "AWS_SESSION_TOKEN"}
-          with open(os.environ["GITHUB_ENV"], "a") as env:
-              for key, name in names.items():
-                  print("::add-mask::" + lease[key])
-                  env.write(f"{name}={lease[key]}\n")
-          PY
-      - name: Upload a new build, current.json last
-        working-directory: out
-        env:
-          ENDPOINT: https://456d2dfa5fb8925920dcfc42d77b3604.r2.cloudflarestorage.com
-          AWS_REGION: auto
-          AWS_REQUEST_CHECKSUM_CALCULATION: when_required
-          AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
         run: |
           build=$(jq -er '.build | select(test("^[0-9a-f]{16}$"))' index.json)
           [[ "$(sha256sum pack.bin | cut -c1-16)" == "$build" ]]
-          s3() { aws s3api --endpoint-url "$ENDPOINT" "$@"; }
-          if s3 get-object --bucket mcp-stations --key index/current.json current.json >/dev/null 2>&1 &&
-             [[ "$(jq -r .build current.json)" == "$build" ]]; then
-            echo "mcp-stations already serves $build"
-            exit 0
-          fi
-          s3 put-object --bucket mcp-stations --key "index/$build/pack.bin" --body pack.bin \
-            --content-type application/octet-stream >/dev/null
-          s3 put-object --bucket mcp-stations --key "index/$build/index.json" --body index.json \
-            --content-type application/json >/dev/null
-          jq -cn --arg build "$build" '{build: $build}' > next.json
-          s3 put-object --bucket mcp-stations --key index/current.json --body next.json \
-            --content-type application/json >/dev/null
-          echo "mcp-stations serves $build ($(jq .stations index.json) stations)"
+          short=${GITHUB_SHA::12}
+          ref="ghcr.io/sphr2k/mcp/stations-index"
+          digest=$(oras push --format go-template --template '{{.digest}}' \
+            --artifact-type application/vnd.sphr2k.stations.v1 \
+            "$ref:main,$ref:sha-$short" \
+            pack.bin:application/octet-stream \
+            index.json:application/json)
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+          echo "Published $ref@$digest (build $build)"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/sphr2k/mcp/stations-index
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true
+      - uses: sphr2k/ci/.github/actions/notify-autopilot@77989510b81399a15e9aefde3720d29c61acda55
+        with:
+          forge-origin: ${{ vars.FORGE_ORIGIN }}
+          target-workflow: stations.yml

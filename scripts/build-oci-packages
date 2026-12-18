@@ -2,34 +2,29 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
-  copyFileSync,
-  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   realpathSync,
-  renameSync,
   rmSync,
   symlinkSync,
-  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { delimiter, isAbsolute, join, relative, resolve } from "node:path";
 
 const builder = "sphr2k/ci/.github/workflows/build-oci-packages.yml";
 const tools = ["cf", "vite", "@cloudflare/vite-plugin"];
 const bun = process.execPath;
-const json = (file) => JSON.parse(readFileSync(file, "utf8"));
-const run = (binary, args, pair = {}) =>
+const json = (file: string) => JSON.parse(readFileSync(file, "utf8"));
+const run = (binary: string, args: string[], pair: Record<string, unknown> = {}) =>
   execFileSync(binary, args, { stdio: "inherit", timeout: 600_000, ...pair });
 
-function installFrozen(cwd) {
+function installFrozen(cwd: string) {
   run(bun, ["--no-env-file", "install", "--frozen-lockfile", "--ignore-scripts"], { cwd });
 }
 
-function prepareFrozenWorkers(root, targets) {
+function prepareFrozenWorkers(root: string, targets: Array<{ id: string; source: { type: string; path: string }; runtime?: string }>) {
   const rootModules = join(root, "node_modules");
   const toolVersions = Object.fromEntries(tools.map((tool) => [
     tool, json(join(rootModules, tool, "package.json")).version,
@@ -49,18 +44,17 @@ function prepareFrozenWorkers(root, targets) {
   }
 }
 
-async function buildPackages([output, policy, qualification, ci, ...rest]) {
+async function buildPackages([output, policy, qualification, ci, ...rest]: string[]) {
   if (rest.length || [output, policy, qualification, ci].some((path) => !path || !isAbsolute(path)))
     throw new Error("Usage: ./scripts/build-oci-packages <absolute new output> <absolute policy.json> <absolute qualification.json> <absolute CI checkout>");
   if (existsSync(output)) throw new Error("Build output already exists");
   if (Bun.version !== "1.4.3") throw new Error("Bun 1.4.3 is required");
 
   const root = realpathSync(process.cwd());
-  const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+  const git = (...args: string[]) => execFileSync("git", args, { encoding: "utf8" }).trim();
   if (git("rev-parse", "--show-toplevel") !== root || git("status", "--porcelain"))
     throw new Error("Build packages from a clean Git root");
   const scratch = realpathSync(mkdtempSync(join(tmpdir(), "gateway-oci-build-")));
-  let finalDirectory;
   try {
     if (!relative(root, realpathSync(scratch)).startsWith(".."))
       throw new Error("Build temporary files must be outside the source checkout");
@@ -87,99 +81,66 @@ async function buildPackages([output, policy, qualification, ci, ...rest]) {
 
     installFrozen(root);
     const { loadConfig } = await import("./../src/cli/config.ts");
-    const { artifactType, assembleWorkerOci, verifiedWorkerLayer } = await import("./assemble-worker-oci.ts");
-    const { packageWorkerSpdx } = await import("./package-worker-spdx.ts");
-    const { prepareWorkerReleaseRecord } = await import("./prepare-worker-release-record.ts");
-    const { restorePreviousWorkerPackages } = await import("./previous-worker-packages.ts");
-    const { workerBuildOrigin } = await import("./worker-build-origin.ts");
+    const { workerBuildOrigin, workerCacheScope } = await import("./worker-build-origin.ts");
     const origin = workerBuildOrigin(root);
     if (!origin?.signer || origin.signer.workflow !== builder ||
         process.env.GITHUB_REPOSITORY !== "sphr2k/mcp" ||
         process.env.GITHUB_REF !== "refs/heads/main" ||
         process.env.GITHUB_REF_PROTECTED !== "true")
       throw new Error("Pinned shared build job identity is required");
+
     const { config } = loadConfig(join(root, "config/build.yaml"));
     const targets = [...config.servers.filter(({ deployment }) => deployment === "managed"), ...config.workers];
     const names = targets.map(({ id }) => id).sort();
-    const policyJson = readFileSync(policy, "utf8");
-    const { components } = JSON.parse(policyJson);
+    const { components } = JSON.parse(readFileSync(policy, "utf8"));
     assert.deepEqual(Object.keys(components).sort(), names);
-    for (const name of names) {
-      const component = components[name];
-      assert.equal(component.repository, `ghcr.io/sphr2k/mcp/${name}`);
-      assert.equal(component.kind, "oci");
-      assert.equal(component.artifactType, artifactType);
-      assert.deepEqual(component.buildTests, ["oci-package-build"]);
-      assert.deepEqual(component.qualificationTests, ["oci-inventory"]);
-      assert.deepEqual(component.reuseTests, ["oci-previous-release"]);
-    }
+
     const previousDirectory = process.env.OCI_PREVIOUS_PACKAGES;
     delete process.env.OCI_PREVIOUS_PACKAGES;
     const ciOrigin = workerBuildOrigin(ci, {});
     if (!ciOrigin || ciOrigin.sourceRevision !== json(qualification).revision)
       throw new Error("Shared CI checkout must be clean and match the qualification revision");
-    const cache = previousDirectory
-      ? restorePreviousWorkerPackages(previousDirectory, join(scratch, "previous"), policyJson, ci, names, origin.sourceRevision)
-      : undefined;
+
+    const adapter = join(ci, "scripts/release/oci_package_adapter.py");
+    const adapterEnv = {
+      ...process.env,
+      PYTHONPATH: [join(ci, "scripts/release"), join(ci, "scripts")].join(delimiter),
+    };
+    const cacheScope = workerCacheScope(true);
+    let cacheDir: string | undefined;
+    if (previousDirectory) {
+      cacheDir = join(scratch, "previous");
+      run("python3", [
+        "-B", adapter, "restore-cache",
+        "--previous", previousDirectory,
+        "--cache-out", cacheDir,
+        "--policy", policy,
+        "--source-revision", origin.sourceRevision,
+        "--cache-scope", cacheScope,
+      ], { env: adapterEnv });
+    }
+
     prepareFrozenWorkers(root, targets);
     const staged = join(scratch, "staged");
     run(bun, [
       "--no-env-file", "-e",
-      'import { packageWorkerSet } from "./scripts/package-worker-set.ts"; await packageWorkerSet(...JSON.parse(process.argv[1]), true);',
-      JSON.stringify([root, staged, cache?.previous]),
+      'import { packageWorkerSet } from "./scripts/package-worker-set.ts"; const [root, staged, cacheDir] = JSON.parse(process.argv[1]); await packageWorkerSet(root, staged, cacheDir ? { cacheDir } : undefined, true);',
+      JSON.stringify([root, staged, cacheDir]),
     ]);
-    const layout = join(scratch, "layout");
-    const { receipt, receiptDigest } = await assembleWorkerOci(staged, layout, names, origin.sourceRevision, cache?.previous);
-    const fresh = names.filter((name) => !receipt.workers[name].reused);
-    for (const name of fresh) assert.deepEqual(receipt.workers[name].build, origin);
-    const checkoutName = basename(root);
-    const paths = [
-      root, scratch, basename(scratch), `${checkoutName}/workers/`, `${checkoutName}/node_modules/`,
-    ];
-    for (const target of targets) {
-      if (target.runtime === "python") continue;
-      const { manifest, layer } = receipt.workers[target.id];
-      const archive = new Bun.Archive(verifiedWorkerLayer(layout, manifest, layer));
-      for (const [name, file] of await archive.files()) {
-        if (!/\.[cm]?js$/.test(name)) continue;
-        const content = await file.text();
-        if (paths.some((path) => content.includes(path)))
-          throw new Error(`${target.id}: bundled JavaScript contains a local build path`);
-      }
-    }
-    const reports = join(scratch, "spdx");
-    const { generated } = packageWorkerSpdx(root, { layout, receiptDigest }, reports, true);
-    assert.deepEqual(Object.keys(generated).sort(), fresh);
-    const record = join(scratch, "record.json");
-    prepareWorkerReleaseRecord(root, { layout, receiptDigest }, policy, qualification, ci, record);
 
-    finalDirectory = mkdtempSync(join(dirname(output), ".worker-packages-"));
-    const finalLayout = join(finalDirectory, "layout");
-    mkdirSync(finalLayout);
-    for (const file of ["index.json", "oci-layout"])
-      copyFileSync(join(layout, file), join(finalLayout, file));
-    const blobPath = "blobs/sha256";
-    assert(readdirSync(join(layout, blobPath), { withFileTypes: true })
-      .every((entry) => entry.isFile() && /^[a-f0-9]{64}$/.test(entry.name)));
-    cpSync(join(layout, blobPath), join(finalLayout, blobPath), { recursive: true });
-    const finalSpdx = join(finalDirectory, "spdx");
-    mkdirSync(finalSpdx);
-    for (const name of names) {
-      const report = `${name}.spdx.json`;
-      if (receipt.workers[name].reused) {
-        const original = cache?.reports.get(name);
-        assert(original, `${name}: missing original SPDX report`);
-        writeFileSync(join(finalSpdx, report), original, { flag: "wx" });
-      } else {
-        copyFileSync(join(reports, report), join(finalSpdx, report));
-      }
-    }
-    copyFileSync(record, join(finalDirectory, "record.json"));
-    if (existsSync(output)) throw new Error("Build output already exists");
-    renameSync(finalDirectory, output);
-    console.log(`Prepared ${names.length} OCI packages and SPDX reports`);
+    const assembleArgs = [
+      "-B", adapter, "assemble",
+      "--source-root", root,
+      "--staged", staged,
+      "--output", output,
+      "--policy", policy,
+      "--qualification", qualification,
+      "--cache-scope", cacheScope,
+    ];
+    if (previousDirectory) assembleArgs.push("--previous", previousDirectory);
+    run("python3", assembleArgs, { env: adapterEnv });
+    console.log(`Prepared ${names.length} OCI packages and SPDX reports via shared CI adapter`);
   } finally {
-    if (finalDirectory) rmSync(finalDirectory, { recursive: true, force: true });
     rmSync(scratch, { recursive: true, force: true });
   }
 }
