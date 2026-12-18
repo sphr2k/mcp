@@ -2,8 +2,15 @@
 // response, solves the `n` (and `sig`) challenges in the format URLs and caches the
 // result for a short time. The URLs are bound to the IP that asked for them, so the
 // caller has to use the same egress for this request and for the media requests.
-import { fetchTvPlayer, tvPlayerId, type FetchFn, type RawFormat } from "./innertube";
-import { loadPlayer, solveChallenges, type SolveFn } from "./solver";
+import {
+  fetchTvPlayer,
+  fetchVisionosPlayer,
+  tvPlayerId,
+  type FetchFn,
+  type PlayerResponse,
+  type RawFormat,
+} from "./innertube";
+import { loadPlayer, solveChallenges, type Solved, type SolveFn } from "./solver";
 import type { Store } from "./store";
 
 export type Container = "mp4" | "webm";
@@ -31,6 +38,8 @@ export interface StreamFormat {
 
 export interface StreamSet {
   videoId: string;
+  /** Which InnerTube client the URLs came from. */
+  source?: "visionos" | "tv";
   durationMs?: number;
   formats: StreamFormat[];
   resolvedAt: number;
@@ -87,6 +96,17 @@ function pendingOf(raw: RawFormat): Pending | undefined {
   }
 }
 
+function pendingFormats(response: PlayerResponse): Pending[] {
+  const raws = [
+    ...(response.streamingData?.adaptiveFormats ?? []),
+    ...(response.streamingData?.formats ?? []),
+  ];
+  return raws
+    .filter((raw) => raw.itag !== undefined && !raw.drmFamilies?.length)
+    .map(pendingOf)
+    .filter((p): p is Pending => p !== undefined);
+}
+
 export async function resolveStreams(videoId: string, deps: StreamDeps): Promise<StreamSet> {
   const cachedRaw = await deps.store.get(cacheKey(videoId));
   if (cachedRaw) {
@@ -97,32 +117,48 @@ export async function resolveStreams(videoId: string, deps: StreamDeps): Promise
     }
   }
 
-  const playerId = await tvPlayerId(deps.fetchFn);
-  const player = await loadPlayer(playerId, deps.fetchFn, deps.store);
-  const response = await fetchTvPlayer(videoId, deps.fetchFn, player.sts);
-  const status = response.playabilityStatus?.status;
-  if (status && status !== "OK") {
-    throw new StreamUnavailableError(response.playabilityStatus?.reason ?? `video is ${status}`);
+  // visionOS first: its URLs need no JS challenge. Usable only when it plays the video and
+  // offers plain URLs; otherwise the TV client, whose `n` challenge the solver handles.
+  let response: PlayerResponse | undefined;
+  let source: "visionos" | "tv" = "visionos";
+  let pending: Pending[] = [];
+  try {
+    const candidate = await fetchVisionosPlayer(videoId, deps.fetchFn);
+    const found = pendingFormats(candidate);
+    if (
+      (!candidate.playabilityStatus?.status || candidate.playabilityStatus.status === "OK") &&
+      found.length &&
+      found.every((p) => !p.sig && !p.url.searchParams.has("n"))
+    ) {
+      response = candidate;
+      pending = found;
+    }
+  } catch {
+    // fall back to the TV client
   }
 
-  const raws = [
-    ...(response.streamingData?.adaptiveFormats ?? []),
-    ...(response.streamingData?.formats ?? []),
-  ];
-  const pending = raws
-    .filter((raw) => raw.itag !== undefined && !raw.drmFamilies?.length)
-    .map(pendingOf)
-    .filter((p): p is Pending => p !== undefined);
-  if (!pending.length) throw new StreamUnavailableError("the player returned no playable formats");
-
-  const nValues = [...new Set(pending.flatMap((p) => p.url.searchParams.get("n") ?? []))];
-  const sValues = [...new Set(pending.flatMap((p) => p.sig?.s ?? []))];
-  const solved = await solveChallenges(
-    playerId,
-    player,
-    { n: nValues, sig: sValues },
-    { solve: deps.solve, store: deps.store, fetchFn: deps.fetchFn },
-  );
+  let solved: Solved = { n: {}, sig: {} };
+  if (!response) {
+    source = "tv";
+    const playerId = await tvPlayerId(deps.fetchFn);
+    const player = await loadPlayer(playerId, deps.fetchFn, deps.store);
+    response = await fetchTvPlayer(videoId, deps.fetchFn, player.sts);
+    const status = response.playabilityStatus?.status;
+    if (status && status !== "OK") {
+      throw new StreamUnavailableError(response.playabilityStatus?.reason ?? `video is ${status}`);
+    }
+    pending = pendingFormats(response);
+    if (!pending.length)
+      throw new StreamUnavailableError("the player returned no playable formats");
+    const nValues = [...new Set(pending.flatMap((p) => p.url.searchParams.get("n") ?? []))];
+    const sValues = [...new Set(pending.flatMap((p) => p.sig?.s ?? []))];
+    solved = await solveChallenges(
+      playerId,
+      player,
+      { n: nValues, sig: sValues },
+      { solve: deps.solve, store: deps.store, fetchFn: deps.fetchFn },
+    );
+  }
 
   const formats: StreamFormat[] = [];
   for (const { raw, url, sig } of pending) {
@@ -150,6 +186,7 @@ export async function resolveStreams(videoId: string, deps: StreamDeps): Promise
   const durationMs = Number(pending.find((p) => p.raw.approxDurationMs)?.raw.approxDurationMs);
   const set: StreamSet = {
     videoId,
+    source,
     ...(Number.isFinite(durationMs) ? { durationMs } : {}),
     formats,
     resolvedAt: Date.now(),
