@@ -137,16 +137,3 @@ describe("typed Cloudflare Worker build/deploy boundary", () => {
     }
   });
 });
-
-test("the OpenTofu wrapper builds only when planning the Worker release", async () => {
-  const { needsWorkerArtifacts } = await import("../scripts/tofu");
-  expect(needsWorkerArtifacts(["init"])).toBe(false);
-  expect(needsWorkerArtifacts(["plan", "-out=release.tfplan"])).toBe(true);
-  expect(needsWorkerArtifacts(["apply"])).toBe(true);
-  expect(needsWorkerArtifacts(["apply", "-var", "foo=bar", "-target=cloudflare_worker.test"])).toBe(
-    true,
-  );
-  expect(needsWorkerArtifacts(["apply", "-lock-timeout", "10s", "release.tfplan"])).toBe(false);
-  expect(needsWorkerArtifacts(["apply", "--", "-archive.tfplan"])).toBe(false);
-  expect(needsWorkerArtifacts(["apply", "-help"])).toBe(false);
-});

@@ -1,7 +1,9 @@
 # MCP Gateway agent rules
 
-This repository owns the Cloudflare MCP Portal and Worker controller.
-Track Gateway work in GitHub Issues.
+This repository (`sphr2k/mcp`) builds and tests the MCP Workers using
+`config/build.yaml` synthetic test fixtures. `sphr2k/infra` owns production
+Cloudflare MCP Portal, Access, secrets, and OpenTofu/Worker deployments via
+`sphr2k/ci`. Track Gateway work in GitHub Issues.
 
 For implementation, use the connected repository's code and
 [README](README.md) as authoritative. Prefer T3-derived Codex `full-stop`
@@ -16,9 +18,9 @@ Do not apply Cloudflare Portal/Worker changes, rotate credentials, modify
 remote membership or access secrets without explicit authorization.
 Use `bun run check` and focused tests for local validation.
 
-Use the `cf` CLI (1.0.0 or later) for Cloudflare operations (Portal servers, Access,
-Worker secrets) and for Worker deployments. Do not use `wrangler`.
-Retain the README's no-secret-logging and pinned-source guarantees.
+Use the `cf` CLI (1.0.0 or later) for local Worker development, builds, and
+dry-runs only (`cf dev`, `cf build`, `cf deploy --dry-run`); do not use
+`wrangler`. Retain the README's no-secret-logging and pinned-source guarantees.
 
 ## OpenAPI-backed MCPs
 

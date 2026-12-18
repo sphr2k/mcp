@@ -2,12 +2,22 @@ import { writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { execa, type Options as ExecaOptions } from "execa";
 import { readBuildOutput } from "@cloudflare/build-output-utils";
-import type { Cloudflare } from "./cloudflare";
 
-type WorkerDeploy = Parameters<Cloudflare["deployWorker"]>[0];
+type WorkerDeploy = {
+  root: string;
+  entrypoint: string;
+  name: string;
+  date: string;
+  flags: string[];
+  vars?: Record<string, string>;
+  services?: Record<string, { worker: string }>;
+  r2?: Record<string, { bucket: string }>;
+  prebuilt?: boolean;
+  fingerprint: string;
+};
 type Runner = (binary: string, args: string[], options: ExecaOptions) => Promise<unknown>;
 
-/** Only Worker bundling and deployment invoke cf; resource CRUD uses the SDK. */
+/** Only Worker bundling and local builds invoke cf. */
 export class CloudflareBuild {
   constructor(
     private readonly projectRoot: string,
