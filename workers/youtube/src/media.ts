@@ -152,7 +152,17 @@ export async function handleMedia(request: Request, env: Env, deps: StreamDeps):
     const expNum = Number(exp);
     const urls = new Map<number, string>();
     for (const format of [video, audio]) {
-      urls.set(format.itag, await signedMediaUrl(env, videoId, `itag-${format.itag}`, expNum));
+      // The manifest points back at this Worker: take the origin from the request, so the
+      // media Worker needs no origin setting of its own.
+      urls.set(
+        format.itag,
+        await signedMediaUrl(
+          { ...env, YOUTUBE_MEDIA_BASE_URL: url.origin },
+          videoId,
+          `itag-${format.itag}`,
+          expNum,
+        ),
+      );
     }
     const mpd = buildMpd({
       durationMs: set.durationMs,
