@@ -64,3 +64,11 @@ metrics, set `GMAIL_RULES_LOG_PROJECT` to the Cloud project linked to the Apps
 Script and authorize the connector's `logging.read` scope with access to
 that project's logs. The instrumentation adds only aggregate counts. It
 reports ambiguous rule attribution under `_unattributed`.
+
+## Scheduled Workers
+
+A Worker declares cron triggers with `worker.crons` (up to five, five-field UTC
+expressions) and exports a `scheduled` handler. This repository only validates the
+field. The deployed trigger comes from the same entry in the Infra repository's
+`portal.yaml`, where OpenTofu applies it as one `cloudflare_workers_cron_trigger`
+per Worker. A trigger change never changes the Worker release fingerprint.
