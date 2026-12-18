@@ -148,7 +148,7 @@ const playerBody = {
   },
 };
 
-function youtubeFetch(calls: string[], bodies: unknown[] = []) {
+function youtubeFetch(calls: string[], bodies: unknown[] = [], vision?: unknown) {
   return (async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input instanceof URL ? input.href : input);
     calls.push(url);
@@ -159,7 +159,11 @@ function youtubeFetch(calls: string[], bodies: unknown[] = []) {
     }
     if (url.includes("/player_ias_tcl")) return new Response("x={signatureTimestamp:20801001}");
     if (url.includes("/youtubei/v1/player")) {
-      bodies.push(JSON.parse(String(init?.body)));
+      const body = JSON.parse(String(init?.body)) as {
+        context: { client: { clientName: string } };
+      };
+      bodies.push(body);
+      if (body.context.client.clientName === "VISIONOS") return Response.json(vision ?? playerBody);
       return Response.json(playerBody);
     }
     if (url.includes("googlevideo.com")) {
@@ -180,8 +184,8 @@ const fakeSolve: SolveFn = async (input) => ({
   })),
 });
 
-function deps(calls: string[] = [], bodies: unknown[] = []): StreamDeps {
-  return { fetchFn: youtubeFetch(calls, bodies), store: createStore({}), solve: fakeSolve };
+function deps(calls: string[] = [], bodies: unknown[] = [], vision?: unknown): StreamDeps {
+  return { fetchFn: youtubeFetch(calls, bodies, vision), store: createStore({}), solve: fakeSolve };
 }
 
 describe("resolveStreams", () => {
@@ -190,11 +194,14 @@ describe("resolveStreams", () => {
   test("asks with the tcl player's timestamp, solves n and caches the result", async () => {
     const calls: string[] = [];
     const bodies: {
+      context: { client: { clientName: string } };
       playbackContext: { contentPlaybackContext: { signatureTimestamp: number } };
     }[] = [];
     const d = deps(calls, bodies);
     const set = await resolveStreams(VIDEO, d);
-    expect(bodies[0].playbackContext.contentPlaybackContext.signatureTimestamp).toBe(20801001);
+    expect(set.source).toBe("tv");
+    const tv = bodies.find((b) => b.context.client.clientName === "TVHTML5");
+    expect(tv?.playbackContext.contentPlaybackContext.signatureTimestamp).toBe(20801001);
     expect(set.durationMs).toBe(61000);
     const audio = pickAudio(set, "mp4") as StreamFormat;
     expect(audio.itag).toBe(140);
@@ -202,6 +209,30 @@ describe("resolveStreams", () => {
     const before = calls.length;
     expect((await resolveStreams(VIDEO, d)).resolvedAt).toBe(set.resolvedAt);
     expect(calls).toHaveLength(before);
+  });
+
+  test("uses visionOS URLs without fetching the player or solving when they are plain", async () => {
+    const plain = {
+      playabilityStatus: { status: "OK" },
+      streamingData: {
+        adaptiveFormats: playerBody.streamingData.adaptiveFormats.map((f) => ({
+          ...f,
+          url: f.url.replace("&n=NIN", ""),
+        })),
+      },
+    };
+    const calls: string[] = [];
+    const set = await resolveStreams(VIDEO, deps(calls, [], plain));
+    expect(set.source).toBe("visionos");
+    expect(pickAudio(set, "mp4")?.url).not.toContain("n=");
+    expect(calls.some((c) => c.includes("/player_ias_tcl"))).toBe(false);
+  });
+
+  test("falls back to the TV client when visionOS asks to sign in", async () => {
+    const blocked = { playabilityStatus: { status: "LOGIN_REQUIRED", reason: "Sign in" } };
+    const set = await resolveStreams(VIDEO, deps([], [], blocked));
+    expect(set.source).toBe("tv");
+    expect(new URL(pickAudio(set, "mp4")?.url as string).searchParams.get("n")).toBe("NIN-solved");
   });
 
   test("reports an unplayable video", async () => {

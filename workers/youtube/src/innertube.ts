@@ -94,6 +94,8 @@ interface ClientConfig {
   userAgent: string;
   extra: Record<string, string>;
   origin?: string;
+  /** False for clients whose URLs need no player signature timestamp. */
+  usesSts?: boolean;
 }
 
 const CLIENTS = {
@@ -109,6 +111,20 @@ const CLIENTS = {
       osVersion: "2.4.0",
     },
     origin: "https://www.youtube.com/tv",
+  },
+  visionos: {
+    clientName: "VISIONOS",
+    clientVersion: "1.02",
+    clientNameId: "101",
+    userAgent:
+      "Mozilla/5.0 (Macintosh; Intel Mac OS X 15_7_3) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.0 Safari/605.1.15",
+    extra: {
+      deviceMake: "Apple",
+      deviceModel: "RealityDevice17,1",
+      osName: "visionOS",
+      osVersion: "26.5.23O471",
+    },
+    usesSts: false,
   },
 } satisfies Record<string, ClientConfig>;
 
@@ -179,7 +195,7 @@ async function postPlayer(
 ): Promise<PlayerResponse> {
   const client = CLIENTS[clientKind];
   const session = await getTvSession(fetchFn);
-  const sts = stsOverride ?? session.sts;
+  const sts = client.usesSts === false ? undefined : (stsOverride ?? session.sts);
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "User-Agent": client.userAgent,
@@ -240,6 +256,16 @@ export function fetchTvPlayer(
 }
 
 export const MEDIA_USER_AGENT = TV_UA;
+
+/**
+ * visionOS player response (yt-dlp's default client). Its format URLs need no JS
+ * challenge, but it needs the TV session's visitor data to be answered for many videos.
+ * YouTube still answers LOGIN_REQUIRED for some videos the TV client can play, and the
+ * TV client's URLs are refused for some videos this one serves.
+ */
+export function fetchVisionosPlayer(videoId: string, fetchFn: FetchFn): Promise<PlayerResponse> {
+  return postPlayer("visionos", videoId, fetchFn);
+}
 
 function captionTracksOf(player: PlayerResponse): CaptionTrack[] {
   const raw = player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
