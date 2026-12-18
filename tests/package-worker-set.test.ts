@@ -19,6 +19,7 @@ test("prebuilt output keeps typed modules and exports while omitting deployment 
       fixture("worker.py", "text/x-python", "x = 1"),
       fixture("python_modules/workers/runtime.js", "application/javascript+module", "export {};"),
       fixture("python_modules/example.bin", "application/octet-stream", "\0\x01"),
+      fixture("assets/solver.wasm", "application/wasm", "\0asm"),
     ],
     compatibility_date: "2026-12-12",
     compatibility_flags: ["python_workers"],
@@ -35,6 +36,7 @@ test("prebuilt output keeps typed modules and exports while omitting deployment 
         "worker.py": { type: "python" },
         "python_modules/workers/runtime.js": { type: "esm" },
         "python_modules/example.bin": { type: "data" },
+        "assets/solver.wasm": { type: "wasm" },
       },
     });
     expect(worker.config.exports).toEqual(artifact.exports);
