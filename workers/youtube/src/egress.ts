@@ -106,3 +106,13 @@ export function egressFetch(env: EgressEnv, upstream: FetchFn = fetch): FetchFn 
     return viaEgress(input, init);
   };
 }
+
+/**
+ * Fetch for IP-bound media: through the egress whenever it is configured, otherwise
+ * plain. Format resolution and the media requests must use this one function so both
+ * come from the same address.
+ */
+export function mediaFetch(env: EgressEnv, upstream: FetchFn = fetch): FetchFn {
+  if (!env.YOUTUBE_EGRESS_HTTP_BASE || !env.YOUTUBE_EGRESS_TOKEN) return upstream;
+  return egressFetch({ ...env, YOUTUBE_EGRESS_MODE: "always" }, upstream);
+}

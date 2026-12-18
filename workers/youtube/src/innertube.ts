@@ -5,8 +5,8 @@
 //   issued to WEB/ANDROID/ANDROID_VR clients, which answer with an empty 200 outside
 //   their apps. The TV session needs cookies + visitorData scraped from
 //   https://www.youtube.com/tv and the player `signatureTimestamp` (sts).
-// - Audio is not offered: the VR client is blocked for most videos and the TV client's
-//   audio needs YouTube's JS challenges solved, which the Worker cannot run.
+// - Media formats come from the same TV player response. Their URLs carry `n`/`sig`
+//   challenges that streams.ts solves with yt-dlp-ejs; this file only reads the formats.
 
 const API_KEY = "AIzaSyAO_FJ2SlqU8Q4STEHLGCilw_Y9_11qcW8";
 const PLAYER_URL = "https://www.youtube.com/youtubei/v1/player?prettyPrint=false";
@@ -26,7 +26,29 @@ export interface TranscriptSegment {
   text: string;
 }
 
-interface PlayerResponse {
+export interface RawFormat {
+  itag?: number;
+  url?: string;
+  signatureCipher?: string;
+  cipher?: string;
+  mimeType?: string;
+  bitrate?: number;
+  averageBitrate?: number;
+  contentLength?: string;
+  approxDurationMs?: string;
+  width?: number;
+  height?: number;
+  fps?: number;
+  qualityLabel?: string;
+  audioQuality?: string;
+  initRange?: { start?: string; end?: string };
+  indexRange?: { start?: string; end?: string };
+  drmFamilies?: string[];
+  audioTrack?: { audioIsDefault?: boolean };
+}
+
+export interface PlayerResponse {
+  streamingData?: { formats?: RawFormat[]; adaptiveFormats?: RawFormat[] };
   playabilityStatus?: { status?: string; reason?: string };
   videoDetails?: {
     title?: string;
@@ -96,6 +118,8 @@ interface TvSession {
   cookieHeader: string;
   visitorData?: string;
   sts?: number;
+  /** Id of the player script the TV page references, e.g. 1ba5f3ca. */
+  playerId?: string;
 }
 
 let sessionPromise: Promise<TvSession> | undefined;
@@ -125,10 +149,12 @@ async function loadTvSession(fetchFn: FetchFn): Promise<TvSession> {
     html.match(/"VISITOR_DATA":"([^"]+)"/)?.[1] ?? html.match(/visitorData":"([^"]+)"/)?.[1];
   let sts = Number(html.match(/"STS":(\d{5,8})/)?.[1] ?? NaN);
   if (!Number.isFinite(sts)) sts = (await fetchSignatureTimestamp(fetchFn)) ?? NaN;
+  const playerId = html.match(/"jsUrl":"\/s\/player\/([0-9a-f]{8})\//)?.[1];
   return {
     cookieHeader,
     visitorData,
     ...(Number.isFinite(sts) ? { sts } : {}),
+    ...(playerId ? { playerId } : {}),
   };
 }
 
@@ -149,9 +175,11 @@ async function postPlayer(
   clientKind: ClientKind,
   videoId: string,
   fetchFn: FetchFn,
+  stsOverride?: number,
 ): Promise<PlayerResponse> {
   const client = CLIENTS[clientKind];
   const session = await getTvSession(fetchFn);
+  const sts = stsOverride ?? session.sts;
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
     "User-Agent": client.userAgent,
@@ -180,7 +208,7 @@ async function postPlayer(
     videoId,
     playbackContext: {
       contentPlaybackContext: {
-        ...(session.sts ? { signatureTimestamp: session.sts } : {}),
+        ...(sts ? { signatureTimestamp: sts } : {}),
         html5Preference: "HTML5_PREF_WANTS",
         vis: 0,
         splay: false,
@@ -194,6 +222,24 @@ async function postPlayer(
   if (!res.ok) throw new Error(`player request failed: ${res.status}`);
   return (await res.json()) as PlayerResponse;
 }
+
+/** Id of the player script the TV session was issued for. */
+export async function tvPlayerId(fetchFn: FetchFn): Promise<string> {
+  const { playerId } = await getTvSession(fetchFn);
+  if (!playerId) throw new Error("TV page did not name a player");
+  return playerId;
+}
+
+/** TV player response with streaming data, asked for the given signature timestamp. */
+export function fetchTvPlayer(
+  videoId: string,
+  fetchFn: FetchFn,
+  sts: number,
+): Promise<PlayerResponse> {
+  return postPlayer("tvSamsung", videoId, fetchFn, sts);
+}
+
+export const MEDIA_USER_AGENT = TV_UA;
 
 function captionTracksOf(player: PlayerResponse): CaptionTrack[] {
   const raw = player.captions?.playerCaptionsTracklistRenderer?.captionTracks ?? [];
