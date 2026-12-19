@@ -1,0 +1,298 @@
+import { describe, expect, test } from "bun:test";
+import type { Env } from "./src/env";
+import { pickMediaPlan, type ResolvedInfo } from "./src/formats";
+import { handleMediaRequest, rewriteM3u8 } from "./src/media";
+import { createServer } from "./src/server";
+import { isSafeUpstreamUrl, newExpiry, signResourceUrl, verifyResourceToken } from "./src/signing";
+
+const TEST_ENV: Env = {
+  YTDLP_MEDIA_BASE_URL: "https://yt-dlp-media.example.invalid",
+  YTDLP_STREAM_SECRET: "super-secret-test-key-0123456789",
+};
+
+// Fixture modeled directly on real `yt-dlp -J` output for X/Twitter
+const X_FIXTURE: ResolvedInfo = {
+  id: "2134228443470434305",
+  title: "Sample X Video",
+  extractor: "twitter",
+  duration: 491.287,
+  formats: [
+    {
+      format_id: "hls-audio-64000-Audio",
+      ext: "mp4",
+      protocol: "m3u8_native",
+      vcodec: "none",
+      acodec: null,
+      tbr: 64,
+      url: "https://video.twimg.com/amplify_video/1/pl/mp4a/64000/a.m3u8",
+      http_headers: { "User-Agent": "Mozilla/5.0" },
+    },
+    {
+      format_id: "hls-audio-128000-Audio",
+      ext: "mp4",
+      protocol: "m3u8_native",
+      vcodec: "none",
+      acodec: null,
+      tbr: 128,
+      url: "https://video.twimg.com/amplify_video/1/pl/mp4a/128000/b.m3u8",
+      http_headers: { "User-Agent": "Mozilla/5.0" },
+    },
+    {
+      format_id: "http-832",
+      ext: "mp4",
+      protocol: "https",
+      vcodec: null,
+      acodec: null,
+      width: 640,
+      height: 360,
+      tbr: 832,
+      url: "https://video.twimg.com/amplify_video/1/vid/avc1/640x360/mid.mp4",
+      http_headers: { "User-Agent": "Mozilla/5.0" },
+    },
+    {
+      format_id: "http-2176",
+      ext: "mp4",
+      protocol: "https",
+      vcodec: null,
+      acodec: null,
+      width: 1280,
+      height: 720,
+      tbr: 2176,
+      url: "https://video.twimg.com/amplify_video/1/vid/avc1/1280x720/hd.mp4",
+      http_headers: { "User-Agent": "Mozilla/5.0" },
+    },
+  ],
+};
+
+const DASH_FIXTURE: ResolvedInfo = {
+  id: "dash-vid-1",
+  title: "Sample DASH Video",
+  extractor: "youtube",
+  duration: 120,
+  formats: [
+    {
+      format_id: "18",
+      ext: "mp4",
+      protocol: "https",
+      vcodec: "avc1.42001E",
+      acodec: "mp4a.40.2",
+      width: 640,
+      height: 360,
+      tbr: 500,
+      url: "https://cdn.example.com/360.mp4",
+    },
+    {
+      format_id: "137",
+      ext: "mp4",
+      protocol: "https",
+      vcodec: "avc1.640028",
+      acodec: "none",
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      tbr: 2500,
+      url: "https://cdn.example.com/1080v.mp4",
+      init_range: { start: 0, end: 700 },
+      index_range: { start: 701, end: 1200 },
+    },
+    {
+      format_id: "140",
+      ext: "m4a",
+      protocol: "https",
+      vcodec: "none",
+      acodec: "mp4a.40.2",
+      tbr: 128,
+      url: "https://cdn.example.com/audio.m4a",
+      init_range: { start: 0, end: 600 },
+      index_range: { start: 601, end: 900 },
+    },
+  ],
+};
+
+describe("isSafeUpstreamUrl", () => {
+  test("accepts public https and rejects private/loopback", () => {
+    expect(isSafeUpstreamUrl("https://video.twimg.com/foo.mp4")).toBe(true);
+    expect(isSafeUpstreamUrl("http://127.0.0.1:8080/x")).toBe(false);
+    expect(isSafeUpstreamUrl("http://169.254.169.254/latest")).toBe(false);
+    expect(isSafeUpstreamUrl("http://localhost/test")).toBe(false);
+    expect(isSafeUpstreamUrl("file:///etc/passwd")).toBe(false);
+  });
+});
+
+describe("pickMediaPlan", () => {
+  test("selects progressive HD MP4 for X video mode", () => {
+    const plan = pickMediaPlan(X_FIXTURE, { mode: "video", maxHeight: 1080, container: "mp4" });
+    expect(plan.kind).toBe("progressive");
+    if (plan.kind !== "progressive") throw new Error("unexpected");
+    expect(plan.track.formatId).toBe("http-2176");
+    expect(plan.track.height).toBe(720);
+  });
+
+  test("selects highest HLS audio for X audio mode", () => {
+    const plan = pickMediaPlan(X_FIXTURE, { mode: "audio", maxHeight: 1080, container: "mp4" });
+    expect(plan.kind).toBe("hls");
+    if (plan.kind !== "hls") throw new Error("unexpected");
+    expect(plan.track.formatId).toBe("hls-audio-128000-Audio");
+    expect(plan.isAudioOnly).toBe(true);
+  });
+
+  test("selects DASH when 1080p separated streams beat 360p progressive", () => {
+    const plan = pickMediaPlan(DASH_FIXTURE, { mode: "video", maxHeight: 1080, container: "mp4" });
+    expect(plan.kind).toBe("dash");
+    if (plan.kind !== "dash") throw new Error("unexpected");
+    expect(plan.video.formatId).toBe("137");
+    expect(plan.audio.formatId).toBe("140");
+  });
+
+  test("respects maxHeight for DASH vs progressive", () => {
+    const plan = pickMediaPlan(DASH_FIXTURE, { mode: "video", maxHeight: 720, container: "mp4" });
+    expect(plan.kind).toBe("progressive");
+    if (plan.kind !== "progressive") throw new Error("unexpected");
+    expect(plan.track.formatId).toBe("18");
+  });
+});
+
+describe("signing & media worker", () => {
+  test("verifies valid tokens and rejects tampered or expired tokens", async () => {
+    const exp = newExpiry();
+    const url = new URL(
+      await signResourceUrl(
+        TEST_ENV,
+        "stream",
+        { url: "https://cdn.example.com/a.mp4", mimeType: "video/mp4" },
+        exp,
+      ),
+    );
+    const t = url.searchParams.get("t");
+    const e = url.searchParams.get("exp");
+    const sig = url.searchParams.get("sig");
+    expect(
+      await verifyResourceToken(TEST_ENV.YTDLP_STREAM_SECRET, "stream", t, e, sig),
+    ).toBeDefined();
+    expect(
+      await verifyResourceToken(TEST_ENV.YTDLP_STREAM_SECRET, "stream", t, e, "0".repeat(64)),
+    ).toBeUndefined();
+    expect(
+      await verifyResourceToken(TEST_ENV.YTDLP_STREAM_SECRET, "stream", t, "1", sig),
+    ).toBeUndefined();
+  });
+
+  test("proxies progressive stream with Range and upstream headers", async () => {
+    const exp = newExpiry();
+    const signed = await signResourceUrl(
+      TEST_ENV,
+      "stream",
+      {
+        url: "https://cdn.example.com/hd.mp4",
+        headers: { "User-Agent": "TestUA" },
+        mimeType: "video/mp4",
+      },
+      exp,
+    );
+    let seenRange = "";
+    let seenUa = "";
+    const res = await handleMediaRequest(
+      new Request(signed, { headers: { Range: "bytes=0-3" } }),
+      TEST_ENV,
+      async (_input, init) => {
+        const h = new Headers(init?.headers);
+        seenRange = h.get("Range") ?? "";
+        seenUa = h.get("User-Agent") ?? "";
+        return new Response("abcd", {
+          status: 206,
+          headers: { "Content-Type": "video/mp4", "Content-Range": "bytes 0-3/100" },
+        });
+      },
+    );
+    expect(res.status).toBe(206);
+    expect(seenRange).toBe("bytes=0-3");
+    expect(seenUa).toBe("TestUA");
+    expect(await res.text()).toBe("abcd");
+  });
+
+  test("rewrites m3u8 playlist URLs into signed hls-seg URLs", async () => {
+    const exp = newExpiry();
+    const m3u8 = [
+      "#EXTM3U",
+      "#EXT-X-VERSION:6",
+      '#EXT-X-MAP:URI="init.mp4"',
+      "#EXTINF:3.0,",
+      "seg0.m4s",
+      "#EXT-X-ENDLIST",
+    ].join("\n");
+    const rewritten = await rewriteM3u8(
+      m3u8,
+      "https://video.twimg.com/amplify_video/1/pl/a.m3u8",
+      { "User-Agent": "TestUA" },
+      exp,
+      TEST_ENV,
+    );
+    expect(rewritten).toContain(`${TEST_ENV.YTDLP_MEDIA_BASE_URL}/m/hls-seg?t=`);
+    const lines = rewritten.split("\n");
+    expect(lines[2]).toContain("/m/hls-seg?t=");
+    expect(lines[4]).toContain("/m/hls-seg?t=");
+  });
+
+  test("rejects unsigned requests with 403", async () => {
+    const res = await handleMediaRequest(
+      new Request(`${TEST_ENV.YTDLP_MEDIA_BASE_URL}/m/stream?t=abc&exp=9999999999&sig=bad`),
+      TEST_ENV,
+    );
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("MCP tool ytdlp_get_media", () => {
+  test("returns signed progressive & player URLs and serves valid player HTML", async () => {
+    const server = createServer(TEST_ENV, async () => X_FIXTURE);
+    // Access registered tool handler via McpServer internal tool registry or in-memory call
+    const tool = (server as unknown as { _registeredTools: Record<string, { handler: Function }> })
+      ._registeredTools["ytdlp_get_media"];
+    expect(tool).toBeDefined();
+    const result = await tool.handler({
+      url: "https://x.com/ozzy0123pi/status/2134228529600462868",
+      mode: "video",
+      max_height: 1080,
+      container: "mp4",
+    });
+    expect(result.isError).toBeUndefined();
+    const data = result.structuredContent as { kind: string; streamUrl: string; playerUrl: string };
+    expect(data.kind).toBe("progressive");
+    expect(data.streamUrl).toContain("/m/stream?");
+    expect(data.playerUrl).toContain("/m/play.html?");
+
+    const playerRes = await handleMediaRequest(new Request(data.playerUrl), TEST_ENV);
+    expect(playerRes.status).toBe(200);
+    const html = await playerRes.text();
+    expect(html).toContain("<video");
+    expect(html).toContain("/m/stream?");
+  });
+
+  test("returns DASH manifest + dash.js player URL when DASH plan is chosen", async () => {
+    const server = createServer(TEST_ENV, async () => DASH_FIXTURE);
+    const tool = (server as unknown as { _registeredTools: Record<string, { handler: Function }> })
+      ._registeredTools["ytdlp_get_media"];
+    const result = await tool.handler({
+      url: "https://youtube.com/watch?v=dQw4w9WgXcQ",
+      mode: "video",
+      max_height: 1080,
+      container: "mp4",
+    });
+    const data = result.structuredContent as {
+      kind: string;
+      manifestUrl: string;
+      playerUrl: string;
+    };
+    expect(data.kind).toBe("dash");
+    const mpdRes = await handleMediaRequest(new Request(data.manifestUrl), TEST_ENV);
+    expect(mpdRes.status).toBe(200);
+    const mpd = await mpdRes.text();
+    expect(mpd).toContain("<MPD");
+    expect(mpd).toContain("/m/track?t=");
+
+    const playerRes = await handleMediaRequest(new Request(data.playerUrl), TEST_ENV);
+    expect(playerRes.status).toBe(200);
+    const html = await playerRes.text();
+    expect(html).toContain("dash.all.min.js");
+  });
+});

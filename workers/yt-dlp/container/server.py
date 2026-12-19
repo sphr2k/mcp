@@ -1,0 +1,142 @@
+import json
+import subprocess
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
+
+MAX_BODY = 8192
+RESOLVE_TIMEOUT_S = 35
+
+ALLOWED_HEADERS = {
+    "user-agent",
+    "referer",
+    "origin",
+    "accept",
+    "accept-language",
+    "cookie",
+}
+
+
+def compact_headers(raw):
+    if not isinstance(raw, dict):
+        return {}
+    out = {}
+    for k, v in raw.items():
+        if isinstance(k, str) and isinstance(v, str) and k.lower() in ALLOWED_HEADERS:
+            out[k] = v
+    return out
+
+
+def extract_range(fmt, key):
+    val = fmt.get(key)
+    if isinstance(val, dict) and isinstance(val.get("start"), int) and isinstance(val.get("end"), int):
+        return {"start": val["start"], "end": val["end"]}
+    return None
+
+
+def sanitize_format(fmt):
+    url = fmt.get("url")
+    if not isinstance(url, str) or not (url.startswith("https://") or url.startswith("http://")):
+        return None
+    out = {
+        "format_id": fmt.get("format_id"),
+        "ext": fmt.get("ext"),
+        "protocol": fmt.get("protocol"),
+        "vcodec": fmt.get("vcodec"),
+        "acodec": fmt.get("acodec"),
+        "width": fmt.get("width"),
+        "height": fmt.get("height"),
+        "fps": fmt.get("fps"),
+        "tbr": fmt.get("tbr"),
+        "filesize": fmt.get("filesize") or fmt.get("filesize_approx"),
+        "url": url,
+        "http_headers": compact_headers(fmt.get("http_headers")),
+    }
+    init_r = extract_range(fmt, "init_range")
+    index_r = extract_range(fmt, "index_range")
+    if init_r and index_r:
+        out["init_range"] = init_r
+        out["index_range"] = index_r
+    return out
+
+
+def resolve_url(url: str):
+    proc = subprocess.run(
+        ["yt-dlp", "--no-playlist", "--no-warnings", "-J", "--socket-timeout", "15", "--", url],
+        capture_output=True,
+        text=True,
+        timeout=RESOLVE_TIMEOUT_S,
+        check=False,
+    )
+    if proc.returncode != 0:
+        msg = (proc.stderr or "yt-dlp failed").strip().splitlines()[-1][:300]
+        raise RuntimeError(msg)
+    data = json.loads(proc.stdout)
+    formats = []
+    for fmt in data.get("formats") or []:
+        if isinstance(fmt, dict):
+            s = sanitize_format(fmt)
+            if s is not None:
+                formats.append(s)
+    return {
+        "id": data.get("id"),
+        "title": data.get("title"),
+        "extractor": data.get("extractor"),
+        "duration": data.get("duration"),
+        "formats": formats,
+    }
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, format, *args):
+        return
+
+    def reply(self, status: int, body: dict):
+        raw = json.dumps(body).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(raw)))
+        self.end_headers()
+        self.wfile.write(raw)
+
+    def do_GET(self):
+        if self.path == "/health":
+            self.reply(200, {"ok": True})
+            return
+        self.reply(404, {"error": "not_found"})
+
+    def do_POST(self):
+        if self.path != "/resolve":
+            self.reply(404, {"error": "not_found"})
+            return
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.reply(400, {"error": "invalid_content_length"})
+            return
+        if length <= 0 or length > MAX_BODY:
+            self.reply(400, {"error": "invalid_body_size"})
+            return
+        try:
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+        except Exception:
+            self.reply(400, {"error": "invalid_json"})
+            return
+        url = payload.get("url") if isinstance(payload, dict) else None
+        if not isinstance(url, str) or len(url) > 2000:
+            self.reply(400, {"error": "invalid_url"})
+            return
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https") or not parsed.netloc:
+            self.reply(400, {"error": "invalid_url"})
+            return
+        try:
+            result = resolve_url(url)
+            self.reply(200, result)
+        except subprocess.TimeoutExpired:
+            self.reply(504, {"error": "yt_dlp_timeout"})
+        except Exception as err:
+            self.reply(502, {"error": str(err)[:300]})
+
+
+if __name__ == "__main__":
+    ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()
