@@ -1,4 +1,5 @@
 export interface ContainerHandle {
+  readonly running: boolean;
   start(options?: { enableInternet?: boolean }): void;
   getTcpPort(port: number): {
     fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;

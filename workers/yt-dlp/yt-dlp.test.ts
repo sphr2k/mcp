@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { forwardToResolver } from "./src/container";
 import type { Env } from "./src/env";
 import { pickMediaPlan, type ResolvedInfo } from "./src/formats";
 import { handleMediaRequest, rewriteM3u8 } from "./src/media";
@@ -295,4 +296,32 @@ describe("MCP tool ytdlp_get_media", () => {
     const html = await playerRes.text();
     expect(html).toContain("dash.all.min.js");
   });
+});
+
+test("waits for the resolver listener and reuses a running container", async () => {
+  let starts = 0;
+  let probes = 0;
+  let calls = 0;
+  const container = {
+    get running() {
+      return starts > 0;
+    },
+    start() {
+      starts++;
+    },
+    getTcpPort: () => ({
+      async fetch(input: RequestInfo | URL) {
+        if (input === "http://container/health") {
+          if (++probes === 1) throw new Error("not listening");
+          return Response.json({ ok: true });
+        }
+        calls++;
+        return Response.json({ ok: true });
+      },
+    }),
+  };
+  for (let i = 0; i < 2; i++) {
+    await forwardToResolver(container, new Request("http://container/resolve", { method: "POST" }));
+  }
+  expect({ starts, probes, calls }).toEqual({ starts: 1, probes: 3, calls: 2 });
 });
