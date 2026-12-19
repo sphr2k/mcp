@@ -1,3 +1,4 @@
+import { forwardToResolver } from "./container";
 import { DurableObject } from "cloudflare:workers";
 import { createMcpHandler } from "agents/mcp/server";
 import type { ContainerHandle, Env } from "./env";
@@ -14,8 +15,7 @@ export class YtDlpContainer extends DurableObject<Env> {
         headers: { "Content-Type": "application/json" },
       });
     }
-    container.start({ enableInternet: true });
-    return container.getTcpPort(8080).fetch(request);
+    return forwardToResolver(container, request);
   }
 }
 
