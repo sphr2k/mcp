@@ -243,12 +243,12 @@ describe("signing & media worker", () => {
   });
 });
 
-describe("MCP tool ytdlp_get_media", () => {
+describe("MCP tool media_get_stream", () => {
   test("returns signed progressive & player URLs and serves valid player HTML", async () => {
     const server = createServer(TEST_ENV, async () => X_FIXTURE);
     // Access registered tool handler via McpServer internal tool registry or in-memory call
     const tool = (server as unknown as { _registeredTools: Record<string, { handler: Function }> })
-      ._registeredTools["ytdlp_get_media"];
+      ._registeredTools["media_get_stream"];
     expect(tool).toBeDefined();
     const result = await tool.handler({
       url: "https://x.com/ozzy0123pi/status/2134228529600462868",
@@ -272,7 +272,7 @@ describe("MCP tool ytdlp_get_media", () => {
   test("returns DASH manifest + dash.js player URL when DASH plan is chosen", async () => {
     const server = createServer(TEST_ENV, async () => DASH_FIXTURE);
     const tool = (server as unknown as { _registeredTools: Record<string, { handler: Function }> })
-      ._registeredTools["ytdlp_get_media"];
+      ._registeredTools["media_get_stream"];
     const result = await tool.handler({
       url: "https://youtube.com/watch?v=dQw4w9WgXcQ",
       mode: "video",
@@ -324,4 +324,91 @@ test("waits for the resolver listener and reuses a running container", async () 
     await forwardToResolver(container, new Request("http://container/resolve", { method: "POST" }));
   }
   expect({ starts, probes, calls }).toEqual({ starts: 1, probes: 3, calls: 2 });
+});
+
+describe("media routing", () => {
+  const youtube = "https://youtu.be/dQw4w9WgXcQ";
+  const args = { url: youtube, lang: "de", kind: "any", format: "text" };
+  function tools(resolve: Parameters<typeof createServer>[1]) {
+    return (
+      createServer(TEST_ENV, resolve) as unknown as {
+        _registeredTools: Record<string, { handler: Function }>;
+      }
+    )._registeredTools;
+  }
+  test("native info and captions use no container and expose no track URLs", async () => {
+    const original = globalThis.fetch;
+    let calls = 0;
+    try {
+      globalThis.fetch = (async (input: RequestInfo | URL) => {
+        if (String(input).endsWith("/tv")) {
+          return new Response('ytcfg.set({"VISITOR_DATA":"visitor","STS":17975})', {
+            headers: { "Set-Cookie": "YSC=abc; Path=/" },
+          });
+        }
+        if (String(input).includes("/oembed")) return Response.json({ title: "Test" });
+        if (String(input).includes("/player")) {
+          return Response.json({
+            playabilityStatus: { status: "OK" },
+            captions: {
+              playerCaptionsTracklistRenderer: {
+                captionTracks: ["en", "de"].map((languageCode) => ({
+                  languageCode,
+                  baseUrl: "https://www.youtube.com/private",
+                })),
+              },
+            },
+          });
+        }
+        return Response.json({ events: [{ tStartMs: 10, segs: [{ utf8: "Hallo" }] }] });
+      }) as typeof fetch;
+      const t = tools(async () => {
+        calls++;
+        return X_FIXTURE;
+      });
+      expect(Object.keys(t).sort()).toEqual([
+        "media_get_info",
+        "media_get_stream",
+        "media_get_transcript",
+      ]);
+      expect((await t.media_get_info.handler(args)).structuredContent.title).toBe("Test");
+      const result = await t.media_get_transcript.handler(args);
+      expect(result.structuredContent.text).toBe("Hallo");
+      expect(result.structuredContent.track.languageCode).toBe("de");
+      expect(result.structuredContent.availableTracks).toHaveLength(2);
+      expect(JSON.stringify(result)).not.toContain("/private");
+      expect(calls).toBe(0);
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
+  test("other hosts with a YouTube-like ID use the resolver and VTT cues", async () => {
+    const original = globalThis.fetch;
+    try {
+      globalThis.fetch = (async () =>
+        new Response("WEBVTT\n\n00:00:01.000 --> 00:00:03.500\nHi")) as typeof fetch;
+      const t = tools(async () => ({
+        ...X_FIXTURE,
+        captionTracks: [
+          {
+            languageCode: "de",
+            kind: "manual",
+            ext: "vtt",
+            baseUrl: "https://example.com/private",
+          },
+        ],
+      }));
+      const r = await t.media_get_transcript.handler({
+        ...args,
+        url: "https://example.com/watch?v=dQw4w9WgXcQ",
+        format: "segments",
+      });
+      expect(r.structuredContent.segments).toEqual([
+        { startMs: 1000, durationMs: 2500, text: "Hi" },
+      ]);
+      expect(JSON.stringify(r)).not.toContain("/private");
+    } finally {
+      globalThis.fetch = original;
+    }
+  });
 });
