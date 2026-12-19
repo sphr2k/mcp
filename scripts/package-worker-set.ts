@@ -10,7 +10,9 @@ import {
 } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import {
+  getContainersDir,
   getWorkerBundleDir,
+  writeContainerConfig,
   getWorkerConfigPath,
   readBuildOutput,
   writeRootConfig,
@@ -67,7 +69,39 @@ export async function writePrebuiltWorker(root: string, name: string, artifact: 
     });
 }
 
-function validatePrebuiltWorker(binary: string, cwd: string, name: string, home: string) {
+export async function validatePrebuiltWorker(
+  binary: string,
+  cwd: string,
+  name: string,
+  home: string,
+  containers: Artifact["containers"] = [],
+) {
+  // cf requires one config per linked export even for a dry-run. The actual
+  // image is selected from the qualified record by the private consumer.
+  if (existsSync(getContainersDir(cwd))) throw new Error("Unexpected container build output");
+  try {
+    for (const [index, item] of containers.entries()) {
+      if (item.instance_type !== "lite") throw new Error("Unsupported container instance type");
+      await writeContainerConfig({
+        root: cwd,
+        directoryName: String(index),
+        config: {
+          name: item.name,
+          instanceType: item.instance_type,
+          maxInstances: 1,
+          image: {
+            reference: "registry.cloudflare.com/00000000000000000000000000000000/yt-dlp:dry-run",
+          },
+        },
+      });
+    }
+    runDryRun(binary, cwd, name, home);
+  } finally {
+    if (containers.length) rmSync(getContainersDir(cwd), { recursive: true, force: true });
+  }
+}
+
+function runDryRun(binary: string, cwd: string, name: string, home: string) {
   try {
     execFileSync(binary, ["deploy", "--prebuilt", "--dry-run", "--mode", "production"], {
       cwd,
@@ -212,7 +246,7 @@ export async function packageWorkerSet(
       const restored = restoredNames.get(artifact);
       if (restored && restored !== name) throw new Error(`${name}: cached Worker identity differs`);
       if (!restored) await writePrebuiltWorker(target, name, artifact);
-      validatePrebuiltWorker(binary, target, name, home);
+      await validatePrebuiltWorker(binary, target, name, home, artifact.containers);
       const build = builds.get(artifact);
       if (origin && !build) throw new Error(`${name}: missing portable build key`);
       if (build) stagedWorkers[name] = build;

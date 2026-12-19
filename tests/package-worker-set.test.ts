@@ -4,9 +4,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getWorkerConfigPath, readBuildOutput } from "@cloudflare/build-output-utils";
 import { type Artifact, workerArtifact } from "../scripts/build-workers";
-import { writePrebuiltWorker } from "../scripts/package-worker-set";
+import { validatePrebuiltWorker, writePrebuiltWorker } from "../scripts/package-worker-set";
 
-test("workerArtifact carries container exports and definitions", () => {
+test("workerArtifact carries container exports and definitions", async () => {
   const artifact = workerArtifact(
     {
       name: "fixture-yt-dlp",
@@ -26,8 +26,28 @@ test("workerArtifact carries container exports and definitions", () => {
     },
     undefined,
     "worker.js",
-    [],
+    [
+      {
+        name: "worker.js",
+        content_type: "application/javascript+module",
+        content_base64: btoa("export default {};"),
+      },
+    ],
   );
+  const root = mkdtempSync(join(tmpdir(), "container-prebuilt-"));
+  try {
+    await writePrebuiltWorker(root, "yt-dlp", artifact);
+    await validatePrebuiltWorker(
+      join(import.meta.dir, "../node_modules/.bin/cf"),
+      root,
+      "yt-dlp",
+      root,
+      artifact.containers,
+    );
+    expect((await readBuildOutput(root)).containers).toEqual([]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
   expect(artifact.exports).toEqual({
     YtDlpContainer: {
       type: "durable-object",
