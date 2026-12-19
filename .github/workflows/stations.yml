@@ -88,4 +88,5 @@ jobs:
       - uses: sphr2k/ci/.github/actions/notify-autopilot@603a447ca4be4bd7c7bf14a5596e0ea55b749af2
         with:
           forge-origin: ${{ vars.FORGE_ORIGIN }}
+          target-repository: ${{ vars.DELIVERY_REPOSITORY || 'sphr2k/infra' }}
           target-workflow: stations.yml
