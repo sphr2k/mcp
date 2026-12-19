@@ -15,6 +15,8 @@ BUNDLE = OUTPUT + "/workers/default/bundle/"
 CONFIG_KEYS = {
     "name", "compatibilityDate", "compatibilityFlags", "workersDev", "exports", "manifest",
 }
+# Optional sibling of the Build Output tree describing attached containers.
+CONTAINER = "container.json"
 
 
 def require(condition):
@@ -51,8 +53,23 @@ def output_files(root, name):
     require(set(worker) <= CONFIG_KEYS and worker["name"] == name and worker["workersDev"] is False)
     exports = worker.get("exports", {})
     require(isinstance(exports, dict) and all(
-        config == {"type": "durable-object", "storage": "sqlite"} for config in exports.values()
+        set(config) in ({"type", "storage"}, {"type", "storage", "container"})
+        and config["type"] == "durable-object" and config["storage"] == "sqlite"
+        and ("container" not in config or isinstance(config["container"], str))
+        for config in exports.values()
     ))
+    containers = []
+    if CONTAINER in paths:
+        containers = config(paths[CONTAINER])
+        require(isinstance(containers, list) and containers and all(
+            isinstance(item, dict)
+            and set(item) == {"binding", "class_name", "name", "instance_type"}
+            and all(isinstance(value, str) and value for value in item.values())
+            for item in containers
+        ))
+    classes = {item["class_name"]: item["name"] for item in containers}
+    require(len(classes) == len(containers))
+    require(classes == {name: export["container"] for name, export in exports.items() if "container" in export})
     manifest = worker["manifest"]
     require(set(manifest) == {"type", "mainModule", "modules"} and manifest["type"] == "complete")
     modules = manifest["modules"]
@@ -61,7 +78,10 @@ def output_files(root, name):
         set(module) == {"type"} and module["type"] in ("esm", "python", "data", "wasm")
         for module in modules.values()
     ))
-    require(set(paths) == {ROOT, WORKER, *(module_path(module) for module in modules)})
+    require(set(paths) == (
+        {ROOT, WORKER, *(module_path(module) for module in modules)}
+        | ({CONTAINER} if CONTAINER in paths else set())
+    ))
     return paths
 
 
@@ -85,7 +105,7 @@ def unpack(layer, name, root):
         for member in archive:
             path = member.name
             require(member.isfile() and path not in seen and member.size >= 0)
-            require(path in (ROOT, WORKER) or (
+            require(path in (ROOT, WORKER, CONTAINER) or (
                 path.startswith(BUNDLE) and module_path(path[len(BUNDLE):]) == path
             ))
             total += member.size

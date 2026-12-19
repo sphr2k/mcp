@@ -59,6 +59,12 @@ export async function writePrebuiltWorker(root: string, name: string, artifact: 
     { flag: "wx" },
   );
   await writeRootConfig(root, undefined, { isPreview: false, mode: "production" });
+  // Attached-container metadata travels beside the Build Output tree: the
+  // Worker config schema has no containers field, but the delivery reads it.
+  if (artifact.containers?.length)
+    writeFileSync(join(root, "container.json"), JSON.stringify(artifact.containers), {
+      flag: "wx",
+    });
 }
 
 function validatePrebuiltWorker(binary: string, cwd: string, name: string, home: string) {
@@ -100,6 +106,14 @@ async function restoreWorker(layer: Buffer, target: string, name: string, scratc
       compatibility_flags: config.compatibilityFlags ?? [],
       bindings: [],
       secret_names: {},
+      exports: config.exports as Artifact["exports"],
+      ...(existsSync(join(target, "container.json"))
+        ? {
+            containers: JSON.parse(
+              readFileSync(join(target, "container.json"), "utf8"),
+            ) as Artifact["containers"],
+          }
+        : {}),
     };
     return artifact;
   } catch {

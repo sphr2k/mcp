@@ -14,6 +14,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       policy: ${{ steps.release-policy.outputs.policy }}
+      full-policy: ${{ steps.release-policy.outputs.full-policy }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -29,19 +30,23 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: sphr2k/ci
-          ref: 603a447ca4be4bd7c7bf14a5596e0ea55b749af2 # sphr2k/ci main
+          ref: 328338ac247ba34651012fcd11cf3506497eda05 # sphr2k/ci main
           path: .worker-release-ci
           persist-credentials: false
       - id: release-policy
         run: |
           ci=$(git -C .worker-release-ci rev-parse HEAD)
           names=$(bun -e 'import { loadConfig } from "./src/cli/config.ts"; const { config } = loadConfig("./config/build.yaml"); console.log(JSON.stringify([...config.servers.filter((s) => s.deployment === "managed"), ...config.workers].map((w) => w.id).sort()))')
-          policy=$(jq -cne --arg ci "$ci" --argjson names "$names" -f .github/worker-policy.jq)
+          policy=$(jq -cne --arg ci "$ci" --argjson names "$names" --argjson include_image false -f .github/worker-policy.jq)
+          full_policy=$(jq -cne --arg ci "$ci" --argjson names "$names" --argjson include_image true -f .github/worker-policy.jq)
+          for candidate_policy in "$policy" "$full_policy"; do
           PYTHONPATH=.worker-release-ci/scripts/release python3 -B -c '
           import continuous, sys
           continuous.validate_policy("sphr2k/mcp", continuous.read_record(sys.stdin.buffer.read()))
-          ' <<< "$policy"
+          ' <<< "$candidate_policy"
+          done
           echo "policy=$policy" >> "$GITHUB_OUTPUT"
+          echo "full-policy=$full_policy" >> "$GITHUB_OUTPUT"
 
   build:
     needs: check
@@ -52,22 +57,38 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: sphr2k/ci/.github/workflows/build-oci-packages.yml@603a447ca4be4bd7c7bf14a5596e0ea55b749af2
+    uses: sphr2k/ci/.github/workflows/build-oci-packages.yml@328338ac247ba34651012fcd11cf3506497eda05
     with:
       policy: ${{ needs.check.outputs.policy }}
       vulnerability-scan: false
 
-  qualify:
-    needs: [check, build]
+  image:
+    needs: check
     permissions:
       contents: read
       packages: write
       id-token: write
-    uses: sphr2k/ci/.github/workflows/qualify-continuous.yml@603a447ca4be4bd7c7bf14a5596e0ea55b749af2
+    uses: sphr2k/ci/.github/workflows/docker-oci.yml@328338ac247ba34651012fcd11cf3506497eda05
     with:
-      policy: ${{ needs.check.outputs.policy }}
+      image-name: yt-dlp-image
+      bake-file: workers/yt-dlp/docker-bake.hcl
+      platforms: linux/amd64
+      smoke-entrypoint: python3
+      smoke-argument: /app/smoke.py
+      evidence-policy: ${{ needs.check.outputs.full-policy }}
+
+  qualify:
+    needs: [check, build, image]
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    uses: sphr2k/ci/.github/workflows/qualify-continuous.yml@328338ac247ba34651012fcd11cf3506497eda05
+    with:
+      policy: ${{ needs.check.outputs.full-policy }}
       record: ${{ needs.build.outputs.record }}
-      vulnerability-scan: false
+      candidates: ${{ format('{{"yt-dlp-image":{0}}}', needs.image.outputs.candidate) }}
+      vulnerability-scan: true
 
   promote:
     needs: [check, qualify]
@@ -75,9 +96,9 @@ jobs:
       contents: read
       packages: write
       attestations: read
-    uses: sphr2k/ci/.github/workflows/release-continuous.yml@603a447ca4be4bd7c7bf14a5596e0ea55b749af2
+    uses: sphr2k/ci/.github/workflows/release-continuous.yml@328338ac247ba34651012fcd11cf3506497eda05
     with:
-      policy: ${{ needs.check.outputs.policy }}
+      policy: ${{ needs.check.outputs.full-policy }}
       record-digest: ${{ needs.qualify.outputs.digest }}
 
   notify:
@@ -91,7 +112,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: sphr2k/ci/.github/actions/notify-autopilot@603a447ca4be4bd7c7bf14a5596e0ea55b749af2
+      - uses: sphr2k/ci/.github/actions/notify-autopilot@328338ac247ba34651012fcd11cf3506497eda05
         with:
           forge-origin: ${{ vars.FORGE_ORIGIN }}
           target-repository: ${{ vars.DELIVERY_REPOSITORY || 'sphr2k/infra' }}

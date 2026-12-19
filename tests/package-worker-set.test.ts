@@ -3,8 +3,47 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { getWorkerConfigPath, readBuildOutput } from "@cloudflare/build-output-utils";
-import { type Artifact } from "../scripts/build-workers";
+import { type Artifact, workerArtifact } from "../scripts/build-workers";
 import { writePrebuiltWorker } from "../scripts/package-worker-set";
+
+test("workerArtifact carries container exports and definitions", () => {
+  const artifact = workerArtifact(
+    {
+      name: "fixture-yt-dlp",
+      entrypoint: "src/worker.ts",
+      compatibilityDate: "2026-12-12",
+      compatibilityFlags: ["nodejs_compat"],
+      path: "/mcp",
+      containers: {
+        YTDLP_CONTAINER: {
+          name: "fixture-yt-dlp-container",
+          className: "YtDlpContainer",
+          dockerfile: "Dockerfile",
+          instanceType: "lite",
+        },
+      },
+      secrets: {},
+    },
+    undefined,
+    "worker.js",
+    [],
+  );
+  expect(artifact.exports).toEqual({
+    YtDlpContainer: {
+      type: "durable-object",
+      storage: "sqlite",
+      container: "fixture-yt-dlp-container",
+    },
+  });
+  expect(artifact.containers).toEqual([
+    {
+      binding: "YTDLP_CONTAINER",
+      class_name: "YtDlpContainer",
+      name: "fixture-yt-dlp-container",
+      instance_type: "lite",
+    },
+  ]);
+});
 
 test("prebuilt output keeps typed modules and exports while omitting deployment fields", async () => {
   const root = mkdtempSync(join(tmpdir(), "prebuilt-worker-"));
@@ -26,6 +65,14 @@ test("prebuilt output keeps typed modules and exports while omitting deployment 
     bindings: [{ name: "PRODUCTION_VAR", type: "plain_text", text: "private-fixture-value" }],
     secret_names: { PRODUCTION_SECRET: "PRIVATE_SECRET_REFERENCE" },
     exports: { State: { type: "durable-object", storage: "sqlite" } },
+    containers: [
+      {
+        binding: "YTDLP_CONTAINER",
+        class_name: "YtDlpContainer",
+        name: "fixture-yt-dlp-container",
+        instance_type: "lite",
+      },
+    ],
   };
   try {
     await writePrebuiltWorker(root, "fixture", artifact);
@@ -40,6 +87,9 @@ test("prebuilt output keeps typed modules and exports while omitting deployment 
       },
     });
     expect(worker.config.exports).toEqual(artifact.exports);
+    expect(JSON.parse(readFileSync(join(root, "container.json"), "utf8"))).toEqual(
+      artifact.containers,
+    );
     expect(worker.config.workersDev).toBe(false);
     expect(worker.config.env).toBeUndefined();
     expect(readFileSync(getWorkerConfigPath(root), "utf8")).not.toMatch(

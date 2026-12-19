@@ -21,7 +21,14 @@ export type Artifact = {
   compatibility_date: string;
   compatibility_flags: string[];
   bindings: Record<string, string>[];
-  exports?: Record<string, { type: "durable-object"; storage: "sqlite" }>;
+  exports?: Record<string, { type: "durable-object"; storage: "sqlite"; container?: string }>;
+  /** Container definitions attached to Durable Object classes of this Worker. */
+  containers?: Array<{
+    binding: string;
+    class_name: string;
+    name: string;
+    instance_type: string;
+  }>;
   secret_names: Record<string, string>;
 };
 
@@ -165,6 +172,8 @@ export async function buildWorkers(root: string, options: BuildOptions = {}) {
           vars: worker.vars,
           services: worker.services,
           r2: worker.r2,
+          kv: worker.kv,
+          containers: worker.containers,
           fingerprint,
         });
         if (hasAssets) throw new Error("Static Worker assets must be declared in OpenTofu");
@@ -194,7 +203,8 @@ type WorkerSettings = BuildTarget["worker"];
 export type Cache = ReturnType<typeof artifactCache>;
 
 function portableBuildTarget<T extends BuildTarget>(target: T): T {
-  const { entrypoint, compatibilityDate, compatibilityFlags, durableObjects } = target.worker;
+  const { entrypoint, compatibilityDate, compatibilityFlags, durableObjects, containers } =
+    target.worker;
   return {
     ...target,
     worker: {
@@ -204,6 +214,7 @@ function portableBuildTarget<T extends BuildTarget>(target: T): T {
       compatibilityFlags,
       path: "/mcp",
       durableObjects,
+      containers,
       secrets: {},
     },
   };
@@ -239,6 +250,16 @@ export function workerArtifact(
       namespace_id: target.namespace,
     })),
   ].sort((a, b) => a.name.localeCompare(b.name));
+  const containers = Object.entries(worker.containers ?? {})
+    .map(([binding, target]) => ({
+      binding,
+      class_name: target.className,
+      name: target.name,
+      instance_type: target.instanceType,
+    }))
+    .sort((a, b) => a.binding.localeCompare(b.binding));
+  const containerByClass = new Map(containers.map((c) => [c.class_name, c.name]));
+  const exportClasses = new Set([...(worker.durableObjects ?? []), ...containerByClass.keys()]);
   return {
     main_module: mainModule,
     modules,
@@ -246,11 +267,18 @@ export function workerArtifact(
     compatibility_flags: worker.compatibilityFlags,
     bindings,
     exports: Object.fromEntries(
-      [...new Set(worker.durableObjects ?? [])].map((className) => [
+      [...exportClasses].sort().map((className) => [
         className,
-        { type: "durable-object", storage: "sqlite" },
+        containerByClass.has(className)
+          ? {
+              type: "durable-object" as const,
+              storage: "sqlite" as const,
+              container: containerByClass.get(className)!,
+            }
+          : { type: "durable-object" as const, storage: "sqlite" as const },
       ]),
     ),
+    ...(containers.length ? { containers } : {}),
     secret_names: Object.fromEntries(
       Object.entries(worker.secrets).map(([name, reference]) => [name, reference.env]),
     ),
