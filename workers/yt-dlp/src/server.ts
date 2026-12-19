@@ -59,7 +59,7 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn) {
   const resolver: ResolveMediaFn =
     resolveMedia ?? ((url) => resolveViaContainer(env.YTDLP_CONTAINER, url));
 
-  registerDetails(server, resolver, env);
+  registerDetails(server, resolver);
   server.registerTool(
     "media_get_stream",
     {
