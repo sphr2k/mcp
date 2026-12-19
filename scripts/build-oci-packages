@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
+  writeFileSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -127,6 +128,12 @@ async function buildPackages([output, policy, qualification, ci, ...rest]: strin
       'import { packageWorkerSet } from "./scripts/package-worker-set.ts"; const [root, staged, cacheDir] = JSON.parse(process.argv[1]); await packageWorkerSet(root, staged, cacheDir ? { cacheDir } : undefined, true);',
       JSON.stringify([root, staged, cacheDir]),
     ]);
+    const originFile = join(staged, ".build-origin.json");
+    const stagedOrigin = json(originFile);
+    for (const { id, source } of targets) {
+      stagedOrigin.workers[id].spdxSourceDir = relative(root, resolve(root, "config", source.path));
+    }
+    writeFileSync(originFile, JSON.stringify(stagedOrigin));
 
     const assembleArgs = [
       "-B", adapter, "assemble",
