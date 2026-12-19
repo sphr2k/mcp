@@ -56,7 +56,6 @@ jobs:
     with:
       policy: ${{ needs.check.outputs.policy }}
       vulnerability-scan: false
-      uv-version: ""
 
   qualify:
     needs: [check, build]
