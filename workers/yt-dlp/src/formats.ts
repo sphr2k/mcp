@@ -173,7 +173,16 @@ export function pickMediaPlan(
     const bestDirectAudio = (prefDirect.length ? prefDirect : directAudio).sort(
       sortByBitrateDesc,
     )[0];
-    if (bestDirectAudio) {
+    // YouTube direct audio can allow initial bytes but reject playback and seeks.
+    const youtube = extractor?.toLowerCase() === "youtube";
+    const hlsAudio = safeFormats
+      .filter((f) => isHls(f) && isAudioOnly(f))
+      .sort(
+        (a, b) =>
+          sortByBitrateDesc(a, b) ||
+          (youtube ? Number(b.format_id === "234") - Number(a.format_id === "234") : 0),
+      )[0];
+    if (bestDirectAudio && !(youtube && hlsAudio && opts.container === "mp4")) {
       return {
         kind: "progressive",
         id,
@@ -184,9 +193,6 @@ export function pickMediaPlan(
       };
     }
 
-    const hlsAudio = safeFormats
-      .filter((f) => isHls(f) && isAudioOnly(f))
-      .sort(sortByBitrateDesc)[0];
     if (hlsAudio) {
       return {
         kind: "hls",

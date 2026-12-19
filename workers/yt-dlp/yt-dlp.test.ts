@@ -6,7 +6,17 @@ import { handleMediaRequest, rewriteM3u8 } from "./src/media";
 import { createServer } from "./src/server";
 import { isSafeUpstreamUrl, newExpiry, signResourceUrl, verifyResourceToken } from "./src/signing";
 
+const links = new Map<string, string>();
 const TEST_ENV: Env = {
+  MEDIA_LINKS: {
+    async put(key, value, options) {
+      expect(options.expiration).toBeGreaterThan(Date.now() / 1000);
+      links.set(key, value);
+    },
+    async get(key) {
+      return links.get(key) ?? null;
+    },
+  },
   YTDLP_MEDIA_BASE_URL: "https://yt-dlp-media.example.invalid",
   YTDLP_STREAM_SECRET: "super-secret-test-key-0123456789",
 };
@@ -259,8 +269,8 @@ describe("MCP tool media_get_stream", () => {
     expect(result.isError).toBeUndefined();
     const data = result.structuredContent as { kind: string; streamUrl: string; playerUrl: string };
     expect(data.kind).toBe("progressive");
-    expect(data.streamUrl).toContain("/m/stream?");
-    expect(data.playerUrl).toContain("/m/play.html?");
+    expect(data.streamUrl).toMatch(/\/s\/[a-f0-9]{32}$/);
+    expect(data.playerUrl).toMatch(/\/p\/[a-f0-9]{32}$/);
 
     const playerRes = await handleMediaRequest(new Request(data.playerUrl), TEST_ENV);
     expect(playerRes.status).toBe(200);
@@ -411,4 +421,55 @@ describe("media routing", () => {
       globalThis.fetch = original;
     }
   });
+});
+
+test("audio links hide upstream URLs and support byte ranges until expiry", async () => {
+  const server = createServer(TEST_ENV, async () => DASH_FIXTURE);
+  const tool = (server as unknown as { _registeredTools: Record<string, { handler: Function }> })
+    ._registeredTools.media_get_stream;
+  const result = await tool.handler({
+    url: "https://youtu.be/dQw4w9WgXcQ",
+    mode: "audio",
+    max_height: 1080,
+    container: "mp4",
+  });
+  const { streamUrl, playerUrl } = result.structuredContent;
+  expect(JSON.stringify(result)).not.toContain("cdn.example.com");
+  expect(JSON.stringify(result)).not.toContain("?t=");
+  expect(streamUrl.length).toBeLessThan(100);
+  expect(playerUrl.length).toBeLessThan(100);
+  const request = new Request(streamUrl, { headers: { Range: "bytes=0-2" } });
+  const response = await handleMediaRequest(request, TEST_ENV, (async (_url, init) => {
+    expect(new Headers(init?.headers).get("Range")).toBe("bytes=0-2");
+    return new Response("abc", { status: 206 });
+  }) as typeof fetch);
+  expect(response.status).toBe(206);
+  expect(await response.text()).toBe("abc");
+  const key = streamUrl.split("/").pop();
+  links.set(key, JSON.stringify({ stream: await signResourceUrl(TEST_ENV, "stream", {}, 1) }));
+  expect((await handleMediaRequest(request, TEST_ENV)).status).toBe(403);
+  links.delete(key);
+  expect((await handleMediaRequest(request, TEST_ENV)).status).toBe(404);
+});
+
+test("YouTube audio prefers the high audio-only HLS track over direct M4A", () => {
+  const formats = [
+    ...DASH_FIXTURE.formats,
+    ...["233", "234"].map((format_id) => ({
+      format_id,
+      protocol: "m3u8_native",
+      vcodec: "none",
+      ext: "mp4",
+      url: "https://example.com/" + format_id + ".m3u8",
+    })),
+  ];
+  const plan = pickMediaPlan(
+    { ...DASH_FIXTURE, formats },
+    { mode: "audio", maxHeight: 1080, container: "mp4" },
+  );
+  expect(plan.kind).toBe("hls");
+  if (plan.kind === "hls") {
+    expect(plan.isAudioOnly).toBe(true);
+    expect(plan.track.formatId).toBe("234");
+  }
 });

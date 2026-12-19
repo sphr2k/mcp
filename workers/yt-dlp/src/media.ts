@@ -132,7 +132,16 @@ export async function handleMediaRequest(
 ): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD")
     return reply(405, "method_not_allowed");
-  const url = new URL(request.url);
+  let url = new URL(request.url);
+  const short = /^\/(s|p)\/([a-f0-9]{32})$/.exec(url.pathname);
+  if (short) {
+    const raw = await env.MEDIA_LINKS?.get(short[2]);
+    if (!raw) return reply(404, "link_not_found");
+    const links = JSON.parse(raw) as { stream: string; player: string };
+    // Resolve internally so the browser never follows a redirect to the long URL.
+    // The usual HMAC and expiry checks also cover stale KV reads.
+    url = new URL(short[1] === "s" ? links.stream : links.player);
+  }
   if (!url.pathname.startsWith("/m/")) return reply(404, "not_found");
   const resource = url.pathname.slice(3);
   const token = url.searchParams.get("t");

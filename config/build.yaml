@@ -181,6 +181,8 @@ servers:
           instanceType: lite
       vars:
         YTDLP_MEDIA_BASE_URL: https://fixture-yt-dlp-media.invalid
+      kv:
+        MEDIA_LINKS: { namespace: fixture-media-links }
       secrets:
         YTDLP_STREAM_SECRET:
           env: FIXTURE_YTDLP_STREAM_SECRET
@@ -203,6 +205,8 @@ workers:
       compatibilityFlags:
         - nodejs_compat
       name: fixture-yt-dlp-media
+      kv:
+        MEDIA_LINKS: { namespace: fixture-media-links }
       secrets:
         YTDLP_STREAM_SECRET:
           env: FIXTURE_YTDLP_STREAM_SECRET
