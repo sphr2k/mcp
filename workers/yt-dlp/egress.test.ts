@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { egressFetch, type EgressEnv } from "./src/egress";
+import { egressFetch, type EgressEnv } from "./src/youtube/egress";
 
 const on: EgressEnv = {
   YOUTUBE_EGRESS_ENABLED: "1",

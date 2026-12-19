@@ -162,30 +162,6 @@ servers:
     deployment: managed
     adapter:
       mode: native
-  - id: youtube
-    name: youtube
-    source:
-      type: local
-      path: ../workers/youtube
-    worker:
-      entrypoint: src/index.ts
-      compatibilityDate: 2026-12-12
-      compatibilityFlags:
-        - nodejs_compat
-      name: fixture-youtube
-      vars:
-        # Fixture placeholder. The deployed origin of youtube-media comes from Infra.
-        YOUTUBE_MEDIA_BASE_URL: https://fixture-youtube-media.invalid
-      secrets:
-        YOUTUBE_STREAM_SECRET:
-          env: FIXTURE_YOUTUBE_STREAM_SECRET
-    auth:
-      type: access-service-token
-      clientIdEnv: FIXTURE_CLIENT_ID
-      clientSecretEnv: FIXTURE_CLIENT_SECRET
-    deployment: managed
-    adapter:
-      mode: native
   - id: yt-dlp
     name: yt-dlp
     source:
@@ -233,24 +209,6 @@ workers:
     auth:
       type: signed
   # Public signed media endpoint: no Access or OAuth, the HMAC in the URL is the check.
-  - id: youtube-media
-    name: youtube-media
-    source:
-      type: local
-      path: ../workers/youtube
-    worker:
-      entrypoint: src/media.ts
-      compatibilityDate: 2026-12-12
-      compatibilityFlags:
-        - nodejs_compat
-      crons:
-        - 17 5 * * *
-      name: fixture-youtube-media
-      secrets:
-        YOUTUBE_STREAM_SECRET:
-          env: FIXTURE_YOUTUBE_STREAM_SECRET
-    auth:
-      type: signed
   - id: gmail-filters
     name: gmail-filters
     source:

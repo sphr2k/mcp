@@ -9,7 +9,7 @@ import {
   resetTvSessionForTests,
   segmentsToText,
   type CaptionTrack,
-} from "./src/innertube";
+} from "./src/youtube/innertube";
 
 const VIDEO_ID = "dQw4w9WgXcQ";
 

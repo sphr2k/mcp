@@ -412,11 +412,3 @@ describe("media routing", () => {
     }
   });
 });
-
-// Each Worker is packaged from its own isolated source directory.
-test("bundled native clients match the existing YouTube Worker", async () => {
-  for (const file of ["egress", "innertube"]) {
-    const source = await Bun.file(import.meta.dir + "/../youtube/src/" + file + ".ts").text();
-    expect(await Bun.file(import.meta.dir + "/src/youtube/" + file + ".ts").text()).toBe(source);
-  }
-});
