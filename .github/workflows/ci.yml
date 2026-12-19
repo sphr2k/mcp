@@ -115,4 +115,5 @@ jobs:
       - uses: sphr2k/ci/.github/actions/notify-autopilot@328338ac247ba34651012fcd11cf3506497eda05
         with:
           forge-origin: ${{ vars.FORGE_ORIGIN }}
+          target-repository: ${{ vars.DELIVERY_REPOSITORY || 'sphr2k/infra' }}
           stack: mcp-gateway
