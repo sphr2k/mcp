@@ -1,3 +1,4 @@
+import { registerDetails } from "./details";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Env } from "./env";
@@ -41,16 +42,17 @@ export async function resolveViaContainer(
 
 export function createServer(env: Env, resolveMedia?: ResolveMediaFn) {
   const server = new McpServer({
-    name: "yt-dlp",
-    title: "yt-dlp",
+    name: "media",
+    title: "Media",
     version: "0.1.0",
   });
 
   const resolver: ResolveMediaFn =
     resolveMedia ?? ((url) => resolveViaContainer(env.YTDLP_CONTAINER, url));
 
+  registerDetails(server, resolver, env);
   server.registerTool(
-    "ytdlp_get_media",
+    "media_get_stream",
     {
       description:
         "Resolve a media URL via yt-dlp (supports YouTube, X/Twitter, Vimeo, TikTok, and 1000+ sites) and return signed, expiring playback/download URLs plus an embeddable playerUrl (HTML5, HLS, or DASH with dash.js + MPD).",

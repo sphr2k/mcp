@@ -26,6 +26,9 @@ export interface RawFormat {
 }
 
 export interface ResolvedInfo {
+  author?: string;
+  viewCount?: number;
+  captionTracks?: { languageCode: string; kind: string; baseUrl: string; ext: string }[];
   id?: string | null;
   title?: string | null;
   extractor?: string | null;

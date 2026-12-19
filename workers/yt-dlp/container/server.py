@@ -59,6 +59,18 @@ def sanitize_format(fmt):
     return out
 
 
+def caption_tracks(data):
+    for field, kind in (("subtitles", "manual"), ("automatic_captions", "asr")):
+        for lang, formats in (data.get(field) or {}).items():
+            if lang == "live_chat":
+                continue
+            for ext in ("json3", "vtt", "srt"):
+                fmt = next((f for f in formats if f.get("ext") == ext and f.get("url")), None)
+                if fmt:
+                    yield {"languageCode": lang, "kind": kind, "baseUrl": fmt["url"], "ext": ext}
+                    break
+
+
 def resolve_url(url: str):
     proc = subprocess.run(
         ["yt-dlp", "--no-playlist", "--no-warnings", "-J", "--socket-timeout", "15", "--", url],
@@ -82,6 +94,9 @@ def resolve_url(url: str):
         "title": data.get("title"),
         "extractor": data.get("extractor"),
         "duration": data.get("duration"),
+        "author": data.get("uploader"),
+        "viewCount": data.get("view_count"),
+        "captionTracks": list(caption_tracks(data)),
         "formats": formats,
     }
 
