@@ -1,7 +1,7 @@
 # The caller supplies the component names (every managed Worker in config/build.yaml)
 # and the pinned Shared CI revision. When it moves, list the previous pin as well for one
 # release: promote verifies the currently promoted release first.
-def pins: [$ci];
+def pins: [$ci, "3e5f3fcc87e2c87bf1fa37f753b3d5c3006bbb66"];
 {
   qualifiers: {"sphr2k/ci/.github/workflows/qualify-continuous.yml": pins},
   components: (
