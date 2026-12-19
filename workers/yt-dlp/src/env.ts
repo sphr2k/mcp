@@ -1,4 +1,4 @@
-import type { EgressEnv } from "../../youtube/src/egress";
+import type { EgressEnv } from "./youtube/egress";
 export interface ContainerHandle {
   readonly running: boolean;
   start(options?: { enableInternet?: boolean }): void;
