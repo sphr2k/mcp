@@ -113,6 +113,42 @@ describe("typed Cloudflare Worker build/deploy boundary", () => {
     expect(executed).toBe(false);
   });
 
+  test("generates a container definition and Durable Object export for container Workers", async () => {
+    const root = mkdtempSync(join(tmpdir(), "mcp-build-"));
+    try {
+      const build = new CloudflareBuild(
+        "/tmp/project",
+        undefined,
+        async () => {},
+        async () => manifest("fixture-yt-dlp"),
+      );
+      await build.buildWorker(
+        worker(root, {
+          name: "fixture-yt-dlp",
+          containers: {
+            YTDLP_CONTAINER: {
+              name: "fixture-yt-dlp-container",
+              className: "YtDlpContainer",
+              dockerfile: "Dockerfile",
+              instanceType: "lite",
+            },
+          },
+        }),
+      );
+      const config = readFileSync(join(root, "cloudflare.config.ts"), "utf8");
+      expect(config).toContain("defineContainer");
+      expect(config).toContain('"dockerfile":"./Dockerfile"');
+      expect(config).toContain('"YtDlpContainer": exports.durableObject');
+      expect(config).toContain("container: c0");
+      expect(config).toContain("containers: [c0]");
+      expect(config).toContain(
+        '"YTDLP_CONTAINER": {\n      "type": "durable-object",\n      "worker": "fixture-yt-dlp",\n      "exportName": "YtDlpContainer"',
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   test("does not leak CLI stderr, stdout, or secret material in failure", async () => {
     const secret = "fake-secret-do-not-output";
     const cli = new CloudflareBuild(

@@ -12,6 +12,11 @@ type WorkerDeploy = {
   vars?: Record<string, string>;
   services?: Record<string, { worker: string }>;
   r2?: Record<string, { bucket: string }>;
+  kv?: Record<string, { namespace: string }>;
+  containers?: Record<
+    string,
+    { name: string; className: string; dockerfile: string; instanceType: string }
+  >;
   prebuilt?: boolean;
   fingerprint: string;
 };
@@ -59,6 +64,8 @@ export class CloudflareBuild {
     vars,
     services,
     r2,
+    kv,
+    containers,
     prebuilt,
     fingerprint,
   }: WorkerDeploy) {
@@ -89,12 +96,48 @@ export class CloudflareBuild {
               { type: "r2", name: target.bucket },
             ]),
           ),
+          ...Object.fromEntries(Object.keys(kv ?? {}).map((key) => [key, { type: "kv" }])),
+          ...Object.fromEntries(
+            Object.entries(containers ?? {}).map(([key, target]) => [
+              key,
+              { type: "durable-object", worker: name, exportName: target.className },
+            ]),
+          ),
         },
       };
-      writeFileSync(
-        join(root, "cloudflare.config.ts"),
-        `import { defineConfig } from "cf/config";\nexport default defineConfig({ worker: ${JSON.stringify(config)} });\n`,
-      );
+      const containerList = Object.values(containers ?? {});
+      if (containerList.length) {
+        // Same shape as scripts/dev-config.ts: defineContainer per binding, DO-class
+        // export carrying the container, and the top-level containers array so
+        // `cf build` records both in Build Output.
+        const defs = containerList
+          .map(
+            (c, i) =>
+              `const c${i} = defineContainer(${JSON.stringify({
+                name: c.name,
+                image: { dockerfile: "./" + c.dockerfile },
+                instanceType: c.instanceType,
+              })});`,
+          )
+          .join("\n");
+        const exportEntries = containerList
+          .map(
+            (c, i) =>
+              `    ${JSON.stringify(c.className)}: exports.durableObject({ storage: "sqlite", container: c${i} })`,
+          )
+          .join(",\n");
+        const refs = containerList.map((_, i) => `c${i}`).join(", ");
+        writeFileSync(
+          join(root, "cloudflare.config.ts"),
+          `import { defineConfig, defineContainer, exports } from "cf/config";\n${defs}\n` +
+            `export default defineConfig({\n  containers: [${refs}],\n  worker: {${JSON.stringify(config, null, 2).slice(1, -1)},\n  "exports": {\n${exportEntries}\n  }\n}\n});\n`,
+        );
+      } else {
+        writeFileSync(
+          join(root, "cloudflare.config.ts"),
+          `import { defineConfig } from "cf/config";\nexport default defineConfig({ worker: ${JSON.stringify(config)} });\n`,
+        );
+      }
       writeFileSync(
         join(root, "vite.config.ts"),
         'import { cloudflare } from "@cloudflare/vite-plugin";\nimport { defineConfig } from "vite";\nexport default defineConfig({ plugins: [cloudflare()] });\n',
