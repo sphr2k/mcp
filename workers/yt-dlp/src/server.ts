@@ -40,6 +40,15 @@ export async function resolveViaContainer(
   return body;
 }
 
+async function shortLinks(env: Env, exp: number, signed: Promise<string>[]) {
+  if (!env.MEDIA_LINKS || !env.YTDLP_MEDIA_BASE_URL) throw new Error("Link storage unavailable.");
+  const [stream, player] = await Promise.all(signed);
+  const id = crypto.randomUUID().replaceAll("-", "");
+  const origin = new URL(env.YTDLP_MEDIA_BASE_URL).origin;
+  await env.MEDIA_LINKS.put(id, JSON.stringify({ stream, player }), { expiration: exp });
+  return [origin + "/s/" + id, origin + "/p/" + id];
+}
+
 export function createServer(env: Env, resolveMedia?: ResolveMediaFn) {
   const server = new McpServer({
     name: "media",
@@ -113,7 +122,7 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn) {
             title: plan.title,
             target: dashPayload,
           };
-          const [manifestUrl, playerUrl] = await Promise.all([
+          const [manifestUrl, playerUrl] = await shortLinks(env, exp, [
             signResourceUrl(env, "dash.mpd", dashPayload, exp),
             signResourceUrl(env, "play.html", playerPayload, exp),
           ]);
@@ -153,7 +162,7 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn) {
             isAudio: plan.isAudioOnly,
             target: streamPayload,
           };
-          const [streamUrl, playerUrl] = await Promise.all([
+          const [streamUrl, playerUrl] = await shortLinks(env, exp, [
             signResourceUrl(env, "playlist.m3u8", streamPayload, exp),
             signResourceUrl(env, "play.html", playerPayload, exp),
           ]);
@@ -188,7 +197,7 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn) {
           isAudio: mode === "audio",
           target: streamPayload,
         };
-        const [streamUrl, playerUrl] = await Promise.all([
+        const [streamUrl, playerUrl] = await shortLinks(env, exp, [
           signResourceUrl(env, "stream", streamPayload, exp),
           signResourceUrl(env, "play.html", playerPayload, exp),
         ]);

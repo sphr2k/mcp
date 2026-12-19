@@ -8,6 +8,10 @@ export interface ContainerHandle {
 }
 
 export interface Env extends EgressEnv {
+  MEDIA_LINKS?: {
+    put(key: string, value: string, options: { expiration: number }): Promise<unknown>;
+    get(key: string): Promise<string | null>;
+  };
   YTDLP_MEDIA_BASE_URL?: string;
   YTDLP_STREAM_SECRET?: string;
   YTDLP_CONTAINER?: DurableObjectNamespace;
