@@ -1,5 +1,0 @@
-yt-dlp-ejs 0.9.0 (Unlicense), https://github.com/yt-dlp/ejs
-Files: core.min.js, lib.min.js, copied from yt_dlp_ejs/yt/solver/ in the PyPI wheel
-yt_dlp_ejs-0.9.0-py3-none-any.whl (sha256 26645e3c6ef8cf9fe1ecd99fbbc56c4e2571ee00d0e405bf042b8ceeed55659b).
-The daily workflow .github/workflows/ejs-canary.yml (workers/youtube/canary.ts) checks that this solver still solves the live player.
-To bump: download the new wheel, copy yt_dlp_ejs/yt/solver/{core,lib}.min.js here, update this file with the version and wheel sha256, run `bun workers/youtube/canary.ts` and the worker tests.
