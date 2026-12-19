@@ -186,7 +186,52 @@ servers:
     deployment: managed
     adapter:
       mode: native
+  - id: yt-dlp
+    name: yt-dlp
+    source:
+      type: local
+      path: ../workers/yt-dlp
+    worker:
+      entrypoint: src/worker.ts
+      compatibilityDate: 2026-12-12
+      compatibilityFlags:
+        - nodejs_compat
+      name: fixture-yt-dlp
+      containers:
+        YTDLP_CONTAINER:
+          name: fixture-yt-dlp-container
+          className: YtDlpContainer
+          dockerfile: Dockerfile
+          instanceType: lite
+      vars:
+        YTDLP_MEDIA_BASE_URL: https://fixture-yt-dlp-media.invalid
+      secrets:
+        YTDLP_STREAM_SECRET:
+          env: FIXTURE_YTDLP_STREAM_SECRET
+    auth:
+      type: access-service-token
+      clientIdEnv: FIXTURE_CLIENT_ID
+      clientSecretEnv: FIXTURE_CLIENT_SECRET
+    deployment: managed
+    adapter:
+      mode: native
 workers:
+  - id: yt-dlp-media
+    name: yt-dlp-media
+    source:
+      type: local
+      path: ../workers/yt-dlp
+    worker:
+      entrypoint: src/media.ts
+      compatibilityDate: 2026-12-12
+      compatibilityFlags:
+        - nodejs_compat
+      name: fixture-yt-dlp-media
+      secrets:
+        YTDLP_STREAM_SECRET:
+          env: FIXTURE_YTDLP_STREAM_SECRET
+    auth:
+      type: signed
   # Public signed media endpoint: no Access or OAuth, the HMAC in the URL is the check.
   - id: youtube-media
     name: youtube-media
