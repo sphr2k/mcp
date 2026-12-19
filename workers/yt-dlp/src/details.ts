@@ -1,6 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { egressFetch } from "../../youtube/src/egress";
+import { egressFetch } from "./youtube/egress";
 import {
   extractVideoId,
   fetchVideoInfo,
@@ -12,7 +12,7 @@ import {
   segmentsToVtt,
   segmentsToSrt,
   type TranscriptResult,
-} from "../../youtube/src/innertube";
+} from "./youtube/innertube";
 import type { Env } from "./env";
 import type { ResolveMediaFn } from "./server";
 import { isSafeUpstreamUrl } from "./signing";
