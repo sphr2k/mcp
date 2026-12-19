@@ -259,6 +259,16 @@ export function workerArtifact(
     }))
     .sort((a, b) => a.binding.localeCompare(b.binding));
   const containerByClass = new Map(containers.map((c) => [c.class_name, c.name]));
+  if (containers.length) {
+    const main = modules.find((module) => module.name === mainModule);
+    if (!main) throw new Error("Missing container Worker entrypoint");
+    const { exports } = new Bun.Transpiler({ loader: "js" }).scan(
+      Buffer.from(main.content_base64, "base64"),
+    );
+    for (const name of containerByClass.keys()) {
+      if (!exports.includes(name)) throw new Error("Missing container class export");
+    }
+  }
   const exportClasses = new Set([...(worker.durableObjects ?? []), ...containerByClass.keys()]);
   return {
     main_module: mainModule,

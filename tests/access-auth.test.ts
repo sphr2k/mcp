@@ -71,14 +71,24 @@ test("the native deployment wrapper forwards Cron events but still gates HTTP", 
       join(path, server.worker.entrypoint),
       `
       export class TranscriptIndex {}
+      export class Resolver {}
       export default {
         fetch() { return new Response("upstream"); },
         scheduled(controller, env, ctx) { return [controller, env, ctx]; },
       };
     `,
     );
+    server.worker.containers = {
+      RESOLVER: {
+        name: "fixture-resolver",
+        className: "Resolver",
+        dockerfile: "Dockerfile",
+        instanceType: "lite",
+      },
+    };
     const { entrypoint } = prepareBuild(server, { path, fingerprint: "fixture", cleanup() {} });
-    const { default: worker, TranscriptIndex } = await import(join(path, entrypoint));
+    const { default: worker, TranscriptIndex, Resolver } = await import(join(path, entrypoint));
+    expect(Resolver.name).toBe("Resolver");
     expect(TranscriptIndex.name).toBe("TranscriptIndex");
     const controller = { cron: "0 5 * * MON" };
     const env = { HISTORY: {} };
