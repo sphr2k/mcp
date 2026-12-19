@@ -1,0 +1,134 @@
+{
+  "note": "Cloudflare Worker egress probe 2026-12-15 (temporary Worker, deleted afterwards); mode=raw; lib mode crashed with error 1101",
+  "runs": [
+    {
+      "at": "2026-12-15T21:20:03.555Z",
+      "colo": "DUS",
+      "country": "DE",
+      "raw": [
+        {
+          "name": "services-bahn GET location/search",
+          "status": 452,
+          "ms": 86,
+          "server": "cloudflare",
+          "body": "{\"status\":\"ERROR\",\"code\":\"OPS_BLOCKED\",\"errorRefId\": \"0.8db20f17.1797369603.c249dd6\"}"
+        },
+        {
+          "name": "services-bahn POST bahnhofstafel",
+          "status": 452,
+          "ms": 25,
+          "server": "cloudflare",
+          "body": "{\"status\":\"ERROR\",\"code\":\"OPS_BLOCKED\",\"errorRefId\": \"0.adb20f17.1797369603.2d8b018\"}"
+        },
+        {
+          "name": "int.bahn.de GET",
+          "status": 403,
+          "ms": 38,
+          "server": "cloudflare",
+          "body": "<HTML><HEAD>\n<TITLE>Access Denied</TITLE>\n</HEAD><BODY>\n<H1>Access Denied</H1>\n \nYou don't have permission to access \"http&#58;&#47;&#47;int&#46;bahn&#46;de&#47"
+        },
+        {
+          "name": "apis.deutschebahn.com (dbris)",
+          "status": 404,
+          "ms": 33,
+          "server": "cloudflare",
+          "body": "{\"httpCode\":\"404\",\"httpMessage\":\"Not Found\",\"moreInformation\":\"API not found for requested URI\"}"
+        },
+        {
+          "name": "transitous",
+          "status": 200,
+          "ms": 73,
+          "server": "cloudflare",
+          "body": "[{\"type\":\"PLACE\",\"category\":\"place_6\",\"tokens\":[[0E0,9E0]],\"name\":\"Frankfurt\",\"id\":\"node/27418664\",\"lat\":5.01106444E1,\"lon\":8.6820917E0,\"country\":\"DE\",\"zip\":\"60"
+        }
+      ],
+      "profiles": {}
+    },
+    {
+      "at": "2026-12-15T21:20:03.899Z",
+      "colo": "DUS",
+      "country": "DE",
+      "raw": [
+        {
+          "name": "services-bahn GET location/search",
+          "status": 452,
+          "ms": 27,
+          "server": "cloudflare",
+          "body": "{\"status\":\"ERROR\",\"code\":\"OPS_BLOCKED\",\"errorRefId\": \"0.adb20f17.1797369603.2d8b05d\"}"
+        },
+        {
+          "name": "services-bahn POST bahnhofstafel",
+          "status": 452,
+          "ms": 38,
+          "server": "cloudflare",
+          "body": "{\"status\":\"ERROR\",\"code\":\"OPS_BLOCKED\",\"errorRefId\": \"0.adb20f17.1797369603.2d8b060\"}"
+        },
+        {
+          "name": "int.bahn.de GET",
+          "status": 403,
+          "ms": 80,
+          "server": "cloudflare",
+          "body": "<HTML><HEAD>\n<TITLE>Access Denied</TITLE>\n</HEAD><BODY>\n<H1>Access Denied</H1>\n \nYou don't have permission to access \"http&#58;&#47;&#47;int&#46;bahn&#46;de&#47"
+        },
+        {
+          "name": "apis.deutschebahn.com (dbris)",
+          "status": 404,
+          "ms": 31,
+          "server": "cloudflare",
+          "body": "{\"httpCode\":\"404\",\"httpMessage\":\"Not Found\",\"moreInformation\":\"API not found for requested URI\"}"
+        },
+        {
+          "name": "transitous",
+          "status": 200,
+          "ms": 59,
+          "server": "cloudflare",
+          "body": "[{\"type\":\"PLACE\",\"category\":\"place_6\",\"tokens\":[[0E0,9E0]],\"name\":\"Frankfurt\",\"id\":\"node/27418664\",\"lat\":5.01106444E1,\"lon\":8.6820917E0,\"country\":\"DE\",\"zip\":\"60"
+        }
+      ],
+      "profiles": {}
+    },
+    {
+      "at": "2026-12-15T21:20:04.213Z",
+      "colo": "DUS",
+      "country": "DE",
+      "raw": [
+        {
+          "name": "services-bahn GET location/search",
+          "status": 452,
+          "ms": 23,
+          "server": "cloudflare",
+          "body": "{\"status\":\"ERROR\",\"code\":\"OPS_BLOCKED\",\"errorRefId\": \"0.c6b20f17.1797369604.14dc8b40\"}"
+        },
+        {
+          "name": "services-bahn POST bahnhofstafel",
+          "status": 452,
+          "ms": 19,
+          "server": "cloudflare",
+          "body": "{\"status\":\"ERROR\",\"code\":\"OPS_BLOCKED\",\"errorRefId\": \"0.adb20f17.1797369604.2d8b0a3\"}"
+        },
+        {
+          "name": "int.bahn.de GET",
+          "status": 403,
+          "ms": 45,
+          "server": "cloudflare",
+          "body": "<HTML><HEAD>\n<TITLE>Access Denied</TITLE>\n</HEAD><BODY>\n<H1>Access Denied</H1>\n \nYou don't have permission to access \"http&#58;&#47;&#47;int&#46;bahn&#46;de&#47"
+        },
+        {
+          "name": "apis.deutschebahn.com (dbris)",
+          "status": 404,
+          "ms": 26,
+          "server": "cloudflare",
+          "body": "{\"httpCode\":\"404\",\"httpMessage\":\"Not Found\",\"moreInformation\":\"API not found for requested URI\"}"
+        },
+        {
+          "name": "transitous",
+          "status": 200,
+          "ms": 70,
+          "server": "cloudflare",
+          "body": "[{\"type\":\"PLACE\",\"category\":\"place_6\",\"tokens\":[[0E0,9E0]],\"name\":\"Frankfurt\",\"id\":\"node/27418664\",\"lat\":5.01106444E1,\"lon\":8.6820917E0,\"country\":\"DE\",\"zip\":\"60"
+        }
+      ],
+      "profiles": {}
+    }
+  ]
+}

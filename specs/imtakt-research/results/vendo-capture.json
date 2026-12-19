@@ -1,0 +1,66 @@
+{
+  "capturedAt": "2026-12-15T15:18:30.499Z",
+  "when": "2026-12-15T16:00:00.000Z",
+  "profiles": {
+    "db": {
+      "departures": {
+        "ok": false,
+        "error": "Unknown"
+      },
+      "arrivals": {
+        "ok": false,
+        "error": "Unknown"
+      },
+      "journeys": {
+        "ok": false,
+        "error": "Unknown"
+      },
+      "trip": null
+    },
+    "dbnav": {
+      "departures": {
+        "ok": false,
+        "error": "Unknown"
+      },
+      "arrivals": {
+        "ok": false,
+        "error": "Unknown"
+      },
+      "journeys": {
+        "ok": false,
+        "error": "Unknown"
+      },
+      "trip": null
+    },
+    "dbweb": {
+      "departures": {
+        "ok": false,
+        "error": "Forbidden"
+      },
+      "arrivals": {
+        "ok": false,
+        "error": "Forbidden"
+      },
+      "journeys": {
+        "ok": false,
+        "error": "Forbidden"
+      },
+      "trip": null
+    },
+    "dbris": {
+      "departures": {
+        "ok": false,
+        "error": "Unauthorized"
+      },
+      "arrivals": {
+        "ok": false,
+        "error": "Unauthorized"
+      },
+      "journeys": {
+        "ok": false,
+        "error": "NotImplemented"
+      },
+      "trip": null
+    }
+  }
+}
