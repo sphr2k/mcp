@@ -1,4 +1,3 @@
-import type { EgressEnv } from "./youtube/egress";
 export interface ContainerHandle {
   readonly running: boolean;
   start(options?: { enableInternet?: boolean }): void;
@@ -7,7 +6,7 @@ export interface ContainerHandle {
   };
 }
 
-export interface Env extends EgressEnv {
+export interface Env {
   MEDIA_LINKS?: {
     put(key: string, value: string, options: { expiration: number }): Promise<unknown>;
     get(key: string): Promise<string | null>;

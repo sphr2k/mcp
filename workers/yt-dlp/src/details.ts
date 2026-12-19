@@ -1,6 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
-import { egressFetch } from "./youtube/egress";
 import {
   extractVideoId,
   fetchVideoInfo,
@@ -13,7 +12,6 @@ import {
   segmentsToSrt,
   type TranscriptResult,
 } from "./youtube/innertube";
-import type { Env } from "./env";
 import type { ResolveMediaFn } from "./server";
 import { isSafeUpstreamUrl } from "./signing";
 
@@ -55,8 +53,7 @@ function parseCues(body: string) {
     });
 }
 
-export function registerDetails(server: McpServer, resolve: ResolveMediaFn, env: Env) {
-  const upstream = egressFetch(env);
+export function registerDetails(server: McpServer, resolve: ResolveMediaFn) {
   server.registerTool(
     "media_get_info",
     {
@@ -67,7 +64,7 @@ export function registerDetails(server: McpServer, resolve: ResolveMediaFn, env:
     async ({ url }) => {
       const id = youtube(url);
       if (id) {
-        const info = await fetchVideoInfo(id, upstream).catch(() => null);
+        const info = await fetchVideoInfo(id).catch(() => null);
         if (info?.title) return ok(info);
         // TV responses can contain duration and captions but omit display metadata.
         if (info?.playability === "OK") {
@@ -76,7 +73,7 @@ export function registerDetails(server: McpServer, resolve: ResolveMediaFn, env:
               url: "https://www.youtube.com/watch?v=" + id,
               format: "json",
             });
-            const res = await upstream("https://www.youtube.com/oembed?" + params, {
+            const res = await fetch("https://www.youtube.com/oembed?" + params, {
               signal: AbortSignal.timeout(5000),
             });
             if (res.ok) {
@@ -122,7 +119,7 @@ export function registerDetails(server: McpServer, resolve: ResolveMediaFn, env:
     const id = youtube(input);
     if (id) {
       try {
-        const result = await fetchTranscript(id, { lang, kind }, upstream);
+        const result = await fetchTranscript(id, { lang, kind });
         if (result.segments.length) return result;
       } catch (error) {
         if (error instanceof NoCaptionsError) throw error;
