@@ -66,7 +66,12 @@ export function prepareBuild(
     "/",
   );
   if (!importPath.startsWith(".")) importPath = "./" + importPath;
-  const durableClasses = [...new Set(server.worker.durableObjects ?? [])];
+  const durableClasses = [
+    ...new Set([
+      ...(server.worker.durableObjects ?? []),
+      ...Object.values(server.worker.containers ?? {}).map((container) => container.className),
+    ]),
+  ];
   writeFileSync(
     wrapperPath,
     `import upstream from ${JSON.stringify(importPath)};\n` +

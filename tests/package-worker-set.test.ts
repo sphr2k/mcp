@@ -30,7 +30,7 @@ test("workerArtifact carries container exports and definitions", async () => {
       {
         name: "worker.js",
         content_type: "application/javascript+module",
-        content_base64: btoa("export default {};"),
+        content_base64: btoa("export class YtDlpContainer {}; export default {};"),
       },
     ],
   );
