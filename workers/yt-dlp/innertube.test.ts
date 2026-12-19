@@ -185,6 +185,28 @@ describe("fetchTranscript with stubbed fetch", () => {
     expect(calls.slice(before).some((c) => c.includes("youtube.com/tv"))).toBe(false);
   });
 
+  test("blocked player responses do not prove captions are absent", async () => {
+    resetTvSessionForTests();
+    const normal = fakeFetch([]);
+    const blocked = (async (input, init) =>
+      String(input).includes("/player")
+        ? Response.json({ playabilityStatus: { status: "LOGIN_REQUIRED" } })
+        : normal(input, init)) as typeof fetch;
+    await expect(fetchTranscript(VIDEO_ID, {}, blocked)).rejects.toThrow("availability unknown");
+  });
+
+  test("recovers when a playable response temporarily omits tracks", async () => {
+    resetTvSessionForTests();
+    const normal = fakeFetch([]);
+    let players = 0;
+    const flaky = (async (input, init) =>
+      String(input).includes("/player") && ++players === 1
+        ? Response.json({ playabilityStatus: { status: "OK" } })
+        : normal(input, init)) as typeof fetch;
+    expect((await fetchTranscript(VIDEO_ID, {}, flaky)).segments.length).toBeGreaterThan(0);
+    expect(players).toBe(2);
+  });
+
   test("throws NoCaptionsError when the player has no tracks", async () => {
     resetTvSessionForTests();
     const emptyFetch = (async (input: RequestInfo | URL) => {

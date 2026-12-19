@@ -36,6 +36,9 @@ export async function resolveViaContainer(
     body: JSON.stringify({ url }),
   });
   const body = (await res.json()) as ResolvedInfo & { error?: string };
+  if (!res.ok && /sign in to confirm you.re not a bot/i.test(body.error ?? "")) {
+    throw new Error("YouTube temporarily refused automated access. Try again later.");
+  }
   if (!res.ok) throw new Error(body.error || `Container resolve failed (${res.status})`);
   return body;
 }
