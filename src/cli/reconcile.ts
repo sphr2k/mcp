@@ -47,11 +47,12 @@ export function prepareBuild(
     vite: "8.3.5",
   };
   writeFileSync(packagePath, JSON.stringify(pkg, null, 2));
-  // A standalone Worker is a public OAuth server, a public signed endpoint, or has no route
+  // A standalone Worker is a public OAuth server, a public or signed endpoint, or has no route
   // at all (internal); none of them gets a controller Access gate.
   if (
     server.auth.type === "oauth" ||
     server.auth.type === "signed" ||
+    server.auth.type === "public" ||
     server.auth.type === "internal"
   )
     return installDependencies(root, entrypoint, frozenModules);

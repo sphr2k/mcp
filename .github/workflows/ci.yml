@@ -116,4 +116,4 @@ jobs:
         with:
           forge-origin: ${{ vars.FORGE_ORIGIN }}
           target-repository: ${{ vars.DELIVERY_REPOSITORY || 'sphr2k/infra' }}
-          stack: mcp-gateway
+          # No stack: one release serves several stacks and the autopilot picks theirs.

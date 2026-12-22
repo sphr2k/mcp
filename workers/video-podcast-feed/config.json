@@ -1,0 +1,9 @@
+{
+  "feed": {
+    "title": "SPIEGEL – Spitzengespräch",
+    "path": "/spitzengespraech-video.xml",
+    "videoSitemap": "https://www.spiegel.de/sitemaps/videos/",
+    "audioFeed": "https://omny.fm/shows/spitzengespraech-podcast-markus-feldenkirchen/playlists/podcast.rss",
+    "spiegelMaxHeight": 720
+  }
+}
