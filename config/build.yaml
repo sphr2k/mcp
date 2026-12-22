@@ -254,3 +254,22 @@ workers:
     auth:
       type: internal
     runtime: python
+  - id: video-podcast-feed
+    name: video-podcast-feed
+    source:
+      type: local
+      path: ../workers/video-podcast-feed
+    worker:
+      entrypoint: src/index.ts
+      compatibilityDate: 2026-12-12
+      compatibilityFlags: []
+      name: fixture-video-podcast-feed
+      crons:
+        - 0 * * * *
+      kv:
+        FEED_STATE: { namespace: fixture-feed-state }
+      secrets:
+        REFRESH_TOKEN:
+          env: FIXTURE_REFRESH_TOKEN
+    auth:
+      type: public
