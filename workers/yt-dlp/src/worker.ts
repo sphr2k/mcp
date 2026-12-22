@@ -15,7 +15,7 @@ export class YtDlpContainer extends DurableObject<Env> {
         headers: { "Content-Type": "application/json" },
       });
     }
-    return forwardToResolver(container, request);
+    return forwardToResolver(container, request, this.env);
   }
 }
 

@@ -1,6 +1,6 @@
 export interface ContainerHandle {
   readonly running: boolean;
-  start(options?: { enableInternet?: boolean }): void;
+  start(options?: { enableInternet?: boolean; env?: Record<string, string> }): void;
   getTcpPort(port: number): {
     fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
   };
@@ -13,5 +13,8 @@ export interface Env {
   };
   YTDLP_MEDIA_BASE_URL?: string;
   YTDLP_STREAM_SECRET?: string;
+  /** mTLS egress proxy for yt-dlp; the certificate is a base64 PEM bundle (cert and key). */
+  YTDLP_EGRESS_HOST?: string;
+  YTDLP_EGRESS_CERT?: string;
   YTDLP_CONTAINER?: DurableObjectNamespace;
 }
