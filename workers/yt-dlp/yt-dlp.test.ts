@@ -312,12 +312,15 @@ test("waits for the resolver listener and reuses a running container", async () 
   let starts = 0;
   let probes = 0;
   let calls = 0;
+  let env: Record<string, string> | undefined;
+  const egress = { YTDLP_EGRESS_HOST: "egress.invalid", YTDLP_EGRESS_CERT: "cGVt" };
   const container = {
     get running() {
       return starts > 0;
     },
-    start() {
+    start(options?: { env?: Record<string, string> }) {
       starts++;
+      env = options?.env;
     },
     getTcpPort: () => ({
       async fetch(input: RequestInfo | URL) {
@@ -331,9 +334,13 @@ test("waits for the resolver listener and reuses a running container", async () 
     }),
   };
   for (let i = 0; i < 2; i++) {
-    await forwardToResolver(container, new Request("http://container/resolve", { method: "POST" }));
+    await forwardToResolver(
+      container,
+      new Request("http://container/resolve", { method: "POST" }),
+      egress,
+    );
   }
-  expect({ starts, probes, calls }).toEqual({ starts: 1, probes: 3, calls: 2 });
+  expect({ starts, probes, calls, env }).toEqual({ starts: 1, probes: 3, calls: 2, env: egress });
 });
 
 describe("media routing", () => {

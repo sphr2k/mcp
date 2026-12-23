@@ -1,7 +1,15 @@
-import type { ContainerHandle } from "./env";
+import type { ContainerHandle, Env } from "./env";
 
-export async function forwardToResolver(container: ContainerHandle, request: Request) {
-  if (!container.running) container.start({ enableInternet: true });
+export async function forwardToResolver(
+  container: ContainerHandle,
+  request: Request,
+  { YTDLP_EGRESS_HOST, YTDLP_EGRESS_CERT }: Env = {},
+) {
+  if (!container.running) {
+    const env =
+      YTDLP_EGRESS_HOST && YTDLP_EGRESS_CERT ? { YTDLP_EGRESS_HOST, YTDLP_EGRESS_CERT } : undefined;
+    container.start({ enableInternet: true, ...(env && { env }) });
+  }
   const port = container.getTcpPort(8080);
   // A running instance can still be starting Python. Only retry the health probe.
   for (let attempt = 0; attempt < 20; attempt++) {
