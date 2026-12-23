@@ -2,7 +2,7 @@ name: Stations pipeline
 # Builds the station index for imtakt-plus: dlt loads the zHV and the VRS GTFS
 # stops into DuckDB, dbt models and tests them, and the publish step writes a
 # pack plus its index. On main (weekly, or on dispatch) the bundle is published
-# as an attested OCI artifact in GHCR and sphr2k/infra is dispatched to roll it
+# as an attested OCI artifact in GHCR and sphr2k/cloud is dispatched to roll it
 # out to R2 mcp-stations.
 on:
   pull_request:
@@ -88,5 +88,5 @@ jobs:
       - uses: sphr2k/ci/.github/actions/notify-autopilot@603a447ca4be4bd7c7bf14a5596e0ea55b749af2
         with:
           forge-origin: ${{ vars.FORGE_ORIGIN }}
-          target-repository: ${{ vars.DELIVERY_REPOSITORY || 'sphr2k/infra' }}
+          target-repository: ${{ vars.DELIVERY_REPOSITORY }}
           target-workflow: stations.yml
