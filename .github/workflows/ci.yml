@@ -48,7 +48,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           repository: sphr2k/ci
-          ref: 252f05e7336c5bbd315c3268a2e3f29c00097830
+          ref: 940e3629f6ac4a94065e127f8a8b48cb44e79b5a
           path: .ci
           persist-credentials: false
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92
@@ -66,7 +66,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           PACKAGES: ${{ needs.check.outputs.packages }}
           IMAGES: '["yt-dlp-image"]'
-          CI_REVISION: 252f05e7336c5bbd315c3268a2e3f29c00097830
+          CI_REVISION: 940e3629f6ac4a94065e127f8a8b48cb44e79b5a
         run: python3 -B .ci/scripts/release/worker_policy.py
 
   build:
@@ -78,7 +78,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: sphr2k/ci/.github/workflows/build-oci-packages.yml@252f05e7336c5bbd315c3268a2e3f29c00097830
+    uses: sphr2k/ci/.github/workflows/build-oci-packages.yml@940e3629f6ac4a94065e127f8a8b48cb44e79b5a
     with:
       policy: ${{ needs.policy.outputs.policy }}
       vulnerability-scan: false
@@ -89,7 +89,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: sphr2k/ci/.github/workflows/docker-oci.yml@252f05e7336c5bbd315c3268a2e3f29c00097830
+    uses: sphr2k/ci/.github/workflows/docker-oci.yml@940e3629f6ac4a94065e127f8a8b48cb44e79b5a
     with:
       image-name: yt-dlp-image
       bake-file: workers/yt-dlp/docker-bake.hcl
@@ -104,7 +104,7 @@ jobs:
       contents: read
       packages: write
       id-token: write
-    uses: sphr2k/ci/.github/workflows/qualify-continuous.yml@252f05e7336c5bbd315c3268a2e3f29c00097830
+    uses: sphr2k/ci/.github/workflows/qualify-continuous.yml@940e3629f6ac4a94065e127f8a8b48cb44e79b5a
     with:
       policy: ${{ needs.policy.outputs.full-policy }}
       record: ${{ needs.build.outputs.record }}
@@ -117,7 +117,7 @@ jobs:
       contents: read
       packages: write
       attestations: read
-    uses: sphr2k/ci/.github/workflows/release-continuous.yml@252f05e7336c5bbd315c3268a2e3f29c00097830
+    uses: sphr2k/ci/.github/workflows/release-continuous.yml@940e3629f6ac4a94065e127f8a8b48cb44e79b5a
     with:
       policy: ${{ needs.policy.outputs.full-policy }}
       record-digest: ${{ needs.qualify.outputs.digest }}
@@ -133,7 +133,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: sphr2k/ci/.github/actions/notify-autopilot@252f05e7336c5bbd315c3268a2e3f29c00097830
+      - uses: sphr2k/ci/.github/actions/notify-autopilot@940e3629f6ac4a94065e127f8a8b48cb44e79b5a
         with:
           forge-origin: ${{ vars.FORGE_ORIGIN }}
           target-repository: ${{ vars.DELIVERY_REPOSITORY }}
