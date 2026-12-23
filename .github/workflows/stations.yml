@@ -85,7 +85,7 @@ jobs:
           subject-name: ghcr.io/sphr2k/mcp/stations-index
           subject-digest: ${{ steps.push.outputs.digest }}
           push-to-registry: true
-      - uses: sphr2k/ci/.github/actions/notify-autopilot@603a447ca4be4bd7c7bf14a5596e0ea55b749af2
+      - uses: sphr2k/ci/.github/actions/notify-autopilot@252f05e7336c5bbd315c3268a2e3f29c00097830
         with:
           forge-origin: ${{ vars.FORGE_ORIGIN }}
           target-repository: ${{ vars.DELIVERY_REPOSITORY }}
