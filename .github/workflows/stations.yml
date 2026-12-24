@@ -8,34 +8,14 @@ on:
   schedule:
     - cron: "17 2 * * 1"
   workflow_dispatch:
-concurrency:
-  group: stations-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-permissions: {}
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: read
 jobs:
   stations:
-    permissions:
-      contents: read
-      packages: write
-      id-token: write
-      attestations: read
-    uses: sphr2k/ci/.github/workflows/data.yml@d0446211f26dac8424fec66c9c62eeadf03fd43e
+    uses: sphr2k/ci/.github/workflows/data.yml@28d276963341eec7c09e062300585b40ec0e72ba
     with:
       name: stations-index
       directory: pipelines/stations
-
-  # Forge authorizes this workflow, so the job stays in the calling repository.
-  notify:
-    needs: stations
-    if: needs.stations.outputs.record != ''
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - uses: sphr2k/ci/.github/actions/notify-autopilot@d0446211f26dac8424fec66c9c62eeadf03fd43e
-        with:
-          forge-origin: ${{ vars.FORGE_ORIGIN }}
-          target-repository: ${{ vars.DELIVERY_REPOSITORY }}
-          stack: stations
