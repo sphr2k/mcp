@@ -4,9 +4,8 @@ Builds the station index imtakt-plus uses to map an ImTakt station to its
 official stop ID (DHID). ImTakt hides DHIDs, so the mapping is by coordinate.
 
 ```sh
-uv sync --frozen
-uv run pytest -q
-uv run python -m stations --out build/out
+mise run check
+mise run build
 ```
 
 ## Stages
@@ -29,12 +28,12 @@ uv run python -m stations --out build/out
    concatenated) and `index.json` (build, sources and each 0.1° tile's offset
    and length in the pack); the contract is in `stations/tiles.py`. The build
    ID is the pack's hash, so an unchanged input produces the same build.
-4. **Upload (`.github/workflows/stations.yml`, main only).** Weekly and on
-   dispatch, a new build is uploaded to the R2 bucket `mcp-stations` under
-   `index/` with a Forge lease limited to that prefix: `index/<build>/pack.bin`,
-   `index/<build>/index.json`, then `index/current.json`, which imtakt-plus
-   reads to find the build. An unchanged
-   build uploads nothing.
+4. **Release (`.github/workflows/stations.yml`, main only).** Weekly and on
+   dispatch, the files are released as `ghcr.io/sphr2k/mcp/stations-index` with
+   a signed record. The stack `stations` in sphr2k/cloud uploads them to the R2
+   bucket `mcp-stations`: `index/<build>/pack.bin`, `index/<build>/index.json`,
+   then `index/current.json`, which imtakt-plus reads to find the build. An
+   unchanged build uploads nothing.
 
 Add a source as another dlt resource plus a staging model, and join it in
 `stations`.
