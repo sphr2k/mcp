@@ -1,5 +1,8 @@
+import base64
 import json
+import os
 import subprocess
+import tempfile
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
@@ -14,6 +17,36 @@ ALLOWED_HEADERS = {
     "accept-language",
     "cookie",
 }
+
+
+EGRESS_PROXY = "http://127.0.0.1:3128"
+
+
+def start_egress():
+    """Tunnel yt-dlp through the mTLS egress proxy. yt-dlp cannot present a client certificate to a proxy itself."""
+    host = os.environ.get("YTDLP_EGRESS_HOST")
+    if not host:
+        return None
+    work = tempfile.mkdtemp()
+    pem, conf = f"{work}/client.pem", f"{work}/stunnel.conf"
+    with open(os.open(pem, os.O_WRONLY | os.O_CREAT, 0o600), "wb") as file:
+        file.write(base64.b64decode(os.environ.pop("YTDLP_EGRESS_CERT")))
+    with open(conf, "w") as file:
+        file.write(f"""foreground = yes
+pid =
+debug = warning
+[egress]
+client = yes
+accept = 127.0.0.1:3128
+connect = {host}:443
+delay = yes
+sni = {host}
+checkHost = {host}
+verifyChain = yes
+CAfile = /etc/ssl/certs/ca-certificates.crt
+cert = {pem}
+""")
+    return subprocess.Popen(["stunnel", conf])
 
 
 def compact_headers(raw):
@@ -72,8 +105,9 @@ def caption_tracks(data):
 
 
 def resolve_url(url: str):
+    proxy = ["--proxy", EGRESS_PROXY] if os.environ.get("YTDLP_EGRESS_HOST") else []
     proc = subprocess.run(
-        ["yt-dlp", "--no-playlist", "--no-warnings", "-J", "--socket-timeout", "15", "--", url],
+        ["yt-dlp", *proxy, "--no-playlist", "--no-warnings", "-J", "--socket-timeout", "15", "--", url],
         capture_output=True,
         text=True,
         timeout=RESOLVE_TIMEOUT_S,
@@ -154,4 +188,5 @@ class Handler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
+    start_egress()
     ThreadingHTTPServer(("0.0.0.0", 8080), Handler).serve_forever()

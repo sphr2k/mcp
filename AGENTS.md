@@ -1,7 +1,7 @@
 # MCP Gateway agent rules
 
 This repository (`sphr2k/mcp`) builds and tests the MCP Workers using
-`config/build.yaml` synthetic test fixtures. `sphr2k/infra` owns production
+`config/build.yaml` synthetic test fixtures. `sphr2k/cloud` owns production
 Cloudflare MCP Portal, Access, secrets, and OpenTofu/Worker deployments via
 `sphr2k/ci`. Track Gateway work in GitHub Issues.
 
