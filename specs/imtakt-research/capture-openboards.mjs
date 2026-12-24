@@ -47,7 +47,9 @@ const day = `${berlin.year}-${berlin.month}-${berlin.day}`;
 const hhmm = `${berlin.hour}${berlin.minute}`;
 const gz = createGzip();
 gz.pipe(
-  createWriteStream(new URL(`./results/openboards-capture-${day}-${hhmm}.jsonl.gz`, import.meta.url)),
+  createWriteStream(
+    new URL(`./results/openboards-capture-${day}-${hhmm}.jsonl.gz`, import.meta.url),
+  ),
 );
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -78,9 +80,22 @@ async function board(kind, eva, start) {
       const text = await r.text();
       if (r.status === 429 || r.status >= 500) throw new Error(`HTTP ${r.status}`);
       const json = r.ok ? JSON.parse(text) : null;
-      return { status: r.status, ms: Date.now() - t0, attempt, json, error: r.ok ? null : text.slice(0, 300) };
+      return {
+        status: r.status,
+        ms: Date.now() - t0,
+        attempt,
+        json,
+        error: r.ok ? null : text.slice(0, 300),
+      };
     } catch (e) {
-      if (attempt === 3) return { status: 0, ms: Date.now() - t0, attempt, json: null, error: String(e).slice(0, 300) };
+      if (attempt === 3)
+        return {
+          status: 0,
+          ms: Date.now() - t0,
+          attempt,
+          json: null,
+          error: String(e).slice(0, 300),
+        };
       await sleep(2000 * attempt);
     }
   }
@@ -101,7 +116,9 @@ for (let round = 0; round < ROUNDS; round++) {
       if (res.status !== 200) failed++;
       const perType = {};
       for (const e of list) perType[e.transport?.type] = (perType[e.transport?.type] ?? 0) + 1;
-      const capped = Object.entries(perType).filter(([, n]) => n >= 50).map(([t]) => t);
+      const capped = Object.entries(perType)
+        .filter(([, n]) => n >= 50)
+        .map(([t]) => t);
       if (capped.length) truncated++;
       gz.write(
         JSON.stringify({

@@ -45,19 +45,20 @@ Frische-Fazit: Monatlich prozessiert = bis zu ~2–4 Wochen alt (2026-11-Stand a
 
 Join gegen piebro/IRIS (`openboards_join.py`): Ground Truth ohne Typ/Nummer – IRIS-Fahrt beginnt am OpenBoards-Ursprung, endet am Ziel, enthält Board-EVA und Via-Halte in Reihenfolge, Sollzeit ±15 min, genau ein Kandidat. Zwei offengelegte GT-Korrekturen: Ankunftstafeln listen Via-Halte rückwärts (vom Board aus), und Via-Halte außerhalb von piebros Stationsliste werden ignoriert (1 667 Halte), weil sie in piebro-Fahrten nicht vorkommen können.
 
-| Kennzahl | Wert |
-|---|---|
-| Ereignisse (dedupliziert) | 5 629 |
-| mit GT | 3 183 (57 %), mehrdeutig 37 |
-| Regel A eindeutig | 4 692 (83 %) |
-| TP / FP | **3 144 / 0** |
-| Precision, Wilson-95-%-Untergrenze Ereignis | **0,9988** |
-| dito Fahrtebene (2 106 Fahrten) | **0,9982** |
-| Recall auf GT | 98,8 % (39 Misses) |
+| Kennzahl                                    | Wert                        |
+| ------------------------------------------- | --------------------------- |
+| Ereignisse (dedupliziert)                   | 5 629                       |
+| mit GT                                      | 3 183 (57 %), mehrdeutig 37 |
+| Regel A eindeutig                           | 4 692 (83 %)                |
+| TP / FP                                     | **3 144 / 0**               |
+| Precision, Wilson-95-%-Untergrenze Ereignis | **0,9988**                  |
+| dito Fahrtebene (2 106 Fahrten)             | **0,9982**                  |
+| Recall auf GT                               | 98,8 % (39 Misses)          |
 
 Alle Treffer je Typ korrekt (S 885, ICE 490, RE 469, RB 347, NX 203, …). Die 39 Misses sind ICE/RE, deren OpenBoards-Nummer von IRIS abweicht (z. B. „ICE 2812" ↔ IRIS 1270, „ICE 29000" ↔ IRIS 504, vermutlich Ersatz-/Betriebsnummern) – fail-closed, kein Fehlmatch. GT-Lücken: piebro-Stunde 13 fehlt am 16.12., Ursprung/Ziel im Ausland (EC, RJ, TGV ohne GT), Via-Halte, die in piebro-Fahrten fehlen. Einschränkung: ein Tag, 14 Knoten; Worker-Egress mit Key und Lizenz weiter offen.
 
 **Bahn-Vorhersage-Rohdaten [geprüft 2026-12-16]:** Traines spiegelt die Mobilithek-Datensätze von bahnvorhersage.de für 2025 als Tages-Parquet (`mirror.traines.eu/misc/2025/`, 40–65 MB/Tag). Je Halt: `trip_id`, Halt-EVA, Kategorie, Nummer, Linie, Soll/Ist, `delay`, Gleis, `is_cancelled`, `initial_scheduled_departure`, `initial_stop_id` – also direkt Betriebstag und Starthalt, OpenBoards-ähnlich **[gemessen, Schema]**. Endet 31.12.2025; laufende 2026-Daten und Lizenz **[ungeklärt]**.
+
 - **Nicht getestet (kein Key):** echte Antworten, Limits, Worker-Egress mit Key, Identitätsfelder (Zugnummer, Fahrt-ID) für den Join mit der Historie.
 
 ## 3. Matching-Benchmark IRIS ↔ Vendo
