@@ -1,0 +1,13 @@
+_commit: mise-oci/v1.0.0-128-g0187283
+_src_path: gh:sphr2k/ci
+adapter: ./scripts/build-oci-packages
+ci_ref: 0187283952e6576010af4ce0dd36ab67c3120070
+image: yt-dlp-image
+image_bake_file: workers/yt-dlp/docker-bake.hcl
+image_smoke_argument: /app/smoke.py
+image_smoke_entrypoint: python3
+language: typescript
+packages: ""
+semver: false
+stack: ""
+workflow_only: true
