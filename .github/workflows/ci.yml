@@ -1,6 +1,7 @@
 name: CI
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
 permissions:
@@ -10,12 +11,11 @@ permissions:
   attestations: read
 jobs:
   worker:
-    uses: sphr2k/ci/.github/workflows/worker.yml@28d276963341eec7c09e062300585b40ec0e72ba
+    uses: sphr2k/ci/.github/workflows/worker.yml@52bb6d9b6a27a3be884b33e2c04a8e3d89925bfc
     with:
-      adapter: ./scripts/build-oci-packages
       image: yt-dlp-image
       image-bake-file: workers/yt-dlp/docker-bake.hcl
       image-smoke-entrypoint: python3
       image-smoke-argument: /app/smoke.py
-      # Every merge releases, identified by commit and digest.
-      semver: false
+      # Skills are Markdown files.
+      shipped-paths: '["workers", ":(exclude,glob)**/*.test.ts"]'

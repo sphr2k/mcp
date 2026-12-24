@@ -1,30 +1,11 @@
-// Install, type-check and test every Worker package under workers/.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join } from "node:path";
+// Install, type-check and test every Worker. sphr2k/ci builds them.
+import { $, Glob } from "bun";
 
-const workersDir = join(import.meta.dir, "..", "workers");
-
-async function run(name: string, step: string, cwd: string, cmd: string[]) {
-  console.log(`[${name}] ${step}`);
-  const proc = Bun.spawn(cmd, { cwd, stdout: "inherit", stderr: "inherit" });
-  const code = await proc.exited;
-  if (code !== 0) {
-    console.error(`[${name}] ${step} failed (exit ${code})`);
-    process.exit(code || 1);
-  }
-}
-
-const names = readdirSync(workersDir, { withFileTypes: true })
-  .filter((e) => e.isDirectory() && existsSync(join(workersDir, e.name, "package.json")))
-  .map((e) => e.name)
-  .sort();
-
-for (const name of names) {
-  const cwd = join(workersDir, name);
-  const pkg = JSON.parse(readFileSync(join(cwd, "package.json"), "utf8")) as {
-    scripts?: Record<string, string>;
-  };
-  await run(name, "install", cwd, ["bun", "install", "--frozen-lockfile", "--ignore-scripts"]);
-  if (pkg.scripts?.typecheck) await run(name, "typecheck", cwd, ["bun", "run", "typecheck"]);
-  if (pkg.scripts?.test) await run(name, "test", cwd, ["bun", "run", "test"]);
+for (const file of [...new Glob("workers/*/package.json").scanSync()].sort()) {
+  const directory = file.replace("/package.json", "");
+  const { scripts = {} } = await Bun.file(file).json();
+  console.log(`== ${directory}`);
+  await $`bun install --frozen-lockfile`.cwd(directory);
+  for (const step of ["typecheck", "test"])
+    if (scripts[step]) await $`bun run ${step}`.cwd(directory);
 }

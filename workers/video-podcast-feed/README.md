@@ -4,7 +4,7 @@ Builds an RSS video podcast from public sources. The official audio feed provide
 title, description, date and cover. The publisher's video sitemap provides new video
 IDs, and MP4 files come straight from the video CDN. The Worker transfers no video.
 
-- `config.json` holds title, feed path, source URLs and the maximum resolution.
+- `feed.json` holds title, feed path, source URLs and the maximum resolution.
 - `src/sources.ts` reads both feeds and resolves MP4 sources.
 - `src/episode-policy.ts` selects full conversations and matches audio to video episodes.
 - `src/rss.ts` renders the feed.

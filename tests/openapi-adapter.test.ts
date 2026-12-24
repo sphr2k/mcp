@@ -6,7 +6,7 @@ import bring from "../workers/bring/src/index";
 import offers from "../workers/offers/src/index";
 import dhl from "../workers/dhl/src/gateway";
 import { createSkillsWorker } from "../workers/skills/src/server";
-import welo from "../workers/welo/src/index";
+import nextbike from "../workers/nextbike/src/index";
 import { ADAPTER_SOURCE } from "../scripts/openapi-adapter.ts";
 
 describe("shared generated-server adapter", () => {
@@ -55,8 +55,8 @@ describe("uniform Access responses", () => {
     "../skills/route/SKILL.md": "---\nname: route\ndescription: Plan.\n---\n# Route",
   });
   const workers: Record<string, (url: string, access: boolean) => Promise<Response>> = {
-    welo: async (url, access) =>
-      welo.fetch(new Request(url), {}, (access ? { access: {} } : {}) as never),
+    nextbike: async (url, access) =>
+      nextbike.fetch(new Request(url), {}, (access ? { access: {} } : {}) as never),
     skills: async (url, access) =>
       skills.fetch(new Request(url), {}, (access ? { access: {} } : {}) as never),
     bring: async (url, access) =>

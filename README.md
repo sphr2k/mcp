@@ -1,14 +1,18 @@
 # MCP Gateway
 
-This repository builds and tests the MCP Workers. The build manifest in
-`config/build.yaml` describes local sources and synthetic test resources.
-It contains no production destinations. Production configuration and the
-OpenTofu root are maintained privately.
+This repository builds, tests and releases the MCP Workers. Every directory
+with a `cloudflare.config.ts` is a Worker and has the name of its directory.
+`workers/defaults.ts` holds what the Workers have in common. The configuration
+describes code only. Bindings, secrets, routes and cron triggers belong to the
+deployment, which is maintained privately.
 
-Use Bun 1.4.3 and the pinned dependencies. Run `bun install --frozen-lockfile`
-and `bun run check`. The Worker checks include local Cloudflare dry runs.
-The Python Worker uses the pinned submodules in `.gitmodules`.
-Do not deploy the local test profiles or use them to populate production.
+Run `mise install`, then `bun install --frozen-lockfile` in the root and in the
+Worker you work on, and `mise run check`. To build a Worker, run `bunx cf build`
+in its directory. To run it locally, use `bunx cf dev`. The Python Worker uses the
+pinned submodules in `.gitmodules`.
+
+A merge to `main` that changes a Worker or the image releases one version for all
+of them with [worker.yml](https://github.com/sphr2k/ci/blob/main/.github/workflows/worker.yml).
 
 ## Third-party sources
 
@@ -67,8 +71,5 @@ reports ambiguous rule attribution under `_unattributed`.
 
 ## Scheduled Workers
 
-A Worker declares cron triggers with `worker.crons` (up to five, five-field UTC
-expressions) and exports a `scheduled` handler. This repository only validates the
-field. The deployed trigger comes from the same entry in the Infra repository's
-`portal.yaml`, where OpenTofu applies it as one `cloudflare_workers_cron_trigger`
-per Worker. A trigger change never changes the Worker release fingerprint.
+A Worker with a cron trigger exports a `scheduled` handler. The deployment owns
+the trigger, so a new schedule needs no release.

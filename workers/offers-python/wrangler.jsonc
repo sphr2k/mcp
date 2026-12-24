@@ -1,0 +1,2 @@
+// pywrangler takes the Python version from here. The Worker is described in cloudflare.config.ts.
+{ "compatibility_date": "2026-12-12", "compatibility_flags": ["python_workers"] }

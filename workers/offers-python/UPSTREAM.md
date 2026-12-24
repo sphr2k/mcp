@@ -4,12 +4,10 @@ The five FaserF repositories are Git submodules under upstreams, with exact
 commits pinned by Gitlinks in this repository. No FaserF source is vendored in
 this repository. Upstream MIT licenses are available inside each submodule.
 
-Run bun run sync:offers-upstreams to initialize the Git submodules, check their
+`cf build` runs `bun upstreams.ts` to initialize the Git submodules, check their
 recorded revisions and stage original Python modules into the ignored src/vendor
 directory for Pyodide packaging and local development.
 
-The local OpenTofu plan syncs the pinned upstreams and prepares Cloudflare
-Build Output before the saved plan can publish the Worker.
 This staging does not alter the original upstream files and never enters Git.
 
 Pinned commits (2026-12-12, each upstream's default-branch head):
@@ -26,7 +24,7 @@ To update an upstream, checkout a reviewed FaserF commit in its submodule,
 stage the Gitlink with git add, and repeat the sync/build. Any divergence from
 the staged Gitlink fails closed. Review the upstream diff for new hosts, HTTP
 methods, credentials in request bodies, dependencies and new sibling modules:
-the sync stages only the files listed in scripts/sync-python-upstreams.ts, and
+the sync stages only the files listed in upstreams.ts, and
 the transport shims refuse hosts and methods they do not allow.
 
 Local compatibility adapters live in src/compat and are the only Python
