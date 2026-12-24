@@ -390,8 +390,15 @@ export async function fetchTranscript(
   options: { lang?: string; kind?: "any" | "manual" | "asr" } = {},
   fetchFn: FetchFn = fetch,
 ): Promise<TranscriptResult> {
-  const player = await postPlayer("tvSamsung", videoId, fetchFn);
+  let player = await postPlayer("tvSamsung", videoId, fetchFn);
+  // A playable response can intermittently omit the entire captions section.
+  if (player.playabilityStatus?.status === "OK" && !captionTracksOf(player).length) {
+    player = await postPlayer("tvSamsung", videoId, fetchFn);
+  }
   const tracks = captionTracksOf(player);
+  if (!tracks.length && player.playabilityStatus?.status !== "OK") {
+    throw new Error("YouTube player unavailable; caption availability unknown.");
+  }
   const availableTracks = tracks.map(({ languageCode, kind, name }) => ({
     languageCode,
     ...(kind ? { kind } : {}),
