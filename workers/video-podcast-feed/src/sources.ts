@@ -1,4 +1,4 @@
-import config from "../config.json";
+import config from "../feed.json";
 import { XMLParser } from "fast-xml-parser";
 import type { AudioEpisode, Episode, PodcastMetadata } from "./types";
 

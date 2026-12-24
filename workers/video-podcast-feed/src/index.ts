@@ -1,4 +1,4 @@
-import config from "../config.json";
+import config from "../feed.json";
 import { renderRss } from "./rss";
 import { discoverVideos, loadAudioFeed, loadEpisode } from "./sources";
 import type { Env, FeedState } from "./types";

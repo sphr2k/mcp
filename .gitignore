@@ -7,8 +7,6 @@ node_modules/
 .env
 .env.*
 
-.mcp-gateway/
-
 .cloudflare/
 
 # Python transport test artifacts
@@ -22,13 +20,7 @@ __pycache__/
 *.tfplan
 crash.log
 
-# Generated from config/build.yaml for pywrangler and cf
-/cloudflare.config.ts
-workers/*/cloudflare.config.ts
-workers/*/wrangler.jsonc
-
 # Private operator inputs
 /tofu/
-/config/portal.yaml
 /config/geo.json
 workers/*/wrangler*.toml

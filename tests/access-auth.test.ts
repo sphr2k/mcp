@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, mock, test } from "bun:test";
 import bring from "../workers/bring/src/index";
 import offers from "../workers/offers/src/index";
 import dhl from "../workers/dhl/src/gateway";
@@ -55,48 +55,18 @@ describe("Cloudflare Access is the sole upstream MCP ingress authority", () => {
   });
 });
 
-test("the native deployment wrapper forwards Cron events but still gates HTTP", async () => {
-  const { mkdtemp, rm } = await import("node:fs/promises");
-  const { tmpdir } = await import("node:os");
-  const { join } = await import("node:path");
-  const { loadConfig } = await import("../src/cli/config");
-  const { prepareBuild } = await import("../src/cli/reconcile");
-  const { config } = loadConfig("config/build.yaml");
-  const server = config.servers.find(({ id }) => id === "pocket-casts");
-  if (server?.deployment !== "managed") throw new Error("Missing test Worker configuration");
-  const path = await mkdtemp(join(tmpdir(), "gateway-cron-"));
-  try {
-    await Bun.write(join(path, "package.json"), '{"type":"module","private":true}');
-    await Bun.write(
-      join(path, server.worker.entrypoint),
-      `
-      export class TranscriptIndex {}
-      export class Resolver {}
-      export default {
-        fetch() { return new Response("upstream"); },
-        scheduled(controller, env, ctx) { return [controller, env, ctx]; },
-      };
-    `,
-    );
-    server.worker.containers = {
-      RESOLVER: {
-        name: "fixture-resolver",
-        className: "Resolver",
-        dockerfile: "Dockerfile",
-        instanceType: "lite",
-      },
-    };
-    const { entrypoint } = prepareBuild(server, { path, fingerprint: "fixture", cleanup() {} });
-    const { default: worker, TranscriptIndex, Resolver } = await import(join(path, entrypoint));
-    expect(Resolver.name).toBe("Resolver");
-    expect(TranscriptIndex.name).toBe("TranscriptIndex");
-    const controller = { cron: "0 5 * * MON" };
-    const env = { HISTORY: {} };
-    const ctx = {};
-    expect(await worker.scheduled(controller, env, ctx)).toEqual([controller, env, ctx]);
-    expect((await worker.fetch(req(), env, ctx)).status).toBe(401);
-    expect(await (await worker.fetch(req(), env, context)).text()).toBe("upstream");
-  } finally {
-    await rm(path, { recursive: true, force: true });
-  }
-}, 30_000);
+// An Access application covers these Workers. Each one also refuses a request without its context.
+mock.module("cloudflare:workers", () => ({ DurableObject: class {} }));
+test.each([
+  "bring/src/index",
+  "dhl/src/gateway",
+  "imtakt-plus/src/index",
+  "nextbike/src/index",
+  "offers/src/index",
+  "pocket-casts/src/worker",
+  "yt-dlp/src/worker",
+])("%s refuses requests without Access context", async (entrypoint) => {
+  const { default: worker } = await import(`../workers/${entrypoint}`);
+  const env = new Proxy({}, { get: (_, name) => expect.unreachable(`env.${String(name)}`) });
+  expect((await worker.fetch(req(), env, {})).status).toBe(401);
+});

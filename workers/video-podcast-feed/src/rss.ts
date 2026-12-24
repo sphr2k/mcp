@@ -1,4 +1,4 @@
-import config from "../config.json";
+import config from "../feed.json";
 import { isFullConversation, matchVideo } from "./episode-policy";
 import type { AudioEpisode, FeedState } from "./types";
 

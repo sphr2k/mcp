@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["bun", "node"],
+    "allowImportingTsExtensions": true
+  },
+  "include": [
+    "tests/**/*.ts",
+    "scripts/geo.ts",
+    "workers/offers/src/geo*.ts",
+    "workers/skills/src/index.ts",
+    "tests/access-auth.test.ts"
+  ]
+}
