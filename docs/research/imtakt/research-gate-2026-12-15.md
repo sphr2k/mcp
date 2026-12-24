@@ -1,6 +1,6 @@
 # Research Gate #36 – historische Datenbasis & Train-Matching (2026-12-15)
 
-Stand: 2026-12-15, Branch `research/imtakt-gate-36`, Skripte in `specs/imtakt-research/`. Die Ergebnisdateien (`results/`, `d1-spike/`, `egress-probe/`) liegen nur auf diesem Branch, die OpenBoards-Rohdaten sind nicht veröffentlicht.
+Stand: 2026-12-15, Skripte in `specs/imtakt-research/`. Die Ergebnisdateien (`results/`, `d1-spike/`, `egress-probe/`) liegen am Tag `research-imtakt-36-data`, die OpenBoards-Rohdaten sind gelöscht.
 Jede Aussage ist markiert: **[gemessen]** = in diesem Spike ausgeführt, **[code]** = aus Quellcode/Doku verifiziert, **[abgeleitet]** = Hochrechnung, **[ungeklärt]** = offen/blockiert.
 
 ## 1. Quellenvergleich

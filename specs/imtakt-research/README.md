@@ -4,9 +4,9 @@ Empirical, reproducible checks for the historical-data / train-matching gate.
 No production code. See the full report:
 [docs/research/imtakt/research-gate-2026-12-15.md](../../docs/research/imtakt/research-gate-2026-12-15.md)
 
-The measured result files, `d1-spike/` and `egress-probe/` stay on the branch
-[`research/imtakt-gate-36`](https://github.com/sphr2k/mcp/tree/research/imtakt-gate-36/specs/imtakt-research).
-The raw OpenBoards captures are not published, because their terms of use are unclear.
+The measured result files, `d1-spike/` and `egress-probe/` are kept at the tag
+[`research-imtakt-36-data`](https://github.com/sphr2k/mcp/tree/research-imtakt-36-data/specs/imtakt-research).
+The raw OpenBoards captures are deleted, because their terms of use are unclear.
 
 ## Run
 
