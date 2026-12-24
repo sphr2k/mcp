@@ -1,0 +1,7 @@
+cache/
+node_modules/
+results/*.sqlite
+__pycache__/
+results/live-capture*.json
+results/*.json
+results/*.jsonl.gz
