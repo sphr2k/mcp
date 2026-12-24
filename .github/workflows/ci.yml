@@ -1,12 +1,12 @@
 name: CI
-
 on:
+  pull_request:
   push:
     branches: [main]
-  pull_request:
-
+concurrency:
+  group: ci-caller-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: false
 permissions: {}
-
 jobs:
   worker:
     permissions:
@@ -14,15 +14,16 @@ jobs:
       packages: write
       id-token: write
       attestations: read
-    uses: sphr2k/ci/.github/workflows/worker.yml@e3757b0c2f1ce8dbdb7683aacb526c3cbd70a793
+    uses: sphr2k/ci/.github/workflows/worker.yml@0187283952e6576010af4ce0dd36ab67c3120070
     with:
-      # Releases are identified by commit and digest. Package names come from `mise run packages`.
-      semver: false
+      # Package names come from `mise run packages`.
       adapter: ./scripts/build-oci-packages
       image: yt-dlp-image
       image-bake-file: workers/yt-dlp/docker-bake.hcl
       image-smoke-entrypoint: python3
       image-smoke-argument: /app/smoke.py
+      # Every merge releases, identified by commit and digest.
+      semver: false
 
   # Forge authorizes this workflow, so the job stays in the calling repository.
   notify:
@@ -34,8 +35,8 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: sphr2k/ci/.github/actions/notify-autopilot@e3757b0c2f1ce8dbdb7683aacb526c3cbd70a793
+      - uses: sphr2k/ci/.github/actions/notify-autopilot@0187283952e6576010af4ce0dd36ab67c3120070
         with:
           forge-origin: ${{ vars.FORGE_ORIGIN }}
           target-repository: ${{ vars.DELIVERY_REPOSITORY }}
-          # No stack: one release serves several stacks and the autopilot picks theirs.
+          # No stack: the autopilot picks the stacks that use this release.
