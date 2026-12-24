@@ -14,7 +14,7 @@ jobs:
       packages: write
       id-token: write
       attestations: read
-    uses: sphr2k/ci/.github/workflows/worker.yml@8a5ab21f0014bdb79636709d040a9f6bc13dfa4f
+    uses: sphr2k/ci/.github/workflows/worker.yml@e3757b0c2f1ce8dbdb7683aacb526c3cbd70a793
     with:
       # Releases are identified by commit and digest. Package names come from `mise run packages`.
       semver: false
@@ -34,7 +34,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: sphr2k/ci/.github/actions/notify-autopilot@8a5ab21f0014bdb79636709d040a9f6bc13dfa4f
+      - uses: sphr2k/ci/.github/actions/notify-autopilot@e3757b0c2f1ce8dbdb7683aacb526c3cbd70a793
         with:
           forge-origin: ${{ vars.FORGE_ORIGIN }}
           target-repository: ${{ vars.DELIVERY_REPOSITORY }}
