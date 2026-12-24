@@ -1,0 +1,19 @@
+[settings]
+lockfile = true
+lockfile_platforms = ["linux-x64", "linux-arm64", "macos-arm64", "macos-x64"]
+
+[tools]
+bun = "1.4.3"
+oras = "1.3.4"
+
+[tasks.install]
+run = "bun install --frozen-lockfile"
+
+# CI runs only this task.
+[tasks.check]
+depends = ["install"]
+run = "bun run check"
+
+# The release workflow reads the package names here.
+[tasks.packages]
+run = "bun scripts/packages.ts"
