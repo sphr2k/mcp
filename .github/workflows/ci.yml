@@ -14,7 +14,7 @@ jobs:
       packages: write
       id-token: write
       attestations: read
-    uses: sphr2k/ci/.github/workflows/worker.yml@0187283952e6576010af4ce0dd36ab67c3120070
+    uses: sphr2k/ci/.github/workflows/worker.yml@aa3eb6c75ab09d254c6f8e1d761e0ea5fb4f61fb
     with:
       # Package names come from `mise run packages`.
       adapter: ./scripts/build-oci-packages
@@ -35,7 +35,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: sphr2k/ci/.github/actions/notify-autopilot@0187283952e6576010af4ce0dd36ab67c3120070
+      - uses: sphr2k/ci/.github/actions/notify-autopilot@aa3eb6c75ab09d254c6f8e1d761e0ea5fb4f61fb
         with:
           forge-origin: ${{ vars.FORGE_ORIGIN }}
           target-repository: ${{ vars.DELIVERY_REPOSITORY }}
