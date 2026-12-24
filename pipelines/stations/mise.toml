@@ -1,0 +1,9 @@
+[tools]
+uv = "0.13.13"
+
+# CI runs these two tasks. `build` writes the release files to dist.
+[tasks.check]
+run = "uv run --frozen pytest -q"
+
+[tasks.build]
+run = "uv run --frozen python -m stations --out dist"
