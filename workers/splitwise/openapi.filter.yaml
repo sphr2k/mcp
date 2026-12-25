@@ -1,0 +1,9 @@
+# The read-only operations the MCP server offers, by the names from openapi.overlay.yaml.
+inverseOperationIds:
+  - get_current_user
+  - list_groups
+  - get_group
+  - list_friends
+  - list_expenses
+  - get_expense
+unusedComponents: [schemas, parameters, responses, requestBodies, securitySchemes]

@@ -27,7 +27,10 @@ into an OpenAPI description and generated tools using local overlays.
 The [API description](workers/gmail-filters/openapi.yaml) credits Google
 under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/).
 The DHL Worker uses the [DHL Shipment Tracking API](https://developer.dhl.com/api-reference/shipment-tracking)
-with a local OpenAPI overlay.
+with a local OpenAPI overlay. The Splitwise Worker uses the official
+[Splitwise API description](https://dev.splitwise.com/) with a local overlay and
+filter that keep read-only operations. It signs in with the web session cookie in
+the Worker secret `SPLITWISE_SESSION_COOKIE`.
 
 ## Gmail Desired Rules
 

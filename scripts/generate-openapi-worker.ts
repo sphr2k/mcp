@@ -27,6 +27,8 @@ export type GenerateOptions = {
   envInterface: string;
   /** Module that exports dispatch() and envInterface, as imported from outDir. */
   dispatchModule: string;
+  /** Declare output schemas and refuse responses that do not match them (--output-schema). */
+  outputSchema?: boolean;
   /** Output directory, relative to workerDir. */
   outDir?: string;
 };
@@ -54,6 +56,7 @@ export function generateOpenApiServer(options: GenerateOptions): string {
         "cloudflare-worker",
         "--inbound-auth",
         "bearer",
+        ...(options.outputSchema ? ["--output-schema"] : []),
         ...(options.baseUrl ? ["--base-url", options.baseUrl] : []),
       ],
       { stdio: "inherit" },

@@ -1,0 +1,116 @@
+overlay: 1.0.0
+info: { title: Read-only tools on the Splitwise web session, version: 1.0.0 }
+actions:
+  - target: "$.info.description"
+    remove: true
+  - target: "$.info"
+    update:
+      description: >-
+        Read-only access to the user's Splitwise account. Amounts are decimal strings in the given
+        currency; never add up different currencies. A positive balance means the user is owed
+        money. Find IDs with list_groups and list_friends.
+  # dispatch() signs requests with the web session instead of OAuth or an API key.
+  - target: "$.security"
+    remove: true
+
+  - target: "$.paths['/get_current_user'].get"
+    update: { operationId: get_current_user }
+  - target: "$.paths['/get_groups'].get"
+    update: { operationId: list_groups }
+  - target: "$.paths['/get_group/{id}'].get"
+    update:
+      operationId: get_group
+      summary: Get one group with member balances and who owes whom. Group 0 holds expenses outside of any group.
+  - target: "$.paths['/get_friends'].get"
+    update: { operationId: list_friends }
+  - target: "$.paths['/get_expense/{id}'].get"
+    update: { operationId: get_expense }
+  - target: "$.paths['/get_expenses'].get"
+    update:
+      operationId: list_expenses
+      summary: List or search expenses and payments, without deleted ones
+      description: >-
+        One call reads up to 500 expenses. When next_offset is not null, more may follow, even if
+        expenses is empty. Repeat the call with that offset.
+
+  # The tool's own parameters. src/api.ts translates them.
+  - target: "$.paths['/get_expenses'].get.parameters"
+    remove: true
+  - target: "$.paths['/get_expenses'].get"
+    update:
+      parameters:
+        - name: group_id
+          in: query
+          description: Only expenses in this group. friend_id is then ignored.
+          schema: { type: integer }
+        - name: friend_id
+          in: query
+          description: Only expenses between the user and this friend.
+          schema: { type: integer }
+        - name: dated_after
+          in: query
+          description: First day to include, YYYY-MM-DD (UTC).
+          schema: { type: string, format: date }
+        - name: dated_before
+          in: query
+          description: Last day to include, YYYY-MM-DD (UTC).
+          schema: { type: string, format: date }
+        - name: query
+          in: query
+          description: Text in the description, notes or category, ignoring case and accents.
+          schema: { type: string, minLength: 1, maxLength: 100 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: offset
+          in: query
+          description: next_offset of the previous call.
+          schema: { type: integer, minimum: 0, default: 0 }
+  - target: "$.paths['/get_expenses'].get.responses['200'].content['application/json'].schema"
+    update:
+      required: [expenses, next_offset]
+      properties:
+        next_offset: { type: integer, nullable: true }
+
+  # A response without its content is an error, not an empty result.
+  - target: "$.paths['/get_current_user'].get.responses['200'].content['application/json'].schema"
+    update: { required: [user] }
+  - target: "$.paths['/get_groups'].get.responses['200'].content['application/json'].schema"
+    update: { required: [groups] }
+  - target: "$.paths['/get_group/{id}'].get.responses['200'].content['application/json'].schema"
+    update: { required: [group] }
+  - target: "$.paths['/get_friends'].get.responses['200'].content['application/json'].schema"
+    update: { required: [friends] }
+  - target: "$.paths['/get_expense/{id}'].get.responses['200'].content['application/json'].schema"
+    update: { required: [expense] }
+
+  # Fields the tools leave out: images, settings, reminders, internal IDs and the link that lets anyone join a group.
+  - target: "$.components.schemas[user,User,comment_user].properties[picture,custom_picture]"
+    remove: true
+  - target: "$.components.schemas[current_user,CurrentUser].allOf[*].properties[notifications,notifications_read,notifications_count]"
+    remove: true
+  - target: "$.components.schemas[group,Group].properties[avatar,custom_avatar,cover_photo,invite_link]"
+    remove: true
+  - target: "$.components.schemas.expense.allOf[*].properties[receipt,updated_by,deleted_by,created_by,repeat_interval,email_reminder,email_reminder_in_advance,friendship_id,expense_bundle_id,transaction_confirmed]"
+    remove: true
+  - target: "$.components.schemas.common.properties.repeat_interval"
+    remove: true
+
+  # Splitwise returns null here, which the description does not allow.
+  - target: "$.components.schemas.expense.allOf[1].properties"
+    update:
+      repeat_interval:
+        {
+          type: string,
+          nullable: true,
+          description: "never, weekly, fortnightly, monthly or yearly",
+        }
+      created_by:
+        type: object
+        nullable: true
+        properties:
+          id: { type: integer }
+          first_name: { type: string }
+          last_name: { type: string, nullable: true }
+  - target: "$.components.schemas.comment_user.properties.last_name"
+    update: { nullable: true }
