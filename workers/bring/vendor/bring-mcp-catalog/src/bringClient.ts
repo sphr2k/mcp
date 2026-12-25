@@ -1,4 +1,4 @@
-import Bring from 'bring-shopping';
+import { BringApi } from 'bring-shopping';
 import {
   BRING_API_BASE,
   bringDelete,
@@ -70,7 +70,7 @@ const ICON_MATCH_SCORE = 50;
 const NULL_LOCATION = { accuracy: '0.0', altitude: '0.0', latitude: '0.0', longitude: '0.0' };
 
 export class BringClient {
-  private bring: Bring;
+  private bring: BringApi;
   private isLoggedIn = false;
   private tokenExpiresAt: Date | undefined;
   /**
@@ -89,7 +89,7 @@ export class BringClient {
     if (!email || !password) {
       throw new Error('Missing BRING_EMAIL or BRING_PASSWORD environment variables.');
     }
-    this.bring = new Bring({ mail: email, password });
+    this.bring = new BringApi({ mail: email, password });
   }
 
   private async _login() {
