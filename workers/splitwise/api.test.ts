@@ -129,6 +129,29 @@ test.each(["", "a; other=b", "a\r\nX: y"])("refuses the session value %j", async
   expect(calls).toHaveLength(0);
 });
 
+test("returns expenses without empty or derived fields", async () => {
+  const person = { id: 1, first_name: "Ada", last_name: null };
+  const share = { paid_share: "10.0", owed_share: "5.0" };
+  upstream(
+    list([
+      expense(1, {
+        group_id: null,
+        updated_at: "2026-01-02T00:00:00Z",
+        repayments: [{ from: 2, to: 1, amount: "5.0" }],
+        users: [{ user: person, user_id: 1, net_balance: "5.0", ...share }],
+      }),
+    ]),
+  );
+  const { structuredContent, content } = await call("list_expenses");
+  const { repeat_interval: _, created_by: __, ...rest } = expense(1);
+  const expected = {
+    expenses: [{ ...rest, users: [{ user: { id: 1, first_name: "Ada" }, ...share }] }],
+    next_offset: null,
+  };
+  expect(structuredContent).toEqual(expected);
+  expect(content[0].text).toBe(JSON.stringify(structuredContent));
+});
+
 test("pages through matches without losing or repeating any", async () => {
   const calls = upstream(
     list(

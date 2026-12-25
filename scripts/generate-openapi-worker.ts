@@ -10,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { ADAPTER_SOURCE, routeOutbound, stripPlayground } from "./openapi-adapter.ts";
+import { ADAPTER_SOURCE, compactJson, routeOutbound, stripPlayground } from "./openapi-adapter.ts";
 
 const repository = join(import.meta.dir, "..");
 
@@ -67,7 +67,7 @@ export function generateOpenApiServer(options: GenerateOptions): string {
       let source =
         file === "adapter.ts" ? ADAPTER_SOURCE : readFileSync(join(output, "src", file), "utf8");
       if (file === "index.ts")
-        source = routeOutbound(stripPlayground(source), envInterface, dispatchModule);
+        source = routeOutbound(compactJson(stripPlayground(source)), envInterface, dispatchModule);
       writeFileSync(join(generated, file), source);
     }
     rmSync(join(generated, "playground.ts"), { force: true });
