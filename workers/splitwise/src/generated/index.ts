@@ -18,7 +18,7 @@ const SERVER_NAME = "splitwise";
 const SERVER_VERSION = "1.0.0";
 /** Instructions sent to clients, from the OpenAPI info.description. */
 const SERVER_INSTRUCTIONS =
-  "Read-only access to the user's Splitwise account. Amounts are decimal strings in the given currency; never add up different currencies. A positive balance means the user is owed money. Find IDs with list_groups and list_friends.";
+  "Read-only access to the user's Splitwise account. Amounts are decimal strings in the given currency; never add up different currencies. A positive balance means the user is owed money. Find IDs with list_groups and list_friends. Fields without a value are left out.";
 const MCP_ROUTE = "/mcp";
 
 export interface Env extends SplitwiseEnv {
@@ -511,7 +511,7 @@ ${pretty}`,
 
 function safePrettyJson(text: string): string {
   try {
-    return JSON.stringify(JSON.parse(text), null, 2);
+    return JSON.stringify(JSON.parse(text));
   } catch {
     return text;
   }

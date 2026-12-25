@@ -8,7 +8,7 @@ actions:
       description: >-
         Read-only access to the user's Splitwise account. Amounts are decimal strings in the given
         currency; never add up different currencies. A positive balance means the user is owed
-        money. Find IDs with list_groups and list_friends.
+        money. Find IDs with list_groups and list_friends. Fields without a value are left out.
   # dispatch() signs requests with the web session instead of OAuth or an API key.
   - target: "$.security"
     remove: true
@@ -84,14 +84,17 @@ actions:
   - target: "$.paths['/get_expense/{id}'].get.responses['200'].content['application/json'].schema"
     update: { required: [expense] }
 
-  # Fields the tools leave out: images, settings, reminders, internal IDs and the link that lets anyone join a group.
+  # Fields the tools leave out: images, settings, reminders, internal IDs, the link that lets anyone join a
+  # group, and in expenses what repeats other fields or follows from them.
   - target: "$.components.schemas[user,User,comment_user].properties[picture,custom_picture]"
     remove: true
   - target: "$.components.schemas[current_user,CurrentUser].allOf[*].properties[notifications,notifications_read,notifications_count]"
     remove: true
   - target: "$.components.schemas[group,Group].properties[avatar,custom_avatar,cover_photo,invite_link]"
     remove: true
-  - target: "$.components.schemas.expense.allOf[*].properties[receipt,updated_by,deleted_by,created_by,repeat_interval,email_reminder,email_reminder_in_advance,friendship_id,expense_bundle_id,transaction_confirmed]"
+  - target: "$.components.schemas.expense.allOf[*].properties[receipt,repayments,next_repeat,created_at,updated_at,updated_by,deleted_by,created_by,repeat_interval,email_reminder,email_reminder_in_advance,friendship_id,expense_bundle_id,transaction_confirmed]"
+    remove: true
+  - target: "$.components.schemas.share.properties[user_id,net_balance]"
     remove: true
   - target: "$.components.schemas.common.properties.repeat_interval"
     remove: true

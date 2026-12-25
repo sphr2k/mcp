@@ -432,11 +432,6 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
                     type: "boolean",
                     description: "Whether the expense recurs automatically",
                   },
-                  next_repeat: {
-                    type: ["string", "null"],
-                    description:
-                      "The date of the next occurrence of a recurring expense. Only applicable if the expense recurs.",
-                  },
                   details: { type: ["string", "null"], description: 'Also known as "notes."' },
                   comments_count: { type: "integer" },
                   payment: {
@@ -445,43 +440,12 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
                   },
                   cost: { type: "string", examples: ["25.0"] },
                   currency_code: { type: "string", examples: ["USD"] },
-                  repayments: {
-                    type: "array",
-                    items: {
-                      type: "object",
-                      properties: {
-                        from: {
-                          type: "integer",
-                          description: "ID of the owing user",
-                          examples: [6788709],
-                        },
-                        to: {
-                          type: "integer",
-                          description: "ID of the owed user",
-                          examples: [270896089],
-                        },
-                        amount: { type: "string", examples: ["25.0"] },
-                      },
-                    },
-                  },
                   date: {
                     type: "string",
                     format: "date-time",
                     description:
                       "The date and time the expense took place. May differ from `created_at`",
                     examples: ["2012-05-02T13:00:00Z"],
-                  },
-                  created_at: {
-                    type: "string",
-                    format: "date-time",
-                    description: "The date and time the expense was created on Splitwise",
-                    examples: ["2012-07-27T06:17:09Z"],
-                  },
-                  updated_at: {
-                    type: "string",
-                    description: "The last time the expense was updated.",
-                    format: "date-time",
-                    examples: ["2012-12-23T05:47:02Z"],
                   },
                   deleted_at: {
                     type: ["string", "null"],
@@ -513,10 +477,8 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
                             last_name: { type: ["string", "null"], examples: ["Doe"] },
                           },
                         },
-                        user_id: { type: "integer", examples: [491923] },
                         paid_share: { type: "string", examples: ["8.99"] },
                         owed_share: { type: "string", examples: ["4.5"] },
-                        net_balance: { type: "string", examples: ["4.49"] },
                       },
                     },
                   },
@@ -687,11 +649,6 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
                       type: "boolean",
                       description: "Whether the expense recurs automatically",
                     },
-                    next_repeat: {
-                      type: ["string", "null"],
-                      description:
-                        "The date of the next occurrence of a recurring expense. Only applicable if the expense recurs.",
-                    },
                     details: { type: ["string", "null"], description: 'Also known as "notes."' },
                     comments_count: { type: "integer" },
                     payment: {
@@ -700,43 +657,12 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
                     },
                     cost: { type: "string", examples: ["25.0"] },
                     currency_code: { type: "string", examples: ["USD"] },
-                    repayments: {
-                      type: "array",
-                      items: {
-                        type: "object",
-                        properties: {
-                          from: {
-                            type: "integer",
-                            description: "ID of the owing user",
-                            examples: [6788709],
-                          },
-                          to: {
-                            type: "integer",
-                            description: "ID of the owed user",
-                            examples: [270896089],
-                          },
-                          amount: { type: "string", examples: ["25.0"] },
-                        },
-                      },
-                    },
                     date: {
                       type: "string",
                       format: "date-time",
                       description:
                         "The date and time the expense took place. May differ from `created_at`",
                       examples: ["2012-05-02T13:00:00Z"],
-                    },
-                    created_at: {
-                      type: "string",
-                      format: "date-time",
-                      description: "The date and time the expense was created on Splitwise",
-                      examples: ["2012-07-27T06:17:09Z"],
-                    },
-                    updated_at: {
-                      type: "string",
-                      description: "The last time the expense was updated.",
-                      format: "date-time",
-                      examples: ["2012-12-23T05:47:02Z"],
                     },
                     deleted_at: {
                       type: ["string", "null"],
@@ -768,10 +694,8 @@ export const toolDefinitionMap: Map<string, McpToolDefinition> = new Map([
                               last_name: { type: ["string", "null"], examples: ["Doe"] },
                             },
                           },
-                          user_id: { type: "integer", examples: [491923] },
                           paid_share: { type: "string", examples: ["8.99"] },
                           owed_share: { type: "string", examples: ["4.5"] },
-                          net_balance: { type: "string", examples: ["4.49"] },
                         },
                       },
                     },

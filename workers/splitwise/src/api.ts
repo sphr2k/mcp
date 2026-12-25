@@ -162,7 +162,10 @@ async function listExpenses(session: Session, params: URLSearchParams) {
 
 type Schema = { properties?: Record<string, Schema>; items?: Schema; allOf?: Schema[] };
 
-/** Keeps only the fields the output schema declares. The generated server validates them. */
+/**
+ * Keeps only the fields the output schema declares and that have a value. next_offset
+ * stays: its null marks the end of the list. The generated server validates the result.
+ */
 function pick(value: unknown, schema: Schema): unknown {
   const parts = (part: Schema): Schema[] => [part, ...(part.allOf ?? []).flatMap(parts)];
   if (Array.isArray(value)) {
@@ -173,7 +176,9 @@ function pick(value: unknown, schema: Schema): unknown {
   const properties = Object.assign({}, ...parts(schema).map((part) => part.properties));
   return Object.fromEntries(
     Object.entries(value).flatMap(([key, item]) =>
-      Object.hasOwn(properties, key) ? [[key, pick(item, properties[key])]] : [],
+      Object.hasOwn(properties, key) && (item !== null || key === "next_offset")
+        ? [[key, pick(item, properties[key])]]
+        : [],
     ),
   );
 }

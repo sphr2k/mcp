@@ -55,6 +55,13 @@ export function stripPlayground(source: string): string {
   return source.replace(PLAYGROUND_IMPORT, "").replace(PLAYGROUND_ROUTE, "");
 }
 
+/** Returns JSON text without indentation: a client may read it next to structuredContent. */
+export function compactJson(source: string): string {
+  const pretty = "JSON.stringify(JSON.parse(text), null, 2)";
+  if (source.split(pretty).length !== 2) throw new Error("Generator JSON output changed");
+  return source.replace(pretty, "JSON.stringify(JSON.parse(text))");
+}
+
 /** Replaces the generated outbound `fetch` with the Worker's `dispatch()`. */
 export function routeOutbound(source: string, envInterface: string, dispatchModule: string) {
   const outbound = "const response = await fetch(url.toString(), {";
