@@ -64,6 +64,7 @@ test.each([
   "nextbike/src/index",
   "offers/src/index",
   "pocket-casts/src/worker",
+  "splitwise/src/index",
   "yt-dlp/src/worker",
 ])("%s refuses requests without Access context", async (entrypoint) => {
   const { default: worker } = await import(`../workers/${entrypoint}`);
