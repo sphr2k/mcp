@@ -2,7 +2,7 @@
 name = "mcp-stations-pipeline"
 version = "0.1.0"
 requires-python = "==3.15.*"
-dependencies = ["dbt-duckdb==1.12.0", "dlt[duckdb]==1.33.0"]
+dependencies = ["dbt-duckdb==1.12.0", "dlt[duckdb]==1.34.0"]
 
 [dependency-groups]
 dev = ["pytest==9.2.0"]
