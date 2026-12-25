@@ -13,12 +13,12 @@
     "geo:maybe-update": "bun scripts/geo.ts"
   },
   "devDependencies": {
-    "@types/bun": "1.3.14",
-    "@types/node": "26.6.6",
+    "@types/bun": "1.5.0",
+    "@types/node": "26.6.12",
     "cf": "1.4.0",
     "openapi-mcp-generator": "5.0.1",
     "typescript": "6.0.3",
-    "vite-plus": "1.4.0"
+    "vite-plus": "1.11.1"
   },
-  "packageManager": "bun@1.4.3"
+  "packageManager": "bun@1.5.0"
 }
