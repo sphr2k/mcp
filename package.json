@@ -17,7 +17,7 @@
     "@types/node": "26.6.12",
     "cf": "1.4.0",
     "openapi-mcp-generator": "5.0.1",
-    "typescript": "6.0.3",
+    "typescript": "7.1.2",
     "vite-plus": "1.11.1"
   },
   "packageManager": "bun@1.5.0"
