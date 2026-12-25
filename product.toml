@@ -1,0 +1,10 @@
+shipped = ["workers"]
+
+[image]
+name = "yt-dlp-image"
+bake-file = "workers/yt-dlp/docker-bake.hcl"
+smoke = ["python3", "/app/smoke.py"]
+
+[[data]]
+name = "stations-index"
+directory = "pipelines/stations"
