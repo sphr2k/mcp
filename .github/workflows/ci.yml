@@ -1,21 +1,19 @@
 name: CI
 on:
   pull_request:
+    # The title sets the version.
     types: [opened, synchronize, reopened, edited]
   push:
     branches: [main]
+  # Rebuilds the station index.
+  schedule:
+    - cron: "17 2 * * 1"
+  workflow_dispatch:
 permissions:
   contents: write
   packages: write
   id-token: write
   attestations: read
 jobs:
-  worker:
-    uses: sphr2k/ci/.github/workflows/worker.yml@52bb6d9b6a27a3be884b33e2c04a8e3d89925bfc
-    with:
-      image: yt-dlp-image
-      image-bake-file: workers/yt-dlp/docker-bake.hcl
-      image-smoke-entrypoint: python3
-      image-smoke-argument: /app/smoke.py
-      # Skills are Markdown files.
-      shipped-paths: '["workers", ":(exclude,glob)**/*.test.ts"]'
+  ci:
+    uses: sphr2k/ci/.github/workflows/product.yml@main
