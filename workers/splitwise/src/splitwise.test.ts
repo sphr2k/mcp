@@ -105,11 +105,17 @@ test.each([
 
 test("pages through matches without losing or repeating any", async () => {
   const all = Array.from({ length: 230 }, (_, i) =>
-    expense(i, i % 50 === 0 ? { description: "Café" } : i === 51 ? { deleted_at: "x" } : {}),
+    expense(i, i % 50 === 0 ? { description: "Café" } : {}),
   );
   const calls = upstream(list(all));
   const client = new SplitwiseClient(session);
-  const search = { query: "CAFE", group_id: 7, dated_after: "2026-01-01", limit: 2 };
+  const search = {
+    query: "CAFE",
+    group_id: 7,
+    dated_after: "2026-01-01",
+    dated_before: "2026-12-31",
+    limit: 2,
+  };
   const seen: number[] = [];
   let offset: number | null = 0;
   while (offset !== null) {
@@ -118,9 +124,9 @@ test("pages through matches without losing or repeating any", async () => {
     offset = result.next_offset;
   }
   expect(seen).toEqual([0, 50, 100, 150, 200]);
-  expect(calls[1]!.url.search).toBe("?group_id=7&dated_after=2026-01-01&limit=100&offset=0");
-  const deleted = await client.expenses({ query: "expense 51", limit: 5, offset: 0 });
-  expect(deleted).toEqual({ expenses: [], next_offset: null });
+  expect(calls[1]!.url.search).toBe(
+    "?visible=true&order=date&group_id=7&dated_after=2026-01-01&dated_before=2027-01-01&limit=100&offset=0",
+  );
 });
 
 test("one search reads at most 500 expenses", async () => {

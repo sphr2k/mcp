@@ -21,7 +21,8 @@ const expired = () =>
     "Splitwise rejected the session. Renew SPLITWISE_SESSION_COOKIE from a logged-in browser.",
   );
 
-// Response fields follow https://github.com/splitwise/api-docs (schemas/). Zod drops all
+// Response fields follow https://github.com/splitwise/api-docs (schemas/), confirmed against
+// the web session. Zod drops all
 // other fields, so invite links, notification settings and the like never reach a tool result.
 const id = z.number().int();
 const user = z.object({
@@ -210,33 +211,35 @@ export class SplitwiseClient {
   expense = async (expenseId: number) => (await this.#api("get_expense", expenseId)).expense;
 
   /**
-   * Splitwise filters by group and date. The text search and the removal of deleted
-   * expenses happen here, so offsets count upstream expenses, not results.
+   * The web application requests get_expenses?visible=true&order=date, which leaves out
+   * deleted expenses. Splitwise has no text search: that filter runs here, so offsets
+   * count upstream expenses, not results.
    */
-  async expenses({ query, limit, offset, ...filter }: ExpenseSearch) {
+  async expenses({ query, limit, offset, group_id, dated_after, dated_before }: ExpenseSearch) {
     const needle = fold(query ?? "");
-    const upstream = Object.fromEntries(
-      Object.entries(filter).flatMap(([key, value]) =>
-        value === undefined ? [] : [[key, String(value)]],
-      ),
-    );
+    const filter: Record<string, string> = { visible: "true", order: "date" };
+    if (group_id !== undefined) filter.group_id = String(group_id);
+    if (dated_after) filter.dated_after = dated_after;
+    // Splitwise excludes the day given as dated_before.
+    if (dated_before)
+      filter.dated_before = new Date(Date.parse(dated_before) + 86_400_000)
+        .toISOString()
+        .slice(0, 10);
     const results: Expense[] = [];
     const end = offset + scanLimit;
     let position = offset;
     while (position < end) {
       const size = Math.min(pageSize, end - position);
       const { expenses } = await this.#api("get_expenses", undefined, {
-        ...upstream,
+        ...filter,
         limit: String(size),
         offset: String(position),
       });
       for (const item of expenses) {
         // Stop in front of the first match that no longer fits: next_offset points at it.
-        const matches =
-          !item.deleted_at &&
-          [item.description, item.details, item.category?.name].some((text) =>
-            fold(text ?? "").includes(needle),
-          );
+        const matches = [item.description, item.details, item.category?.name].some((text) =>
+          fold(text ?? "").includes(needle),
+        );
         if (matches && results.length === limit)
           return { expenses: results, next_offset: position };
         if (matches) results.push(item);

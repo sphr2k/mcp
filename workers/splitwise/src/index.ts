@@ -82,8 +82,8 @@ function createServer(client: SplitwiseClient) {
       description: `List or search expenses and payments, without deleted ones. query matches description, notes and category, ignoring case and accents. One call reads up to ${scanLimit} expenses. When next_offset is not null, more may follow, even if expenses is empty: repeat the call with that offset.`,
       inputSchema: z.object({
         group_id: id.optional(),
-        dated_after: date.optional().describe("Earliest expense date, YYYY-MM-DD."),
-        dated_before: date.optional().describe("Latest expense date, YYYY-MM-DD."),
+        dated_after: date.optional().describe("First day to include, YYYY-MM-DD (UTC)."),
+        dated_before: date.optional().describe("Last day to include, YYYY-MM-DD (UTC)."),
         query: z.string().trim().min(1).max(100).optional(),
         limit: z.number().int().min(1).max(100).default(20),
         offset: z.number().int().min(0).default(0).describe("next_offset of the previous call."),
