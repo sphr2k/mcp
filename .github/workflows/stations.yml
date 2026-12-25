@@ -15,7 +15,7 @@ permissions:
   attestations: read
 jobs:
   stations:
-    uses: sphr2k/ci/.github/workflows/data.yml@52bb6d9b6a27a3be884b33e2c04a8e3d89925bfc
+    uses: sphr2k/ci/.github/workflows/data.yml@a92e01cea74f98789f4cb2b07950fac9fbfe1d66
     with:
       name: stations-index
       directory: pipelines/stations

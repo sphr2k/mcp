@@ -11,7 +11,7 @@ permissions:
   attestations: read
 jobs:
   worker:
-    uses: sphr2k/ci/.github/workflows/worker.yml@52bb6d9b6a27a3be884b33e2c04a8e3d89925bfc
+    uses: sphr2k/ci/.github/workflows/worker.yml@a92e01cea74f98789f4cb2b07950fac9fbfe1d66
     with:
       image: yt-dlp-image
       image-bake-file: workers/yt-dlp/docker-bake.hcl

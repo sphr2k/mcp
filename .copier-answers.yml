@@ -1,6 +1,6 @@
-_commit: mise-oci/v1.0.0-145-g52bb6d9
+_commit: mise-oci/v1.0.0-150-ga92e01c
 _src_path: gh:sphr2k/ci
-ci_ref: 52bb6d9b6a27a3be884b33e2c04a8e3d89925bfc
+ci_ref: a92e01cea74f98789f4cb2b07950fac9fbfe1d66
 image: yt-dlp-image
 image_bake_file: workers/yt-dlp/docker-bake.hcl
 image_smoke_argument: /app/smoke.py
