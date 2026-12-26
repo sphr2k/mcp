@@ -56,7 +56,7 @@ describe("Cloudflare Access is the sole upstream MCP ingress authority", () => {
 });
 
 // An Access application covers these Workers. Each one also refuses a request without its context.
-mock.module("cloudflare:workers", () => ({ DurableObject: class {} }));
+mock.module("cloudflare:workers", () => ({ DurableObject: class {}, WorkerEntrypoint: class {} }));
 test.each([
   "bring/src/index",
   "dhl/src/gateway",
