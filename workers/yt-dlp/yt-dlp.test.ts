@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import { forwardToResolver } from "./src/container";
 import type { Env } from "./src/env";
-import { pickMediaPlan, type ResolvedInfo } from "./src/formats";
+import { pickFrameSource, pickMediaPlan, type ResolvedInfo } from "./src/formats";
+import type { FramesRequest } from "./src/frames";
 import { handleMediaRequest, rewriteM3u8 } from "./src/media";
 import { createServer } from "./src/server";
 import { isSafeUpstreamUrl, newExpiry, signResourceUrl, verifyResourceToken } from "./src/signing";
@@ -384,6 +385,7 @@ describe("media routing", () => {
         return X_FIXTURE;
       });
       expect(Object.keys(t).sort()).toEqual([
+        "media_get_frames",
         "media_get_info",
         "media_get_stream",
         "media_get_transcript",
@@ -479,4 +481,119 @@ test("YouTube audio prefers the high audio-only HLS track over direct M4A", () =
     expect(plan.isAudioOnly).toBe(true);
     expect(plan.track.formatId).toBe("234");
   }
+});
+
+describe("MCP tool media_get_frames", () => {
+  const url = "https://x.com/ozzy0123pi/status/2134228529600462868";
+  function setup(resolve = async () => X_FIXTURE, missingSec: number[] = []) {
+    const calls: FramesRequest[] = [];
+    const server = createServer(TEST_ENV, resolve, async (request) => {
+      calls.push(request);
+      return {
+        durationSec: 491.287,
+        frames: [1.5, 3].map((timestampSec) => ({
+          timestampSec,
+          width: 640,
+          height: 360,
+          jpeg: btoa("jpeg " + timestampSec),
+        })),
+        missingSec,
+      };
+    });
+    const tool = (server as unknown as { _registeredTools: Record<string, any> })._registeredTools
+      .media_get_frames;
+    return { calls, tool };
+  }
+
+  test("returns ordered image links that work until they expire", async () => {
+    const { calls, tool } = setup();
+    const result = await tool.handler({ url, timestamps: [3, 1.5], max_height: 480 });
+    const { frames, expiresAt } = result.structuredContent;
+    expect(result.structuredContent.missingSec).toBeUndefined();
+    expect(calls).toEqual([
+      {
+        url: "https://video.twimg.com/amplify_video/1/vid/avc1/640x360/mid.mp4",
+        headers: { "User-Agent": "Mozilla/5.0" },
+        hls: false,
+        maxHeight: 480,
+        timestamps: [3, 1.5],
+      },
+    ]);
+    expect(frames.map((f: { timestampSec: number }) => f.timestampSec)).toEqual([1.5, 3]);
+    expect(frames[0]).toMatchObject({ width: 640, height: 360 });
+    expect(Date.parse(expiresAt)).toBeGreaterThan(Date.now());
+    expect(JSON.stringify(result)).not.toContain("twimg");
+    expect(JSON.stringify(result)).not.toContain(btoa("jpeg 3"));
+
+    const { imageUrl } = frames[1];
+    expect(imageUrl).toMatch(/\/s\/[a-f0-9]{32}$/);
+    const image = await handleMediaRequest(new Request(imageUrl), TEST_ENV);
+    expect(image.headers.get("Content-Type")).toBe("image/jpeg");
+    expect(await image.text()).toBe("jpeg 3");
+
+    // KV can still return a record after its expiry.
+    const key = imageUrl.split("/").pop();
+    const stream = await signResourceUrl(TEST_ENV, "frame.jpg", { id: key }, 1);
+    links.set(key, JSON.stringify({ stream, jpeg: btoa("jpeg") }));
+    expect((await handleMediaRequest(new Request(imageUrl), TEST_ENV)).status).toBe(403);
+    links.delete(key);
+    expect((await handleMediaRequest(new Request(imageUrl), TEST_ENV)).status).toBe(404);
+  });
+
+  test("samples an interval and rejects bad input before resolving", async () => {
+    const { calls, tool } = setup();
+    await tool.handler({ url, start: 10, end: 20, max_height: 480 });
+    expect(calls[0]).toMatchObject({ count: 6, start: 10, end: 20 });
+
+    const both = await tool.handler({ url, timestamps: [1], start: 0, max_height: 480 });
+    expect(both.content[0].text).toContain("either timestamps or count");
+    const reversed = await tool.handler({ url, start: 5, end: 5, max_height: 480 });
+    expect(reversed.content[0].text).toContain("start must be before end");
+    expect(calls).toHaveLength(1);
+
+    const accepts = (input: object) => tool.inputSchema.safeParse({ url, ...input }).success;
+    expect(accepts({ timestamps: [0, 0, 5.5] })).toBe(true);
+    for (const input of [
+      { timestamps: [] },
+      { timestamps: [-1] },
+      { timestamps: Array(13).fill(1) },
+      { count: 13 },
+      { max_height: 1080 },
+      { url: "http://127.0.0.1/video.mp4" },
+    ])
+      expect(accepts(input)).toBe(false);
+  });
+
+  test("passes on what is missing and why a source cannot be read", async () => {
+    const partial = await setup(undefined, [7]).tool.handler({ url, max_height: 480 });
+    expect(partial.structuredContent.missingSec).toEqual([7]);
+    const { tool } = setup(async () => ({
+      ...X_FIXTURE,
+      formats: X_FIXTURE.formats.filter((f) => f.vcodec === "none"),
+    }));
+    const result = await tool.handler({ url, max_height: 480 });
+    expect(result.isError).toBe(true);
+    expect(result.content[0].text).toContain("only audio");
+  });
+
+  test("prefers H.264 in HLS and the smallest video when all are too high", () => {
+    const hls = (height: number, vcodec: string) => ({
+      protocol: "m3u8_native",
+      height,
+      vcodec,
+      url: `https://example.com/${height}-${vcodec}.m3u8`,
+    });
+    const info = {
+      ...X_FIXTURE,
+      formats: [
+        ...X_FIXTURE.formats,
+        ...[568, 852].flatMap((height) => [hls(height, "vp9"), hls(height, "avc1.4d401e")]),
+      ],
+    };
+    expect(pickFrameSource(info, 720)).toMatchObject({
+      url: "https://example.com/568-avc1.4d401e.m3u8",
+      hls: true,
+    });
+    expect(pickFrameSource(info, 480).url).toBe("https://example.com/568-avc1.4d401e.m3u8");
+  });
 });

@@ -8,6 +8,7 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 WORKDIR /app
 COPY container/server.py /app/server.py
+COPY container/frames.py /app/frames.py
 COPY container/smoke.py /app/smoke.py
 
 EXPOSE 8080

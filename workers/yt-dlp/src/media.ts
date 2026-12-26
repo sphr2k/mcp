@@ -133,14 +133,18 @@ export async function handleMediaRequest(
   if (request.method !== "GET" && request.method !== "HEAD")
     return reply(405, "method_not_allowed");
   let url = new URL(request.url);
+  let jpeg: string | undefined;
   const short = /^\/(s|p)\/([a-f0-9]{32})$/.exec(url.pathname);
   if (short) {
     const raw = await env.MEDIA_LINKS?.get(short[2]);
     if (!raw) return reply(404, "link_not_found");
-    const links = JSON.parse(raw) as { stream: string; player: string };
+    const links = JSON.parse(raw) as { stream: string; player?: string; jpeg?: string };
+    const target = short[1] === "s" ? links.stream : links.player;
+    if (!target) return reply(404, "link_not_found");
+    jpeg = links.jpeg;
     // Resolve internally so the browser never follows a redirect to the long URL.
     // The usual HMAC and expiry checks also cover stale KV reads.
-    url = new URL(short[1] === "s" ? links.stream : links.player);
+    url = new URL(target);
   }
   if (!url.pathname.startsWith("/m/")) return reply(404, "not_found");
   const resource = url.pathname.slice(3);
@@ -152,6 +156,20 @@ export async function handleMediaRequest(
     ...env,
     YTDLP_MEDIA_BASE_URL: env.YTDLP_MEDIA_BASE_URL || url.origin,
   };
+
+  if (resource === "frame.jpg") {
+    if (!(await verifyResourceToken(env.YTDLP_STREAM_SECRET, resource, token, exp, sig)))
+      return reply(403, "invalid_signature");
+    if (!jpeg) return reply(404, "not_found");
+    const image = Uint8Array.from(atob(jpeg), (char) => char.charCodeAt(0));
+    return new Response(request.method === "HEAD" ? null : image, {
+      headers: {
+        ...baseHeaders,
+        "Content-Type": "image/jpeg",
+        "Content-Length": String(image.length),
+      },
+    });
+  }
 
   if (resource === "stream" || resource === "track" || resource === "hls-seg") {
     const payload = await verifyResourceToken<StreamPayload>(
