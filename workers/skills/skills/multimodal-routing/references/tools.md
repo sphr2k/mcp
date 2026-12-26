@@ -19,9 +19,9 @@ Observed board fields: `departLocal`, `arriveLocal`, `lines`, `changes`, `option
 
 ## Nextbike / Welo
 
-- `welo_list_networks({query})`: network discovery. Empty name search can occur even for a functioning known network.
-- `welo_find_nearby_bikes({latitude, longitude, city_id, radius_m: 500, limit: 20})`: coordinates first, then search. Known city IDs: Bonn/Rhein-Sieg Welo = 1170; Cologne KVB-Rad = 14. Default standard bikes only; use e-bike/cargo flags only if desired. Known limits: radius 1–5000 m, limit 1–20.
-- `welo_find_bike({bike_number, city_id})`: lookup by printed ID.
+- `nextbike_list_networks({query})`: network discovery. Empty name search can occur even for a functioning known network.
+- `nextbike_find_nearby_bikes({latitude, longitude, city_id, radius_m: 500, limit: 20})`: coordinates first, then search. Known city IDs: Bonn/Rhein-Sieg Welo = 1170; Cologne KVB-Rad = 14. Default standard bikes only; use e-bike/cargo flags only if desired. Known limits: radius 1–5000 m, limit 1–20.
+- `nextbike_find_bike({bike_number, city_id})`: lookup by printed ID.
 
 Observed response: `structuredContent.fetchedAt`, `structuredContent.results[]` (or equivalent parsed content), `kind`, `latitude`, `longitude`, `bikesAvailable`, `bikeNumbers`, `distanceMeters`, `nextbikeUrl`, `mapUrl`. Distances are straight-line. Count bikes, not markers; a station with five bikes is one marker and five bikes. If results hit the limit, describe counts as lower bounds. Inspect actual timestamps and use local timezone in output. The observed interface has no dedicated return-zone lookup; do not assume one exists. If no authoritative return location can be established, retain conditional status and a fallback.
 
