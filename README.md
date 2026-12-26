@@ -37,6 +37,17 @@ The Mediathek Worker searches the film list of the
 [MediathekViewWeb](https://github.com/mediathekview/mediathekviewweb). Its
 OpenAPI description is written in this repository.
 
+## Media egress
+
+Everything the Media server fetches goes through the home egress proxy: lookups,
+captions, streams and frames. YouTube often blocks Cloudflare addresses, and it
+refuses its media URLs to any address other than the one that asked for them. There
+is no fallback.
+
+yt-dlp and the frame reader in the container use the proxy through stunnel. The
+Workers present the same client certificate through the `EGRESS` binding, so a
+stream does not wake the container.
+
 ## Video frames
 
 `media_get_frames` lets a client look at a public video, also without captions:
@@ -55,9 +66,8 @@ A call returns up to 12 frames of up to 2160 pixels in height (720 by default)
 and 1 MiB each. Landscape frames can reach 3840 pixels in width. Resolution
 also depends on the available source formats. Reading them stops after 55 seconds.
 Live and encrypted streams are not supported.
-The container loads only the needed parts of the video. They go through the home
-egress proxy like the lookup of the URL, because YouTube refuses its media URLs to
-any other address. The images are stored in `MEDIA_LINKS`.
+The container loads only the needed parts of the video. The images are stored in
+`MEDIA_LINKS`.
 
 Measured in the local image with 0.4 CPU and 256 MiB, including the lookup of the
 URL:

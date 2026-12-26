@@ -1,6 +1,7 @@
 import { registerDetails } from "./details";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
+import { egressFetch } from "./egress";
 import type { Env } from "./env";
 import { registerFrames, type FramesResult, type ReadFramesFn } from "./frames";
 import { pickMediaPlan, type ContainerPref, type MediaMode, type ResolvedInfo } from "./formats";
@@ -72,7 +73,7 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn, readFrames
   const resolver: ResolveMediaFn =
     resolveMedia ?? ((url) => resolveViaContainer(env.YTDLP_CONTAINER, url));
 
-  registerDetails(server, resolver);
+  registerDetails(server, resolver, egressFetch(env));
   registerFrames(
     server,
     env,
