@@ -23,7 +23,7 @@ Inspect available tools and schemas rather than assuming a namespace or paramete
 | ------------------ | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
 | German railway     | `imtakt_find`, `imtakt_plan`, `imtakt_show`, `imtakt_status`, `imtakt_follow` | Stations, schedules, live times, cancellations, platforms, transfer and historical arrival distributions |
 | Geographic routing | `google_maps_search_places`, `google_maps_compute_routes`                     | Geocoding, actual walking/cycling/driving routes and travel durations; local transit when necessary      |
-| Bikesharing        | `welo_list_networks`, `welo_find_nearby_bikes`, `welo_find_bike`              | Live bikes, station inventory, coordinates, bike IDs and deep links                                      |
+| Bikesharing        | `nextbike_list_networks`, `nextbike_find_nearby_bikes`, `nextbike_find_bike`  | Live bikes, station inventory, coordinates, bike IDs and deep links                                      |
 
 Tools may be prefixed by the MCP gateway. Read returned timestamps, field semantics and units. See [references/tools.md](references/tools.md) for known interfaces and caveats if needed. Prefer specialist tools to generic searches; use verified alternatives if unavailable and explain degradation. An enabled MCP server does not establish that its tools are callable. Empty or failed discovery does not prove that no bikes or trains exist.
 
