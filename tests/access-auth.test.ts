@@ -61,6 +61,7 @@ test.each([
   "bring/src/index",
   "dhl/src/gateway",
   "imtakt-plus/src/index",
+  "mediathek/src/index",
   "nextbike/src/index",
   "offers/src/index",
   "pocket-casts/src/worker",
