@@ -24,11 +24,11 @@ ALLOWED_HEADERS = {
 }
 
 
-EGRESS_PROXY = "http://127.0.0.1:3128"
-
-
 def start_egress():
-    """Tunnel yt-dlp through the mTLS egress proxy. yt-dlp cannot present a client certificate to a proxy itself."""
+    """Tunnel yt-dlp and frames.py through the mTLS egress proxy. They cannot present a client certificate themselves.
+
+    Both must use the same address, because YouTube refuses its media URLs to any other than the one that asked for them.
+    """
     host = os.environ.get("YTDLP_EGRESS_HOST")
     if not host:
         return None
@@ -51,6 +51,7 @@ verifyChain = yes
 CAfile = /etc/ssl/certs/ca-certificates.crt
 cert = {pem}
 """)
+    os.environ["http_proxy"] = os.environ["https_proxy"] = "http://127.0.0.1:3128"
     return subprocess.Popen(["stunnel", conf])
 
 
@@ -110,9 +111,8 @@ def caption_tracks(data):
 
 
 def resolve_url(url: str):
-    proxy = ["--proxy", EGRESS_PROXY] if os.environ.get("YTDLP_EGRESS_HOST") else []
     proc = subprocess.run(
-        ["yt-dlp", *proxy, "--no-playlist", "--no-warnings", "-J", "--socket-timeout", "15", "--", url],
+        ["yt-dlp", "--no-playlist", "--no-warnings", "-J", "--socket-timeout", "15", "--", url],
         capture_output=True,
         text=True,
         timeout=RESOLVE_TIMEOUT_S,
@@ -141,7 +141,6 @@ def resolve_url(url: str):
 
 
 def read_frames(request: dict):
-    """Media comes straight from the source, never through the egress proxy."""
     if not FRAMES_LOCK.acquire(timeout=FRAMES_TIMEOUT_S):
         raise RuntimeError("Another video is being read. Try again in a minute.")
     try:

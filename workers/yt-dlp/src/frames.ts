@@ -50,7 +50,7 @@ export function registerFrames(
     "media_get_frames",
     {
       description:
-        "Look at a public video, also without captions: returns JPEG links of still frames in time order. Pass either timestamps, or count with an optional start and end to sample an interval evenly. Fetch each imageUrl to see the frame. Request the times in missingSec again if you need them. YouTube takes about 30 seconds.",
+        "Look at a public video, also without captions: returns JPEG links of still frames in time order. Pass either timestamps, or count with an optional start and end to sample an interval evenly. Fetch each imageUrl to see the frame. Request the times in missingSec again if you need them.",
       inputSchema: z.object({
         url: z.string().trim().max(2000).refine(isSafeUpstreamUrl, "Use a public http(s) URL."),
         timestamps: z
