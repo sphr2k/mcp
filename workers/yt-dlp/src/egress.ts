@@ -19,7 +19,8 @@ export function egressFetch({ EGRESS, YTDLP_EGRESS_HOST }: Env): typeof fetch {
       headers.set("X-Egress-Host", target.host);
       const response = await EGRESS.fetch(
         `https://${YTDLP_EGRESS_HOST}${target.pathname}${target.search}`,
-        { ...init, headers, redirect: "manual" },
+        // Cloudflare's cache would drop Range and mix up targets, because its key has no X-Egress-Host.
+        { ...init, headers, redirect: "manual", cache: "no-store" },
       );
       const location = response.headers.get("Location");
       if (response.status < 300 || response.status > 399 || !location) {

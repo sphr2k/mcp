@@ -355,6 +355,7 @@ describe("egress", () => {
       async fetch(url, init) {
         const headers = new Headers(init?.headers);
         expect(init?.redirect).toBe("manual");
+        expect(init?.cache).toBe("no-store");
         const [host, cookie, range] = ["X-Egress-Host", "Cookie", "Range"].map((h) =>
           headers.get(h),
         );
