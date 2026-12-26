@@ -51,8 +51,10 @@ OpenAPI description is written in this repository.
 4. If `missingSec` is present, the source did not deliver these times. Request
    them again.
 
-A call returns up to 12 frames of up to 720 pixels in height and 1 MiB each.
-Reading them stops after 55 seconds. Live and encrypted streams are not supported.
+A call returns up to 12 frames of up to 2160 pixels in height (720 by default)
+and 1 MiB each. Landscape frames can reach 3840 pixels in width. Resolution
+also depends on the available source formats. Reading them stops after 55 seconds.
+Live and encrypted streams are not supported.
 The container loads only the needed parts of the video. They go through the home
 egress proxy like the lookup of the URL, because YouTube refuses its media URLs to
 any other address. The images are stored in `MEDIA_LINKS`.

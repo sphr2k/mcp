@@ -14,6 +14,8 @@ from urllib.parse import urlparse
 
 import av
 
+from frames import to_jpeg
+
 ORIGIN = "http://127.0.0.1:18081"
 FPS = 10
 # The build runs this with a read-only file system.
@@ -69,6 +71,23 @@ class Fixture(BaseHTTPRequestHandler):
 
     do_HEAD = do_GET
 
+
+# High-resolution stills exercise the actual JPEG encoder and both dimension limits.
+for source_width, source_height, limit, expected in (
+    (3840, 2160, 2160, (3840, 2160)),
+    (3840, 2160, 1080, (1920, 1080)),
+    (3840, 2160, 720, (1280, 720)),
+    (2160, 3840, 2160, (1214, 2160)),
+    (320, 180, 2160, (320, 180)),
+):
+    frame = av.VideoFrame(source_width, source_height, "yuv420p")
+    for plane in frame.planes:
+        plane.update(bytes([128]) * plane.buffer_size)
+    still = to_jpeg(frame, limit)
+    assert (still["width"], still["height"]) == expected, still
+    with av.open(io.BytesIO(base64.b64decode(still["jpeg"]))) as image:
+        picture = next(image.decode(video=0))
+        assert (picture.width, picture.height) == expected
 
 write_video("video.mp4")
 hls = {"hls_time": "2", "hls_playlist_type": "vod"}

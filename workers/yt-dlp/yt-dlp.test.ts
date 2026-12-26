@@ -553,15 +553,24 @@ describe("MCP tool media_get_frames", () => {
 
     const accepts = (input: object) => tool.inputSchema.safeParse({ url, ...input }).success;
     expect(accepts({ timestamps: [0, 0, 5.5] })).toBe(true);
+    expect(tool.inputSchema.parse({ url }).max_height).toBe(720);
+    expect(accepts({ max_height: 1080 })).toBe(true);
+    expect(accepts({ max_height: 2160 })).toBe(true);
     for (const input of [
       { timestamps: [] },
       { timestamps: [-1] },
       { timestamps: Array(13).fill(1) },
       { count: 13 },
-      { max_height: 1080 },
+      { max_height: 2161 },
       { url: "http://127.0.0.1/video.mp4" },
     ])
       expect(accepts(input)).toBe(false);
+  });
+
+  test("passes the requested high resolution to the container", async () => {
+    const { calls, tool } = setup();
+    await tool.handler({ url, timestamps: [1], max_height: 2160 });
+    expect(calls[0]).toMatchObject({ maxHeight: 2160 });
   });
 
   test("passes on what is missing and why a source cannot be read", async () => {
