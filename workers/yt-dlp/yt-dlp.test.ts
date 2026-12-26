@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { forwardToResolver } from "./src/container";
+import { egressFetch } from "./src/egress";
 import type { Env } from "./src/env";
 import { pickFrameSource, pickMediaPlan, type ResolvedInfo } from "./src/formats";
 import type { FramesRequest } from "./src/frames";
@@ -342,6 +343,79 @@ test("waits for the resolver listener and reuses a running container", async () 
     );
   }
   expect({ starts, probes, calls, env }).toEqual({ starts: 1, probes: 3, calls: 2, env: egress });
+});
+
+describe("egress", () => {
+  const seen: { url: string; host: string | null; cookie: string | null; range: string | null }[] =
+    [];
+  const env: Env = {
+    ...TEST_ENV,
+    YTDLP_EGRESS_HOST: "egress.invalid",
+    EGRESS: {
+      async fetch(url, init) {
+        const headers = new Headers(init?.headers);
+        expect(init?.redirect).toBe("manual");
+        const [host, cookie, range] = ["X-Egress-Host", "Cookie", "Range"].map((h) =>
+          headers.get(h),
+        );
+        seen.push({ url, host, cookie, range });
+        if (url.includes("/local"))
+          return new Response(null, { status: 302, headers: { Location: "http://10.0.0.1/" } });
+        if (host === "a.example.com")
+          return new Response(null, {
+            status: 302,
+            headers: { Location: "https://b.example.com/v/list.m3u8" },
+          });
+        return new Response("#EXTM3U\n#EXTINF:1,\nseg.ts\n", { status: range ? 206 : 200 });
+      },
+    },
+  };
+
+  test("streams and playlists go through the proxy and follow redirects there", async () => {
+    seen.length = 0;
+    const payload = {
+      url: "https://a.example.com/x?y=1",
+      headers: { Cookie: "c=1" },
+      mimeType: "video/mp4",
+    };
+    const stream = await handleMediaRequest(
+      new Request(await signResourceUrl(env, "stream", payload, newExpiry()), {
+        headers: { Range: "bytes=0-9" },
+      }),
+      env,
+    );
+    expect(stream.status).toBe(206);
+    expect(seen).toEqual([
+      {
+        url: "https://egress.invalid/x?y=1",
+        host: "a.example.com",
+        cookie: "c=1",
+        range: "bytes=0-9",
+      },
+      {
+        url: "https://egress.invalid/v/list.m3u8",
+        host: "b.example.com",
+        cookie: null,
+        range: "bytes=0-9",
+      },
+    ]);
+    const playlist = await handleMediaRequest(
+      new Request(await signResourceUrl(env, "playlist.m3u8", payload, newExpiry())),
+      env,
+    );
+    const segment = new URL((await playlist.text()).split("\n")[2]).searchParams.get("t")!;
+    expect(atob(segment.replace(/-/g, "+").replace(/_/g, "/"))).toContain(
+      "https://b.example.com/v/seg.ts",
+    );
+  });
+
+  test("refuses private redirect targets and unwanted redirects", async () => {
+    const run = egressFetch(env);
+    expect(run("https://c.example.com/local")).rejects.toThrow("unsafe_upstream_url");
+    expect(run("https://a.example.com/", { redirect: "error" })).rejects.toThrow(
+      "unexpected_redirect",
+    );
+  });
 });
 
 describe("media routing", () => {

@@ -1,4 +1,5 @@
 import { buildDashPlayerHtml, buildHlsPlayerHtml, buildHtmlPlayerHtml, buildMpd } from "./dash";
+import { egressFetch } from "./egress";
 import type { Env } from "./env";
 import type { TrackRef } from "./formats";
 import { isSafeUpstreamUrl, signResourceUrl, verifyResourceToken } from "./signing";
@@ -37,7 +38,7 @@ export interface PlayerPayload {
 async function proxyUpstream(
   request: Request,
   payload: StreamPayload,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch,
 ): Promise<Response> {
   if (!isSafeUpstreamUrl(payload.url)) return reply(400, "unsafe_upstream_url");
   const headers = new Headers(payload.headers ?? {});
@@ -128,7 +129,7 @@ export async function rewriteM3u8(
 export async function handleMediaRequest(
   request: Request,
   env: Env,
-  fetchImpl: typeof fetch = fetch,
+  fetchImpl: typeof fetch = egressFetch(env),
 ): Promise<Response> {
   if (request.method !== "GET" && request.method !== "HEAD")
     return reply(405, "method_not_allowed");

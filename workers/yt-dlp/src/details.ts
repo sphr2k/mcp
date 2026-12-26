@@ -53,7 +53,7 @@ function parseCues(body: string) {
     });
 }
 
-export function registerDetails(server: McpServer, resolve: ResolveMediaFn) {
+export function registerDetails(server: McpServer, resolve: ResolveMediaFn, fetchFn: typeof fetch) {
   server.registerTool(
     "media_get_info",
     {
@@ -64,7 +64,7 @@ export function registerDetails(server: McpServer, resolve: ResolveMediaFn) {
     async ({ url }) => {
       const id = youtube(url);
       if (id) {
-        const info = await fetchVideoInfo(id).catch(() => null);
+        const info = await fetchVideoInfo(id, fetchFn).catch(() => null);
         if (info?.title) return ok(info);
         // TV responses can contain duration and captions but omit display metadata.
         if (info?.playability === "OK") {
@@ -73,7 +73,7 @@ export function registerDetails(server: McpServer, resolve: ResolveMediaFn) {
               url: "https://www.youtube.com/watch?v=" + id,
               format: "json",
             });
-            const res = await fetch("https://www.youtube.com/oembed?" + params, {
+            const res = await fetchFn("https://www.youtube.com/oembed?" + params, {
               signal: AbortSignal.timeout(5000),
             });
             if (res.ok) {
@@ -119,7 +119,7 @@ export function registerDetails(server: McpServer, resolve: ResolveMediaFn) {
     const id = youtube(input);
     if (id) {
       try {
-        const result = await fetchTranscript(id, { lang, kind });
+        const result = await fetchTranscript(id, { lang, kind }, fetchFn);
         if (result.segments.length) return result;
       } catch (error) {
         if (error instanceof NoCaptionsError) throw error;
@@ -131,7 +131,7 @@ export function registerDetails(server: McpServer, resolve: ResolveMediaFn) {
     const track = pickTrack(tracks, lang, kind);
     if (!track) throw new NoCaptionsError(info.id ?? "unknown", availableTracks);
     if (!isSafeUpstreamUrl(track.baseUrl)) throw new Error();
-    const res = await fetch(track.baseUrl, {
+    const res = await fetchFn(track.baseUrl, {
       redirect: "error",
       signal: AbortSignal.timeout(10000),
     });
