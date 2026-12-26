@@ -32,6 +32,11 @@ with a local OpenAPI overlay. The Splitwise Worker uses the official
 filter that keep read-only operations. It signs in with the web session cookie in
 the Worker secret `SPLITWISE_SESSION_COOKIE`.
 
+The Mediathek Worker searches the film list of the
+[MediathekView project](https://mediathekview.de/) through the public API of
+[MediathekViewWeb](https://github.com/mediathekview/mediathekviewweb). Its
+OpenAPI description is written in this repository.
+
 ## Gmail Desired Rules
 
 `gmail-filters` includes the generated Desired Rules tools for the configured
