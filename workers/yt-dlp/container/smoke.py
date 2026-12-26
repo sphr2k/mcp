@@ -7,10 +7,10 @@ import os
 import re
 import tempfile
 import threading
-import time
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import urlparse
 
 import av
 
@@ -54,12 +54,9 @@ class Fixture(BaseHTTPRequestHandler):
 
     def do_GET(self):
         requests.append(self.path)
-        path = f"{FILES}{self.path.removeprefix('/slow')}"
+        path = f"{FILES}{urlparse(self.path).path}"  # A proxy request has the whole URL.
         if self.path == "/page":
             return self.send(200, "text/html", f'<html><video src="{ORIGIN}/video.mp4"></video></html>'.encode())
-        if self.path.startswith("/slow") and requests.count(self.path) == 1:
-            time.sleep(4)
-            return self.send(403, "text/plain", b"")
         if not os.path.isfile(path):
             return self.send(403, "text/plain", b"")
         with open(path, "rb") as file:
@@ -83,7 +80,7 @@ for name, text in {
     "live.m3u8": playlist.replace("#EXT-X-ENDLIST", ""),
     "encrypted.m3u8": playlist.replace("#EXTINF", '#EXT-X-KEY:METHOD=AES-128,URI="key"\n#EXTINF', 1),
     "local.m3u8": re.sub(r"ts\d+\.ts", "file:///etc/passwd", playlist),
-    "partial.m3u8": playlist.replace("ts1.ts", "slow/ts1.ts").replace("ts2.ts", "gone.ts"),
+    "partial.m3u8": playlist.replace("ts2.ts", "gone.ts"),
     "broken.mp4": "not a video",
 }.items():
     with open(f"{FILES}/{name}", "w") as file:
@@ -111,8 +108,8 @@ def post(path, body):
         return json.load(error)
 
 
-def frames(name, **selection):
-    return post("/frames", {"url": f"{ORIGIN}/{name}", "hls": name.endswith("m3u8"), "maxHeight": 90, **selection})
+def frames(name, origin=ORIGIN, **selection):
+    return post("/frames", {"url": f"{origin}/{name}", "hls": name.endswith("m3u8"), "maxHeight": 90, **selection})
 
 
 def numbers(result):
@@ -146,7 +143,7 @@ requests.clear()
 frames("ts.m3u8", timestamps=[4.5, 5])
 assert len(requests) == 2, requests  # The playlist and the one segment with both times.
 
-# One segment answers slowly and then refuses the first request, one is gone.
+# One segment is gone.
 result = frames("partial.m3u8", timestamps=[1, 3, 4.5, 5, 7])
 assert numbers(result) == [10, 30, 70] and result["missingSec"] == [4.5, 5], result
 
@@ -160,4 +157,9 @@ for name, message in {
 }.items():
     error = frames(name, count=1)["error"]
     assert message in error and "127.0.0.1" not in error, (name, error)
+
+# With the egress proxy, media goes through it as well.
+os.environ["http_proxy"] = ORIGIN
+for name in ("video.mp4", "ts.m3u8"):
+    assert numbers(frames(name, origin="http://media.invalid", timestamps=[3])) == [30], name
 print("yt-dlp resolver and frame smoke passed")

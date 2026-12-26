@@ -1,16 +1,14 @@
 """Read still frames from one video. Takes a JSON request on stdin and prints a JSON result.
 
-server.py runs this as a process of its own, so that a time limit can end it.
+server.py runs this as a process of its own, so that a time limit can end it. The proxy comes from the environment.
 """
 import base64
 import bisect
 import http.client
 import io
 import json
-import queue
 import re
 import sys
-import threading
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
@@ -23,9 +21,6 @@ MAX_WIDTH = 1280
 MAX_FETCH = 8 << 20
 MAX_JPEG = 1 << 20
 FETCH_TIMEOUT_S = 40
-# YouTube lets an address other than the resolving one wait about 20 seconds for each segment
-# and then refuses a quarter of the requests at random. A request without an answer gets two more beside it.
-SLOW_AFTER_S = 3
 # Metadata often rounds the duration up.
 END_TOLERANCE_S = 1
 
@@ -35,45 +30,16 @@ class FrameError(Exception):
 
 
 def fetch(url, headers, byte_range=None):
-    """Download from the first request that the source accepts."""
     if urlparse(url).scheme not in ("http", "https"):
         raise FrameError("The video playlist contains an unsupported address.")
     headers = dict(headers)
     if byte_range:
         headers["Range"] = f"bytes={byte_range[0]}-{byte_range[0] + byte_range[1] - 1}"
-    answers, accepted = queue.Queue(), threading.Event()
-
-    def ask():
-        try:
-            answer = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=FETCH_TIMEOUT_S)
-        except Exception as err:
-            answer = err
-        if accepted.is_set() and not isinstance(answer, Exception):
-            answer.close()
-        answers.put(answer)
-
-    def start(count):
-        for _ in range(count):
-            threading.Thread(target=ask, daemon=True).start()
-        return count
-
-    pending = start(1)
     try:
-        answer = answers.get(timeout=SLOW_AFTER_S)
-    except queue.Empty:
-        pending += start(2)
-        answer = answers.get()
-    while isinstance(answer, Exception) and pending > 1:
-        pending -= 1
-        answer = answers.get()
-    accepted.set()
-    if isinstance(answer, urllib.error.HTTPError):
-        raise FrameError(f"The source refused the video data (HTTP {answer.code}). Try again later.")
-    try:
-        if isinstance(answer, Exception):
-            raise answer
-        with answer:
+        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=FETCH_TIMEOUT_S) as answer:
             data = answer.read(MAX_FETCH + 1)
+    except urllib.error.HTTPError as err:
+        raise FrameError(f"The source refused the video data (HTTP {err.code}). Try again later.") from None
     except (OSError, ValueError, http.client.HTTPException):
         raise FrameError("The source did not deliver the video data. Try again later.") from None
     if len(data) > MAX_FETCH:
@@ -189,7 +155,7 @@ def frames_from_playlist(request, headers, missing):
 def frames_from_file(request, headers, missing):
     options = {
         "headers": "".join(f"{key}: {value}\r\n" for key, value in headers.items()),
-        "protocol_whitelist": "http,https,tcp,tls,crypto",
+        "protocol_whitelist": "http,https,httpproxy,tcp,tls,crypto",
     }
     with open_video(request["url"], options=options, timeout=FETCH_TIMEOUT_S) as container:
         if not container.duration:

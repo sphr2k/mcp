@@ -53,16 +53,12 @@ OpenAPI description is written in this repository.
 
 A call returns up to 12 frames of up to 720 pixels in height and 1 MiB each.
 Reading them stops after 55 seconds. Live and encrypted streams are not supported.
-The container loads only the needed parts of the video, straight from the source
-and not through the egress proxy. The images are stored in `MEDIA_LINKS`.
-
-YouTube lets a Cloudflare address wait about 20 seconds for each part and refuses
-some requests at random. The container loads the parts in parallel and asks up to
-three times, so six frames at 480p take about 30 seconds. Twelve frames at 720p can
-reach the time limit.
+The container loads only the needed parts of the video. They go through the home
+egress proxy like the lookup of the URL, because YouTube refuses its media URLs to
+any other address. The images are stored in `MEDIA_LINKS`.
 
 Measured in the local image with 0.4 CPU and 256 MiB, including the lookup of the
-URL. The YouTube wait does not occur there:
+URL:
 
 | Video           | Frames     | Time | CPU time | Peak memory | Download | Images |
 | --------------- | ---------- | ---- | -------- | ----------- | -------- | ------ |
