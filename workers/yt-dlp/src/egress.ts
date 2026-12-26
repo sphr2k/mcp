@@ -6,8 +6,8 @@ const MAX_REDIRECTS = 5;
 /**
  * Send one request through the home egress proxy (sphr2k/homelab, 50-egress-proxy) and return
  * redirects. A Worker cannot use CONNECT, so it names the target host in a header. The EGRESS
- * binding presents the client certificate. Without it, for example in `cf dev`, the request goes
- * out directly.
+ * binding presents the client certificate. Without binding and host, as in `cf dev`, the request
+ * goes out directly. With only one of them it fails.
  */
 export async function egressRequest(
   { EGRESS, YTDLP_EGRESS_HOST }: Env,
@@ -17,7 +17,8 @@ export async function egressRequest(
   if (!isSafeUpstreamUrl(target.href)) throw new Error("unsafe_upstream_url");
   // Cloudflare's cache would drop Range and mix up targets, because its key has no X-Egress-Host.
   const request = { ...init, redirect: "manual", cache: "no-store" } as const;
-  if (!EGRESS || !YTDLP_EGRESS_HOST) return fetch(target, request);
+  if (!EGRESS && !YTDLP_EGRESS_HOST) return fetch(target, request);
+  if (!EGRESS || !YTDLP_EGRESS_HOST) throw new Error("egress_misconfigured");
   const headers = new Headers(init.headers);
   headers.set("X-Egress-Host", target.host);
   return EGRESS.fetch(`https://${YTDLP_EGRESS_HOST}${target.pathname}${target.search}`, {

@@ -6,11 +6,10 @@ import type { Env } from "./env";
 import { registerFrames, type FramesResult, type ReadFramesFn } from "./frames";
 import { pickMediaPlan, type ContainerPref, type MediaMode, type ResolvedInfo } from "./formats";
 import type { DashPayload, PlayerPayload, StreamPayload } from "./media";
-import { isSafeUpstreamUrl, newExpiry, signResourceUrl } from "./signing";
+import { linksConfigured, saveStream } from "./links";
+import { isSafeUpstreamUrl } from "./signing";
 
 const annotations = { readOnlyHint: true, destructiveHint: false, openWorldHint: true };
-
-const mediaConfigured = (env: Env) => Boolean(env.YTDLP_MEDIA_BASE_URL && env.YTDLP_STREAM_SECRET);
 
 function ok(data: Record<string, unknown>) {
   return {
@@ -53,15 +52,6 @@ export const readFramesViaContainer = (
   ns: DurableObjectNamespace | undefined,
   request: Parameters<ReadFramesFn>[0],
 ) => callContainer<FramesResult>(ns, "/frames", request);
-
-async function shortLinks(env: Env, exp: number, signed: Promise<string>[]) {
-  if (!env.MEDIA_LINKS || !env.YTDLP_MEDIA_BASE_URL) throw new Error("Link storage unavailable.");
-  const [stream, player] = await Promise.all(signed);
-  const id = crypto.randomUUID().replaceAll("-", "");
-  const origin = new URL(env.YTDLP_MEDIA_BASE_URL).origin;
-  await env.MEDIA_LINKS.put(id, JSON.stringify({ stream, player }), { expiration: exp });
-  return [origin + "/s/" + id, origin + "/p/" + id];
-}
 
 export function createServer(env: Env, resolveMedia?: ResolveMediaFn, readFrames?: ReadFramesFn) {
   const server = new McpServer({
@@ -111,7 +101,7 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn, readFrames
       annotations,
     },
     async ({ url, mode, max_height, container }) => {
-      if (!mediaConfigured(env)) return fail("Media streaming is not configured on this server.");
+      if (!linksConfigured(env)) return fail("Media streaming is not configured on this server.");
       if (!isSafeUpstreamUrl(url)) return fail("A valid public http(s) URL is required.");
 
       let info: ResolvedInfo;
@@ -127,8 +117,6 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn, readFrames
           maxHeight: max_height,
           container: container as ContainerPref,
         });
-        const exp = newExpiry();
-        const expiresAt = new Date(exp * 1000).toISOString();
 
         if (plan.kind === "dash") {
           const dashPayload: DashPayload = {
@@ -142,17 +130,19 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn, readFrames
             title: plan.title,
             target: dashPayload,
           };
-          const [manifestUrl, playerUrl] = await shortLinks(env, exp, [
-            signResourceUrl(env, "dash.mpd", dashPayload, exp),
-            signResourceUrl(env, "play.html", playerPayload, exp),
-          ]);
+          const { streamUrl, playerUrl, expiresAt } = await saveStream(
+            env,
+            "dash.mpd",
+            dashPayload,
+            playerPayload,
+          );
           return ok({
             kind: "dash",
             id: plan.id,
             title: plan.title,
             extractor: plan.extractor,
             durationSec: plan.durationSec,
-            manifestUrl,
+            manifestUrl: streamUrl,
             playerUrl,
             expiresAt,
             video: {
@@ -182,19 +172,14 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn, readFrames
             isAudio: plan.isAudioOnly,
             target: streamPayload,
           };
-          const [streamUrl, playerUrl] = await shortLinks(env, exp, [
-            signResourceUrl(env, "playlist.m3u8", streamPayload, exp),
-            signResourceUrl(env, "play.html", playerPayload, exp),
-          ]);
+          const links = await saveStream(env, "playlist.m3u8", streamPayload, playerPayload);
           return ok({
             kind: "hls",
             id: plan.id,
             title: plan.title,
             extractor: plan.extractor,
             durationSec: plan.durationSec,
-            streamUrl,
-            playerUrl,
-            expiresAt,
+            ...links,
             format: {
               formatId: plan.track.formatId,
               ext: plan.track.ext,
@@ -217,19 +202,14 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn, readFrames
           isAudio: mode === "audio",
           target: streamPayload,
         };
-        const [streamUrl, playerUrl] = await shortLinks(env, exp, [
-          signResourceUrl(env, "stream", streamPayload, exp),
-          signResourceUrl(env, "play.html", playerPayload, exp),
-        ]);
+        const links = await saveStream(env, "stream", streamPayload, playerPayload);
         return ok({
           kind: "progressive",
           id: plan.id,
           title: plan.title,
           extractor: plan.extractor,
           durationSec: plan.durationSec,
-          streamUrl,
-          playerUrl,
-          expiresAt,
+          ...links,
           format: {
             formatId: plan.track.formatId,
             ext: plan.track.ext,

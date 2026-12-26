@@ -2,8 +2,9 @@ import type { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Env } from "./env";
 import { pickFrameSource } from "./formats";
+import { linksConfigured, saveImages } from "./links";
 import type { ResolveMediaFn } from "./server";
-import { isSafeUpstreamUrl, newExpiry, signResourceUrl } from "./signing";
+import { isSafeUpstreamUrl } from "./signing";
 
 const MAX_FRAMES = 12;
 
@@ -31,14 +32,6 @@ const fail = (text: string) => ({
   isError: true as const,
   content: [{ type: "text" as const, text }],
 });
-
-/** Store one JPEG with its signed address, so that the media Worker checks the expiry on each read. */
-async function imageLink(env: Env, jpeg: string, exp: number) {
-  const id = crypto.randomUUID().replaceAll("-", "");
-  const stream = await signResourceUrl(env, "frame.jpg", { id }, exp);
-  await env.MEDIA_LINKS!.put(id, JSON.stringify({ stream, jpeg }), { expiration: exp });
-  return new URL(stream).origin + "/s/" + id;
-}
 
 export function registerFrames(
   server: McpServer,
@@ -81,8 +74,7 @@ export function registerFrames(
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },
     async ({ url, timestamps, count, start, end, max_height }) => {
-      if (!env.MEDIA_LINKS || !env.YTDLP_MEDIA_BASE_URL || !env.YTDLP_STREAM_SECRET)
-        return fail("Media links are not configured on this server.");
+      if (!linksConfigured(env)) return fail("Media links are not configured on this server.");
       if (timestamps && (count ?? start ?? end) !== undefined)
         return fail("Use either timestamps or count, start and end.");
       if (start !== undefined && end !== undefined && start >= end)
@@ -94,19 +86,22 @@ export function registerFrames(
           maxHeight: max_height,
           ...(timestamps ? { timestamps } : { count: count ?? 6, start, end }),
         });
-        const exp = newExpiry();
+        const { urls, expiresAt } = await saveImages(
+          env,
+          frames.map(({ jpeg }) => jpeg),
+        );
         const data = {
           id: info.id,
           title: info.title,
           extractor: info.extractor,
           durationSec,
-          expiresAt: new Date(exp * 1000).toISOString(),
-          frames: await Promise.all(
-            frames.map(async ({ jpeg, ...frame }) => ({
-              ...frame,
-              imageUrl: await imageLink(env, jpeg, exp),
-            })),
-          ),
+          expiresAt,
+          frames: frames.map(({ timestampSec, width, height }, i) => ({
+            timestampSec,
+            width,
+            height,
+            imageUrl: urls[i],
+          })),
           ...(missingSec.length && { missingSec }),
         };
         return {
