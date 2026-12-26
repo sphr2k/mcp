@@ -1,14 +1,18 @@
-import type { ContainerHandle, Env } from "./env";
+import type { ContainerHandle } from "./env";
 
+/** Send a request to the container and start it if needed. All its traffic goes to `egress`. */
 export async function forwardToResolver(
   container: ContainerHandle,
   request: Request,
-  { YTDLP_EGRESS_HOST, YTDLP_EGRESS_CERT }: Env = {},
+  egress: unknown,
 ) {
   if (!container.running) {
-    const env =
-      YTDLP_EGRESS_HOST && YTDLP_EGRESS_CERT ? { YTDLP_EGRESS_HOST, YTDLP_EGRESS_CERT } : undefined;
-    container.start({ enableInternet: true, ...(env && { env }) });
+    // The interception lasts until the container stops. It has to be in place before the start,
+    // so that the CA file of the image's SSL_CERT_FILE exists.
+    await container.interceptAllOutboundHttp(egress);
+    await container.interceptOutboundHttps("*", egress);
+    // Another request can start the container in the meantime.
+    if (!container.running) container.start({ enableInternet: false });
   }
   const port = container.getTcpPort(8080);
   // A running instance can still be starting Python. Only retry the health probe.

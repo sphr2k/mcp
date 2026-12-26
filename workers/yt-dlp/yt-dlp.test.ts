@@ -314,15 +314,24 @@ test("waits for the resolver listener and reuses a running container", async () 
   let starts = 0;
   let probes = 0;
   let calls = 0;
-  let env: Record<string, string> | undefined;
-  const egress = { YTDLP_EGRESS_HOST: "egress.invalid", YTDLP_EGRESS_CERT: "cGVt" };
+  const egress = {};
+  const intercepted: string[] = [];
   const container = {
     get running() {
       return starts > 0;
     },
-    start(options?: { env?: Record<string, string> }) {
+    start(options?: { enableInternet?: boolean }) {
+      expect(options).toEqual({ enableInternet: false });
+      expect(intercepted).toEqual(["http", "https *"]);
       starts++;
-      env = options?.env;
+    },
+    async interceptAllOutboundHttp(target: unknown) {
+      expect(target).toBe(egress);
+      intercepted.push("http");
+    },
+    async interceptOutboundHttps(host: string, target: unknown) {
+      expect(target).toBe(egress);
+      intercepted.push("https " + host);
     },
     getTcpPort: () => ({
       async fetch(input: RequestInfo | URL) {
@@ -342,7 +351,7 @@ test("waits for the resolver listener and reuses a running container", async () 
       egress,
     );
   }
-  expect({ starts, probes, calls, env }).toEqual({ starts: 1, probes: 3, calls: 2, env: egress });
+  expect({ starts, probes, calls }).toEqual({ starts: 1, probes: 3, calls: 2 });
 });
 
 describe("egress", () => {

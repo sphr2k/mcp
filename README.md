@@ -44,9 +44,10 @@ captions, streams and frames. YouTube often blocks Cloudflare addresses, and it
 refuses its media URLs to any address other than the one that asked for them. There
 is no fallback.
 
-yt-dlp and the frame reader in the container use the proxy through stunnel. The
-Workers present the same client certificate through the `EGRESS` binding, so a
-stream does not wake the container.
+The Workers present a client certificate through the `EGRESS` binding, so a stream
+does not wake the container. The container has no internet access of its own. Its
+Durable Object intercepts all HTTP and HTTPS requests and hands them to
+`ContainerEgress`, which sends them the same way.
 
 ## Video frames
 

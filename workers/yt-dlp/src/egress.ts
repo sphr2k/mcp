@@ -4,24 +4,38 @@ import { isSafeUpstreamUrl } from "./signing";
 const MAX_REDIRECTS = 5;
 
 /**
- * Fetch through the home egress proxy (sphr2k/homelab, 50-egress-proxy), like yt-dlp in the
- * container: YouTube refuses its media URLs to any address other than the one that asked for them.
- * A Worker cannot use CONNECT, so it names the target host in a header. The EGRESS binding presents
- * the client certificate. Without it, for example in `cf dev`, requests go out directly.
+ * Send one request through the home egress proxy (sphr2k/homelab, 50-egress-proxy) and return
+ * redirects. A Worker cannot use CONNECT, so it names the target host in a header. The EGRESS
+ * binding presents the client certificate. Without it, for example in `cf dev`, the request goes
+ * out directly.
  */
-export function egressFetch({ EGRESS, YTDLP_EGRESS_HOST }: Env): typeof fetch {
-  if (!EGRESS || !YTDLP_EGRESS_HOST) return ((input, init) => fetch(input, init)) as typeof fetch;
+export async function egressRequest(
+  { EGRESS, YTDLP_EGRESS_HOST }: Env,
+  target: URL,
+  init: RequestInit,
+): Promise<Response> {
+  if (!isSafeUpstreamUrl(target.href)) throw new Error("unsafe_upstream_url");
+  // Cloudflare's cache would drop Range and mix up targets, because its key has no X-Egress-Host.
+  const request = { ...init, redirect: "manual", cache: "no-store" } as const;
+  if (!EGRESS || !YTDLP_EGRESS_HOST) return fetch(target, request);
+  const headers = new Headers(init.headers);
+  headers.set("X-Egress-Host", target.host);
+  return EGRESS.fetch(`https://${YTDLP_EGRESS_HOST}${target.pathname}${target.search}`, {
+    ...request,
+    headers,
+  });
+}
+
+/**
+ * `fetch` through the egress proxy. Lookup and media have to use the same address, because YouTube
+ * refuses its media URLs to any other.
+ */
+export function egressFetch(env: Env): typeof fetch {
   return (async (input: string | URL, init: RequestInit = {}) => {
     const headers = new Headers(init.headers);
     let target = new URL(input);
     for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
-      if (!isSafeUpstreamUrl(target.href)) throw new Error("unsafe_upstream_url");
-      headers.set("X-Egress-Host", target.host);
-      const response = await EGRESS.fetch(
-        `https://${YTDLP_EGRESS_HOST}${target.pathname}${target.search}`,
-        // Cloudflare's cache would drop Range and mix up targets, because its key has no X-Egress-Host.
-        { ...init, headers, redirect: "manual", cache: "no-store" },
-      );
+      const response = await egressRequest(env, target, { ...init, headers });
       const location = response.headers.get("Location");
       if (response.status < 300 || response.status > 399 || !location) {
         // Callers resolve relative addresses against the final URL.

@@ -1,6 +1,8 @@
 export interface ContainerHandle {
   readonly running: boolean;
-  start(options?: { enableInternet?: boolean; env?: Record<string, string> }): void;
+  start(options?: { enableInternet?: boolean }): void;
+  interceptAllOutboundHttp(egress: unknown): Promise<void>;
+  interceptOutboundHttps(host: string, egress: unknown): Promise<void>;
   getTcpPort(port: number): {
     fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>;
   };
@@ -13,10 +15,8 @@ export interface Env {
   };
   YTDLP_MEDIA_BASE_URL?: string;
   YTDLP_STREAM_SECRET?: string;
-  /** Presents the client certificate of the egress proxy for requests of the Workers themselves. */
+  /** Presents the client certificate of the home egress proxy. */
   EGRESS?: { fetch(input: string, init?: RequestInit): Promise<Response> };
-  /** mTLS egress proxy; the certificate for the container is a base64 PEM bundle (cert and key). */
   YTDLP_EGRESS_HOST?: string;
-  YTDLP_EGRESS_CERT?: string;
   YTDLP_CONTAINER?: DurableObjectNamespace;
 }

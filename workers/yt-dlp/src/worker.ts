@@ -1,21 +1,37 @@
 import { forwardToResolver } from "./container";
-import { DurableObject } from "cloudflare:workers";
+import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 import { createMcpHandler } from "agents/mcp/server";
+import { egressRequest } from "./egress";
 import type { ContainerHandle, Env } from "./env";
 import { createServer, readFramesViaContainer, resolveViaContainer } from "./server";
 
 export type { Env };
 
+/** The only way out of the container. It hands redirects back to yt-dlp. */
+export class ContainerEgress extends WorkerEntrypoint<Env> {
+  override async fetch(request: Request): Promise<Response> {
+    const { method, headers, body } = request;
+    try {
+      return await egressRequest(this.env, new URL(request.url), { method, headers, body });
+    } catch {
+      return new Response(null, { status: 502 });
+    }
+  }
+}
+
 export class YtDlpContainer extends DurableObject<Env> {
   override async fetch(request: Request): Promise<Response> {
-    const container = (this.ctx as unknown as { container?: ContainerHandle }).container;
+    const { container, exports } = this.ctx as unknown as {
+      container?: ContainerHandle;
+      exports: { ContainerEgress: unknown };
+    };
     if (!container) {
       return new Response(JSON.stringify({ error: "container_unavailable" }), {
         status: 500,
         headers: { "Content-Type": "application/json" },
       });
     }
-    return forwardToResolver(container, request, this.env);
+    return forwardToResolver(container, request, exports.ContainerEgress);
   }
 }
 

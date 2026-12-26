@@ -10,7 +10,6 @@ import threading
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import urlparse
 
 import av
 
@@ -56,7 +55,7 @@ class Fixture(BaseHTTPRequestHandler):
 
     def do_GET(self):
         requests.append(self.path)
-        path = f"{FILES}{urlparse(self.path).path}"  # A proxy request has the whole URL.
+        path = f"{FILES}{self.path}"
         if self.path == "/page":
             return self.send(200, "text/html", f'<html><video src="{ORIGIN}/video.mp4"></video></html>'.encode())
         if not os.path.isfile(path):
@@ -127,8 +126,8 @@ def post(path, body):
         return json.load(error)
 
 
-def frames(name, origin=ORIGIN, **selection):
-    return post("/frames", {"url": f"{origin}/{name}", "hls": name.endswith("m3u8"), "maxHeight": 90, **selection})
+def frames(name, **selection):
+    return post("/frames", {"url": f"{ORIGIN}/{name}", "hls": name.endswith("m3u8"), "maxHeight": 90, **selection})
 
 
 def numbers(result):
@@ -176,9 +175,4 @@ for name, message in {
 }.items():
     error = frames(name, count=1)["error"]
     assert message in error and "127.0.0.1" not in error, (name, error)
-
-# With the egress proxy, media goes through it as well.
-os.environ["http_proxy"] = ORIGIN
-for name in ("video.mp4", "ts.m3u8"):
-    assert numbers(frames(name, origin="http://media.invalid", timestamps=[3])) == [30], name
 print("yt-dlp resolver and frame smoke passed")

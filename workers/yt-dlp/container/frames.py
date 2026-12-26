@@ -1,12 +1,13 @@
 """Read still frames from one video. Takes a JSON request on stdin and prints a JSON result.
 
-server.py runs this as a process of its own, so that a time limit can end it. The proxy comes from the environment.
+server.py runs this as a process of its own, so that a time limit can end it.
 """
 import base64
 import bisect
 import http.client
 import io
 import json
+import os
 import re
 import sys
 import urllib.error
@@ -155,7 +156,9 @@ def frames_from_playlist(request, headers, missing):
 def frames_from_file(request, headers, missing):
     options = {
         "headers": "".join(f"{key}: {value}\r\n" for key, value in headers.items()),
-        "protocol_whitelist": "http,https,httpproxy,tcp,tls,crypto",
+        "protocol_whitelist": "http,https,tcp,tls,crypto",
+        # Python reads this variable itself, the GnuTLS in PyAV does not.
+        "ca_file": os.environ["SSL_CERT_FILE"],
     }
     with open_video(request["url"], options=options, timeout=FETCH_TIMEOUT_S) as container:
         if not container.duration:
