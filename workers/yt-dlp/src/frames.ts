@@ -72,9 +72,11 @@ export function registerFrames(
           .number()
           .int()
           .min(144)
-          .max(720)
-          .default(480)
-          .describe("Maximum image height in pixels. Use 720 to read small text."),
+          .max(2160)
+          .default(720)
+          .describe(
+            "Maximum image height in pixels (default 720). Use 1080 or 2160 for small text when available.",
+          ),
       }),
       annotations: { readOnlyHint: true, destructiveHint: false, openWorldHint: true },
     },

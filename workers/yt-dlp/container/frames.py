@@ -17,7 +17,7 @@ from urllib.parse import urljoin, urlparse
 
 import av
 
-MAX_WIDTH = 1280
+MAX_WIDTH = 3840
 MAX_FETCH = 8 << 20
 MAX_JPEG = 1 << 20
 FETCH_TIMEOUT_S = 40
@@ -169,7 +169,8 @@ def frames_from_file(request, headers, missing):
 
 
 def to_jpeg(frame, max_height):
-    scale = min(1, max_height / frame.height, MAX_WIDTH / frame.width)
+    max_width = min(MAX_WIDTH, max(1280, max_height * 16 // 9))
+    scale = min(1, max_height / frame.height, max_width / frame.width)
     width, height = (max(2, int(side * scale) // 2 * 2) for side in (frame.width, frame.height))
     codec = av.CodecContext.create("mjpeg", "w")
     codec.width, codec.height, codec.pix_fmt, codec.time_base = width, height, "yuvj420p", Fraction(1, 25)
