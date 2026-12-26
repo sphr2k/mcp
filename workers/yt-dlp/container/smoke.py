@@ -16,7 +16,8 @@ import av
 
 ORIGIN = "http://127.0.0.1:18081"
 FPS = 10
-FILES = tempfile.mkdtemp()
+# The build runs this with a read-only file system.
+FILES = tempfile.mkdtemp(dir="/dev/shm")
 requests = []
 
 
