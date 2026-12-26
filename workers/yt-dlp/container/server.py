@@ -2,12 +2,17 @@ import base64
 import json
 import os
 import subprocess
+import sys
 import tempfile
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
 
-MAX_BODY = 8192
+MAX_BODY = 16384
 RESOLVE_TIMEOUT_S = 35
+FRAMES_TIMEOUT_S = 55
+# The instance has memory for one decoder.
+FRAMES_LOCK = threading.Lock()
 
 ALLOWED_HEADERS = {
     "user-agent",
@@ -135,6 +140,33 @@ def resolve_url(url: str):
     }
 
 
+def read_frames(request: dict):
+    """Media comes straight from the source, never through the egress proxy."""
+    if not FRAMES_LOCK.acquire(timeout=FRAMES_TIMEOUT_S):
+        raise RuntimeError("Another video is being read. Try again in a minute.")
+    try:
+        proc = subprocess.run(
+            [sys.executable, os.path.join(os.path.dirname(os.path.abspath(__file__)), "frames.py")],
+            input=json.dumps(request),
+            capture_output=True,
+            text=True,
+            timeout=FRAMES_TIMEOUT_S,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(
+            f"Reading the frames took longer than {FRAMES_TIMEOUT_S} seconds. Use fewer frames or a lower max_height."
+        ) from None
+    finally:
+        FRAMES_LOCK.release()
+    if proc.returncode != 0:
+        raise RuntimeError("Reading the frames failed. Use fewer frames or a lower max_height.")
+    result = json.loads(proc.stdout)
+    if "error" in result:
+        raise RuntimeError(result["error"])
+    return result
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         return
@@ -154,7 +186,7 @@ class Handler(BaseHTTPRequestHandler):
         self.reply(404, {"error": "not_found"})
 
     def do_POST(self):
-        if self.path != "/resolve":
+        if self.path not in ("/resolve", "/frames"):
             self.reply(404, {"error": "not_found"})
             return
         try:
@@ -171,7 +203,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": "invalid_json"})
             return
         url = payload.get("url") if isinstance(payload, dict) else None
-        if not isinstance(url, str) or len(url) > 2000:
+        if not isinstance(url, str) or len(url) > (2000 if self.path == "/resolve" else MAX_BODY):
             self.reply(400, {"error": "invalid_url"})
             return
         parsed = urlparse(url)
@@ -179,8 +211,7 @@ class Handler(BaseHTTPRequestHandler):
             self.reply(400, {"error": "invalid_url"})
             return
         try:
-            result = resolve_url(url)
-            self.reply(200, result)
+            self.reply(200, read_frames(payload) if self.path == "/frames" else resolve_url(url))
         except subprocess.TimeoutExpired:
             self.reply(504, {"error": "yt_dlp_timeout"})
         except Exception as err:

@@ -2,7 +2,7 @@ import { forwardToResolver } from "./container";
 import { DurableObject } from "cloudflare:workers";
 import { createMcpHandler } from "agents/mcp/server";
 import type { ContainerHandle, Env } from "./env";
-import { createServer, resolveViaContainer } from "./server";
+import { createServer, readFramesViaContainer, resolveViaContainer } from "./server";
 
 export type { Env };
 
@@ -37,10 +37,12 @@ export default {
     if (pathname !== "/mcp") return reply(404, "not_found");
     if (!ctx?.access) return reply(401, "unauthorized");
     const ns = env.YTDLP_CONTAINER ?? ctx?.exports?.YtDlpContainer;
-    return createMcpHandler(() => createServer(env, (url) => resolveViaContainer(ns, url)))(
-      request,
-      env,
-      ctx,
-    );
+    return createMcpHandler(() =>
+      createServer(
+        env,
+        (url) => resolveViaContainer(ns, url),
+        (request) => readFramesViaContainer(ns, request),
+      ),
+    )(request, env, ctx);
   },
 };

@@ -308,3 +308,24 @@ export function pickMediaPlan(
 
   throw new Error("No playable video stream found for this URL.");
 }
+
+/**
+ * The cheapest video for still frames. HLS needs one segment per frame, and YouTube refuses
+ * its direct files to an address other than the one that resolved them.
+ */
+export function pickFrameSource(info: ResolvedInfo, maxHeight: number) {
+  const videos = info.formats.filter(
+    (f) => f.vcodec !== "none" && (isHls(f) || isDirectHttp(f)) && isSafeUpstreamUrl(f.url),
+  );
+  const hls = videos.filter(isHls);
+  const pool = hls.length ? hls : videos;
+  const height = (f: RawFormat) => f.height ?? 0;
+  const within = pool.filter((f) => height(f) <= maxHeight);
+  const best = within.length ? Math.max(...within.map(height)) : Math.min(...pool.map(height));
+  const isH264 = (f: RawFormat) => /^avc|^h264/.test(f.vcodec ?? "");
+  const source = pool
+    .filter((f) => height(f) === best)
+    .sort((a, b) => Number(isH264(b)) - Number(isH264(a)) || (a.tbr ?? 0) - (b.tbr ?? 0))[0];
+  if (!source) throw new Error("This URL has no video that can be read, for example only audio.");
+  return { url: source.url, headers: source.http_headers ?? {}, hls: isHls(source) };
+}

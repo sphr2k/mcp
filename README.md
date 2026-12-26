@@ -37,6 +37,39 @@ The Mediathek Worker searches the film list of the
 [MediathekViewWeb](https://github.com/mediathekview/mediathekviewweb). Its
 OpenAPI description is written in this repository.
 
+## Video frames
+
+`media_get_frames` lets a client look at a public video, also without captions:
+
+1. Call it with a `url` alone for six samples of the whole video. Add `start`,
+   `end` and `count` to look closer at a part, or pass exact `timestamps`.
+2. Fetch each `imageUrl`. It is a JPEG that needs no login and works until
+   `expiresAt`, four hours later.
+3. Use `timestampSec` to cite a frame. It is the time at which the frame appears,
+   so it can be a little before the requested time. Requests for the same frame
+   return it once.
+4. If `missingSec` is present, the source did not deliver these times. Request
+   them again.
+
+A call returns up to 12 frames of up to 720 pixels in height and 1 MiB each.
+Reading them stops after 55 seconds. Live and encrypted streams are not supported.
+The container loads only the needed parts of the video, straight from the source
+and not through the egress proxy. The images are stored in `MEDIA_LINKS`.
+
+YouTube lets a Cloudflare address wait about 20 seconds for each part and refuses
+some requests at random. The container loads the parts in parallel and asks up to
+three times, so six frames at 480p take about 30 seconds. Twelve frames at 720p can
+reach the time limit.
+
+Measured in the local image with 0.4 CPU and 256 MiB, including the lookup of the
+URL. The YouTube wait does not occur there:
+
+| Video           | Frames     | Time | CPU time | Peak memory | Download | Images |
+| --------------- | ---------- | ---- | -------- | ----------- | -------- | ------ |
+| YouTube, 10 min | 6 at 480p  | 11 s | 1.5 s    | 58 MiB      | 3 MB     | 0.4 MB |
+| YouTube, 10 min | 12 at 720p | 33 s | 3.9 s    | 78 MiB      | 13 MB    | 1.1 MB |
+| X, 8 min        | 6 at 360p  | 8 s  | 1.2 s    | 51 MiB      | 1 MB     | 0.2 MB |
+
 ## Gmail Desired Rules
 
 `gmail-filters` includes the generated Desired Rules tools for the configured

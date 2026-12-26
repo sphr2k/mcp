@@ -2,6 +2,7 @@ import { registerDetails } from "./details";
 import { McpServer } from "@modelcontextprotocol/server";
 import { z } from "zod";
 import type { Env } from "./env";
+import { registerFrames, type FramesResult, type ReadFramesFn } from "./frames";
 import { pickMediaPlan, type ContainerPref, type MediaMode, type ResolvedInfo } from "./formats";
 import type { DashPayload, PlayerPayload, StreamPayload } from "./media";
 import { isSafeUpstreamUrl, newExpiry, signResourceUrl } from "./signing";
@@ -23,25 +24,34 @@ function fail(message: string) {
 
 export type ResolveMediaFn = (url: string) => Promise<ResolvedInfo>;
 
-export async function resolveViaContainer(
+async function callContainer<T>(
   ns: DurableObjectNamespace | undefined,
-  url: string,
-): Promise<ResolvedInfo> {
+  path: string,
+  request: object,
+): Promise<T> {
   if (!ns) throw new Error("YTDLP_CONTAINER binding is not configured.");
   const id = ns.idFromName("default");
   const stub = ns.get(id);
-  const res = await stub.fetch("http://container/resolve", {
+  const res = await stub.fetch("http://container" + path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ url }),
+    body: JSON.stringify(request),
   });
-  const body = (await res.json()) as ResolvedInfo & { error?: string };
+  const body = (await res.json()) as T & { error?: string };
   if (!res.ok && /sign in to confirm you.re not a bot/i.test(body.error ?? "")) {
     throw new Error("YouTube temporarily refused automated access. Try again later.");
   }
-  if (!res.ok) throw new Error(body.error || `Container resolve failed (${res.status})`);
+  if (!res.ok) throw new Error(body.error || `Container request failed (${res.status})`);
   return body;
 }
+
+export const resolveViaContainer = (ns: DurableObjectNamespace | undefined, url: string) =>
+  callContainer<ResolvedInfo>(ns, "/resolve", { url });
+
+export const readFramesViaContainer = (
+  ns: DurableObjectNamespace | undefined,
+  request: Parameters<ReadFramesFn>[0],
+) => callContainer<FramesResult>(ns, "/frames", request);
 
 async function shortLinks(env: Env, exp: number, signed: Promise<string>[]) {
   if (!env.MEDIA_LINKS || !env.YTDLP_MEDIA_BASE_URL) throw new Error("Link storage unavailable.");
@@ -52,7 +62,7 @@ async function shortLinks(env: Env, exp: number, signed: Promise<string>[]) {
   return [origin + "/s/" + id, origin + "/p/" + id];
 }
 
-export function createServer(env: Env, resolveMedia?: ResolveMediaFn) {
+export function createServer(env: Env, resolveMedia?: ResolveMediaFn, readFrames?: ReadFramesFn) {
   const server = new McpServer({
     name: "media",
     title: "Media",
@@ -63,6 +73,12 @@ export function createServer(env: Env, resolveMedia?: ResolveMediaFn) {
     resolveMedia ?? ((url) => resolveViaContainer(env.YTDLP_CONTAINER, url));
 
   registerDetails(server, resolver);
+  registerFrames(
+    server,
+    env,
+    resolver,
+    readFrames ?? ((request) => readFramesViaContainer(env.YTDLP_CONTAINER, request)),
+  );
   server.registerTool(
     "media_get_stream",
     {
