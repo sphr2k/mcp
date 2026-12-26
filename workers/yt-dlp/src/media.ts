@@ -2,6 +2,7 @@ import { buildDashPlayerHtml, buildHlsPlayerHtml, buildHtmlPlayerHtml, buildMpd 
 import { egressFetch } from "./egress";
 import type { Env } from "./env";
 import type { TrackRef } from "./formats";
+import { isShortLink, openLink } from "./links";
 import { isSafeUpstreamUrl, signResourceUrl, verifyResourceToken } from "./signing";
 
 const baseHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
@@ -135,17 +136,13 @@ export async function handleMediaRequest(
     return reply(405, "method_not_allowed");
   let url = new URL(request.url);
   let jpeg: string | undefined;
-  const short = /^\/(s|p)\/([a-f0-9]{32})$/.exec(url.pathname);
-  if (short) {
-    const raw = await env.MEDIA_LINKS?.get(short[2]);
-    if (!raw) return reply(404, "link_not_found");
-    const links = JSON.parse(raw) as { stream: string; player?: string; jpeg?: string };
-    const target = short[1] === "s" ? links.stream : links.player;
-    if (!target) return reply(404, "link_not_found");
-    jpeg = links.jpeg;
+  if (isShortLink(url.pathname)) {
+    const link = await openLink(env, url.pathname);
+    if (!link) return reply(404, "link_not_found");
+    jpeg = link.jpeg;
     // Resolve internally so the browser never follows a redirect to the long URL.
     // The usual HMAC and expiry checks also cover stale KV reads.
-    url = new URL(target);
+    url = new URL(link.url);
   }
   if (!url.pathname.startsWith("/m/")) return reply(404, "not_found");
   const resource = url.pathname.slice(3);

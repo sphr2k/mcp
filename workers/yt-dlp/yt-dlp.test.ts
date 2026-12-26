@@ -419,6 +419,14 @@ describe("egress", () => {
     );
   });
 
+  test("fails instead of going out directly when only half is configured", async () => {
+    const { EGRESS, YTDLP_EGRESS_HOST } = env;
+    for (const half of [{ EGRESS }, { YTDLP_EGRESS_HOST }])
+      expect(egressFetch({ ...TEST_ENV, ...half })("https://a.example.com/")).rejects.toThrow(
+        "egress_misconfigured",
+      );
+  });
+
   test("refuses private redirect targets and unwanted redirects", async () => {
     const run = egressFetch(env);
     expect(run("https://c.example.com/local")).rejects.toThrow("unsafe_upstream_url");
