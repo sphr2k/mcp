@@ -7,6 +7,9 @@ import type { StationIndex } from "./stations";
 // the VRS area and some neighbours (Düsseldorf, Koblenz): cancelled runs are
 // flagged, and runs that are not operated are missing from the board.
 export const defaultSwb = "https://swb-mobil.de/api/v1/";
+// The API answers 401 to requests without a User-Agent, and Workers send none.
+const userAgent =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36";
 export const swbAttribution = "VRS timetable system via SWB Bus und Bahn (swb-mobil.de)";
 // Stations outside this box are never looked up.
 const area = { south: 49.8, north: 51.8, west: 5.8, east: 8.5 };
@@ -64,13 +67,19 @@ export class Swb {
   private async json(path: string, params: Record<string, string>) {
     const url = new URL(path, this.upstream);
     for (const [k, v] of Object.entries(params)) url.searchParams.set(k, v);
-    const response = await this.fetcher(url, {
-      headers: { accept: "application/json" },
-      signal: AbortSignal.timeout(8000),
-      redirect: "manual",
-    });
-    if (!response.ok) throw new Error(`SWB HTTP ${response.status}`);
-    return response.json();
+    try {
+      const response = await this.fetcher(url, {
+        headers: { accept: "application/json", "user-agent": userAgent },
+        signal: AbortSignal.timeout(8000),
+        redirect: "manual",
+      });
+      if (!response.ok) throw new Error(`SWB HTTP ${response.status}`);
+      return await response.json();
+    } catch (error) {
+      // Callers fall back to ÖPNV.live, so an outage shows up only here.
+      console.warn("SWB request failed", path, String(error));
+      throw error;
+    }
   }
   covers(p: ResolveInput) {
     return p.lat >= area.south && p.lat <= area.north && p.lon >= area.west && p.lon <= area.east;
