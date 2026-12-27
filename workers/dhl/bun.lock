@@ -11,7 +11,7 @@
       "devDependencies": {
         "@cloudflare/workers-types": "5.20261217.1",
         "cf": "1.4.0",
-        "openapi-format": "1.34.0",
+        "openapi-format": "1.34.1",
         "typescript": "7.1.2",
         "wrangler": "4.177.0",
       },
@@ -258,7 +258,7 @@
 
     "neotraverse": ["neotraverse@0.6.18", "", {}, "sha512-Z4SmBUweYa09+o6pG+eASabEpP6QkQ70yHj351pQoEXIs8uHbaU2DWVmzBANKgflPa47A50PtB2+NgRpQvr7vA=="],
 
-    "openapi-format": ["openapi-format@1.34.0", "", { "dependencies": { "api-ref-bundler": "^0.5.1", "case-anything": "2.1.10", "jsonpathly": "^3.0.1", "neotraverse": "^0.6.18", "yaml": "^2.9.1" }, "bin": { "openapi-format": "bin/cli.js" } }, "sha512-uttj7pvZ855PpGOA5DWDX4865O3raaFcj1H/TvCfTrq9x5OCOT8AJcOsGW6PDpB07664a6BRt1/8yIZYEsaz1A=="],
+    "openapi-format": ["openapi-format@1.34.1", "", { "dependencies": { "api-ref-bundler": "^0.5.1", "case-anything": "2.1.10", "jsonpathly": "^3.3.0", "neotraverse": "^0.6.18", "yaml": "^2.9.1" }, "bin": { "openapi-format": "bin/cli.js" } }, "sha512-Y4ZRz6vwohuDGDkJcMR5xfvfTTn9TodAInDM65zN9si7Mw7yZN82YSQPi2qTJan78eiC+Tue7LsWDZEPatus1A=="],
 
     "path-to-regexp": ["path-to-regexp@6.3.0", "", {}, "sha512-Yhpw4T9C6hPpgPeA28us07OJeqZ5EzQTkbfwuhsUg0c237RomFoETJgmp2sa3F/41gfLE6G5cqcYwznmeEeOlQ=="],
 
