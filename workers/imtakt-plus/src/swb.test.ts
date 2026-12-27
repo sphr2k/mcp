@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { expect, spyOn, test } from "bun:test";
 import { Swb } from "./swb";
 
 function swbWith(results: Record<string, unknown>[]) {
@@ -44,4 +44,27 @@ test("extra words, distance or two candidates prevent a match", async () => {
   expect(
     await swbWith([]).stop({ name: "München Marienplatz", lat: 48.137, lon: 11.575 }),
   ).toBeNull();
+});
+test("requests carry a User-Agent, and a rejected one is logged", async () => {
+  const warn = spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    const stop = { id: "61101", name: "Bonn Hbf" };
+    // Like the live API: 401 without a User-Agent.
+    const live = new Swb("https://swb.test/api/v1/", async (_url, init) =>
+      new Headers(init?.headers).has("user-agent")
+        ? Response.json({ data: [] })
+        : Response.json({ error: "unauthorized" }, { status: 401 }),
+    );
+    expect(await live.board(stop)).toEqual({ stop, departures: [] });
+    expect(warn).not.toHaveBeenCalled();
+    const down = new Swb("https://swb.test/api/v1/", async () => new Response("", { status: 503 }));
+    await expect(down.board(stop)).rejects.toThrow("SWB HTTP 503");
+    expect(warn).toHaveBeenCalledWith(
+      "SWB request failed",
+      "stationboards/ass/61101",
+      "Error: SWB HTTP 503",
+    );
+  } finally {
+    warn.mockRestore();
+  }
 });
