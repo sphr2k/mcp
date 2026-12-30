@@ -7,7 +7,7 @@ export default defineConfig({
     ...defaults,
     name: "imtakt-plus",
     entrypoint,
-    // The Worker checks the access. No asset may be served without it.
+    // The Worker answers every request, so src/access.ts also guards the assets.
     assets: { runWorkerFirst: true },
     env: { ASSETS: bindings.assets() },
   },

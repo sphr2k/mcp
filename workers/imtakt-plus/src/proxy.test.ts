@@ -465,13 +465,12 @@ test("find and doctor remain pass-through; tools/list keeps schemas and names", 
   for (const op of ["find", "doctor"]) expect(await call(proxy, op)).toEqual({ unchanged: true });
   expect(calls).toEqual(["/mcp", "/mcp", "/mcp"]);
 });
-test("worker rejects requests without trusted Access context", async () => {
+test("worker rejects requests without an Access token", async () => {
   const response = await worker.fetch(
     new Request("https://worker.test/mcp", {
       method: "POST",
       headers: { "cf-access-client-secret": "forged" },
     }),
-    {},
     {},
   );
   expect(response.status).toBe(401);

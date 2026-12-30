@@ -22,7 +22,7 @@ GTFS.de/DELFI carries the planned timetable but, for example, no realtime or can
 
 ## Station index
 
-The build (`stations-assets.ts`) fetches the release that `stations-pin.json` names by digest and writes each 0.1° tile as a static asset, which the Worker reads through the `ASSETS` binding. The Worker answers every request itself (`runWorkerFirst`), so the assets are not reachable from outside. Renovate raises the pin after each weekly data release.
+The build (`stations-assets.ts`) fetches the release that `stations-pin.json` names by digest and writes each 0.1° tile as a static asset, which the Worker reads through the `ASSETS` binding. The Worker answers every request itself (`runWorkerFirst`), so the assets are not reachable from outside. Cloudflare passes no `ctx.access` to a Worker with static assets, so the Worker verifies the Access token itself (`src/access.ts`) and needs `ACCESS_ISSUER` and `ACCESS_AUD`. Renovate raises the pin after each weekly data release.
 
 ## Station resolution
 

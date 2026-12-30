@@ -11,6 +11,7 @@
     "@modelcontextprotocol/server": "2.6.0",
     "agents": "0.38.1",
     "fuzzball": "2.2.6",
+    "jose": "6.3.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
