@@ -1,46 +1,25 @@
 import { expect, test } from "bun:test";
-import { StationIndex, stationName, type Bucket } from "./stations";
+import { StationIndex, stationName, type Assets } from "./stations";
 import { Swb } from "./swb";
 
 type Row = [string, string, number, number];
-// Builds a bucket in the pack format pipelines/stations publishes.
-export function bucketWith(rows: Row[], build = "0123456789abcdef") {
+// Serves the tiles as stations-assets.ts writes them.
+function assetsWith(rows: Row[]) {
   const tiles = new Map<string, Row[]>();
   for (const r of rows) {
-    const key = `${Math.floor(r[2] / 0.1)}/${Math.floor(r[3] / 0.1)}`;
+    const key = `/tiles/${Math.floor(r[2] / 0.1)}/${Math.floor(r[3] / 0.1)}.json`;
     tiles.set(key, [...(tiles.get(key) ?? []), r]);
   }
-  const encoder = new TextEncoder();
-  let pack = new Uint8Array();
-  const index: Record<string, [number, number]> = {};
-  for (const [key, entries] of tiles) {
-    const bytes = encoder.encode(JSON.stringify(entries));
-    index[key] = [pack.length, bytes.length];
-    pack = new Uint8Array([...pack, ...bytes]);
-  }
-  const objects: Record<string, string | Uint8Array> = {
-    "index/current.json": JSON.stringify({ build }),
-    [`index/${build}/index.json`]: JSON.stringify({
-      format: "stations-pack/v1",
-      build,
-      tileDegrees: 0.1,
-      tiles: index,
-    }),
-    [`index/${build}/pack.bin`]: pack,
-  };
   const reads: string[] = [];
-  const bucket: Bucket = {
-    async get(key, options) {
-      reads.push(key);
-      const value = objects[key];
-      if (value === undefined) return null;
-      const bytes = typeof value === "string" ? encoder.encode(value) : value;
-      const r = options?.range;
-      const slice = r ? bytes.slice(r.offset, r.offset + r.length) : bytes;
-      return { text: async () => new TextDecoder().decode(slice) };
+  const assets: Assets = {
+    async fetch(url) {
+      const { pathname } = new URL(url);
+      reads.push(pathname);
+      const tile = tiles.get(pathname);
+      return tile ? Response.json(tile) : new Response(null, { status: 404 });
     },
   };
-  return { bucket, reads };
+  return { assets, reads };
 }
 const neumarkt: Row = ["de:05315:11111", "Köln Neumarkt", 50.93577, 6.947678];
 const imTaktNeumarkt = { name: "Köln Neumarkt", lat: 50.935882568359375, lon: 6.947816848754883 };
@@ -52,24 +31,24 @@ test("names compare without case, punctuation and spacing", () => {
   );
 });
 test("the same name within 1 km identifies the DHID, reading only the tiles around", async () => {
-  const { bucket, reads } = bucketWith([
+  const { assets, reads } = assetsWith([
     neumarkt,
     ["de:05315:11110", "Köln Heumarkt", 50.935705, 6.959995],
     ["de:09162:1", "München Marienplatz", 48.137, 11.575],
   ]);
-  const index = new StationIndex(bucket);
+  const index = new StationIndex(assets);
   expect(await index.find(imTaktNeumarkt)).toMatchObject({ dhid: "de:05315:11111" });
-  expect(reads.filter((k) => k.endsWith("pack.bin")).length).toBeLessThanOrEqual(9);
+  expect(reads.length).toBeLessThanOrEqual(9);
   expect(await index.find({ ...imTaktNeumarkt, name: "Köln Zollstock Gottesweg" })).toBeNull();
   // Same name, too far away, or twice nearby: no DHID.
   expect(await index.find({ ...imTaktNeumarkt, lat: 50.95 })).toBeNull();
   const twice = new StationIndex(
-    bucketWith([neumarkt, ["de:05315:99999", "Köln Neumarkt", 50.936, 6.948]]).bucket,
+    assetsWith([neumarkt, ["de:05315:99999", "Köln Neumarkt", 50.936, 6.948]]).assets,
   );
   expect(await twice.find(imTaktNeumarkt)).toBeNull();
 });
 test("the VRS stop is the one whose global ID is the DHID", async () => {
-  const { bucket } = bucketWith([
+  const { assets } = assetsWith([
     ["de:07138:020021", "Rheinbreitbach Wohnpark", 50.62082, 7.229716],
   ]);
   const searched: string[] = [];
@@ -102,7 +81,7 @@ test("the VRS stop is the one whose global ID is the DHID", async () => {
         ],
       });
     },
-    new StationIndex(bucket),
+    new StationIndex(assets),
   );
   expect(await swb.stop({ name: "Rheinbreitbach Wohnpark", lat: 50.6208, lon: 7.2297 })).toEqual({
     id: "96734",
@@ -131,10 +110,10 @@ test("with an index but no DHID there is no board stop; without an index the nam
   const withIndex = new Swb(
     "https://swb.test/api/v1/",
     fetcher,
-    new StationIndex(bucketWith([neumarkt]).bucket),
+    new StationIndex(assetsWith([neumarkt]).assets),
   );
   expect(await withIndex.stop(p)).toBeNull();
-  const broken: Bucket = { get: async () => null };
+  const broken: Assets = { fetch: async () => new Response(null, { status: 500 }) };
   const fallback = new Swb("https://swb.test/api/v1/", fetcher, new StationIndex(broken));
   expect(await fallback.stop(p)).toEqual({ id: "12013", name: "Gottesweg (Köln)" });
 });

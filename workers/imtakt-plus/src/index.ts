@@ -1,9 +1,9 @@
 import { ImtaktProxy, defaultImtakt } from "./proxy";
 import { defaultUpstream } from "./netnou";
 import { defaultSwb } from "./swb";
-import { StationIndex, type Bucket } from "./stations";
-// STATIONS is the R2 bucket with the station index (pipelines/stations).
-type Env = { OEPNV_UPSTREAM?: string; IMTAKT_UPSTREAM?: string; STATIONS?: Bucket };
+import { StationIndex, type Assets } from "./stations";
+// ASSETS has the station index (stations-assets.ts).
+type Env = { OEPNV_UPSTREAM?: string; IMTAKT_UPSTREAM?: string; ASSETS?: Assets };
 const proxies = new Map<string, ImtaktProxy>();
 const reply = (status: number, error: string) =>
   Response.json(
@@ -21,7 +21,7 @@ export default {
     const key = JSON.stringify([imtakt, netnou]);
     let proxy = proxies.get(key);
     if (!proxy) {
-      const stations = env.STATIONS ? new StationIndex(env.STATIONS) : undefined;
+      const stations = env.ASSETS ? new StationIndex(env.ASSETS) : undefined;
       proxy = new ImtaktProxy(imtakt, netnou, undefined, undefined, defaultSwb, stations);
       proxies.set(key, proxy);
     }
