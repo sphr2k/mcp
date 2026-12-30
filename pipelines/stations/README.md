@@ -30,10 +30,9 @@ mise run build
    ID is the pack's hash, so an unchanged input produces the same build.
 4. **Release (`.github/workflows/ci.yml`, main only).** Weekly and on
    dispatch, the files are released as `ghcr.io/sphr2k/mcp/stations-index` with
-   a signed record. The stack `stations` in sphr2k/cloud uploads them to the R2
-   bucket `mcp-stations`: `index/<build>/pack.bin`, `index/<build>/index.json`,
-   then `index/current.json`, which imtakt-plus reads to find the build. An
-   unchanged build uploads nothing.
+   a signed record. `workers/imtakt-plus/stations-pin.json` pins it. Renovate
+   raises the pin, and the next release of the Worker ships the tiles as
+   static assets.
 
 Add a source as another dlt resource plus a staging model, and join it in
 `stations`.

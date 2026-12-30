@@ -1,0 +1,15 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "description": "Only what is special here. The rules for every repository are in .github/renovate/config.json of sphr2k/ci.",
+  "customManagers": [
+    {
+      "description": "The station index that imtakt-plus ships.",
+      "customType": "regex",
+      "managerFilePatterns": ["/^workers/imtakt-plus/stations-pin\\.json$/"],
+      "matchStrings": [
+        "\"artifact\": \"(?<depName>ghcr\\.io/[^:\"]+):(?<currentValue>[a-z0-9-]+)@(?<currentDigest>sha256:[a-f0-9]{64})\""
+      ],
+      "datasourceTemplate": "docker"
+    }
+  ]
+}
