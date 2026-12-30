@@ -1,9 +1,10 @@
 import { ImtaktProxy, defaultImtakt } from "./proxy";
 import { defaultUpstream } from "./netnou";
 import { defaultSwb } from "./swb";
+import { accessGranted, type AccessEnv } from "./access";
 import { StationIndex, type Assets } from "./stations";
 // ASSETS has the station index (stations-assets.ts).
-type Env = { OEPNV_UPSTREAM?: string; IMTAKT_UPSTREAM?: string; ASSETS?: Assets };
+type Env = AccessEnv & { OEPNV_UPSTREAM?: string; IMTAKT_UPSTREAM?: string; ASSETS?: Assets };
 const proxies = new Map<string, ImtaktProxy>();
 const reply = (status: number, error: string) =>
   Response.json(
@@ -11,9 +12,9 @@ const reply = (status: number, error: string) =>
     { status, headers: { "cache-control": "no-store", "x-content-type-options": "nosniff" } },
   );
 export default {
-  async fetch(request: Request, env: Env, ctx: { access?: unknown }) {
+  async fetch(request: Request, env: Env) {
     if (new URL(request.url).pathname !== "/mcp") return reply(404, "not_found");
-    if (!ctx.access) return reply(401, "unauthorized");
+    if (!(await accessGranted(request, env))) return reply(401, "unauthorized");
     if (!["GET", "POST", "DELETE"].includes(request.method))
       return reply(405, "method_not_allowed");
     const imtakt = env.IMTAKT_UPSTREAM ?? defaultImtakt,
