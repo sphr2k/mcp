@@ -13,12 +13,22 @@ const files = {
 
 test("validates the committed Skill Markdown catalog", async () => {
   const source = new URL("../workers/skills/", import.meta.url);
-  const glob = new Bun.Glob("skills/*/{SKILL.md,references/**/*.md}");
+  const glob = new Bun.Glob("skills/*/**/*.md");
   const docs: Record<string, string> = {};
   for await (const path of glob.scan({ cwd: source.pathname })) {
     docs["../" + path] = await Bun.file(new URL(path, source)).text();
   }
   expect(() => createCatalog(docs)).not.toThrow();
+  const catalog = createCatalog(docs);
+  for (const name of ["interface-design", "impeccable", "web-design-guidelines"]) {
+    const skill = catalog.get(name);
+    expect(skill?.references.length).toBeGreaterThan(0);
+    for (const ref of skill!.references) expect(catalog.get(name, ref)?.markdown).toBeTruthy();
+  }
+  expect(catalog.get("impeccable", "references/shape.md")?.markdown).toContain("# Shape");
+  expect(catalog.get("web-design-guidelines", "references/command.md")?.markdown).toContain(
+    "Accessibility",
+  );
   expect(() =>
     createCatalog({ "../skills/wrong/SKILL.md": files["../skills/route/SKILL.md"] }),
   ).toThrow("differs from directory");

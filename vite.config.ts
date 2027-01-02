@@ -1,6 +1,8 @@
 import { defineConfig } from "vite-plus";
 
 const ignored = [
+  // Preserve pinned upstream Markdown snapshots and their checksums.
+  "workers/skills/skills/*/references/**/*.md",
   "vendor/**",
   "workers/*/vendor/**",
   "workers/offers-python/upstreams/**",
