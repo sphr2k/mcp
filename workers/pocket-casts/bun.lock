@@ -6,7 +6,7 @@
       "name": "@homelab/pocket-casts-mcp",
       "dependencies": {
         "@bufbuild/protobuf": "2.17.0",
-        "@cfworker/json-schema": "4.2.0",
+        "@cfworker/json-schema": "4.2.1",
         "@modelcontextprotocol/server": "2.6.0",
         "aws4fetch": "1.0.20",
         "hyparquet": "1.35.3",
@@ -14,7 +14,7 @@
       },
       "devDependencies": {
         "@bufbuild/protoc-gen-es": "2.17.0",
-        "@cloudflare/workers-types": "5.20261223.1",
+        "@cloudflare/workers-types": "5.20261227.1",
         "cf": "1.4.0",
         "typescript": "7.1.2",
         "wrangler": "4.177.0",
@@ -28,7 +28,7 @@
 
     "@bufbuild/protoplugin": ["@bufbuild/protoplugin@2.17.0", "", { "dependencies": { "@bufbuild/protobuf": "2.17.0", "@typescript/vfs": "^1.6.2", "typescript": "5.4.5" } }, "sha512-4ExU8AGygKkwIx3U8D5kyBOn9rcCM1qnj4wCP95RbP1CRe73QvVGHQ/lOp6IQiyvQMh9BGrYGht+ZDa8gwC2fg=="],
 
-    "@cfworker/json-schema": ["@cfworker/json-schema@4.2.0", "", {}, "sha512-k6JlpjyFdPKZt9C1FjL2DXIh8ntcPIaPOjlhjv/XvqF5usnJAFaHw3yXB8WOTO9OIjaw40S6Uzfhx7E0ILHzsw=="],
+    "@cfworker/json-schema": ["@cfworker/json-schema@4.2.1", "", {}, "sha512-n+mVOo4Uzh6NYtoEqeFeHPsAE0rJuJ93ClRVZ8eVp0RNeKwSJfYzsBAq8kgx8K3DVT4JkxAB6s7Tm5w9F3NDXQ=="],
 
     "@cloudflare/build-output-utils": ["@cloudflare/build-output-utils@1.0.5", "", { "dependencies": { "@cloudflare/config": "1.3.1" } }, "sha512-S6U7ySLsQqHHoPkliyd97G1JSzdklSb5WXzjmXkJhhAQWRbdLMBWvWI08Kt6Xk245HZ/MPqXWcYKPpEEFFt69A=="],
 
@@ -50,7 +50,7 @@
 
     "@cloudflare/workerd-windows-64": ["@cloudflare/workerd-windows-64@1.20261217.1", "", { "os": "win32", "cpu": "x64" }, "sha512-743Lrj03iVREPzW/pR6Ogj5DFvs3CjM+SQtz/IiU6J3u9CyW00W5WfChXUB+0dFnybK+cT+T3c9L2s/rISUh6w=="],
 
-    "@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261223.1", "", {}, "sha512-PEjuRkN/BvRDV2Wi56s2LQLjmQplNfApEa9eA27NLV+Nk5NGjSpoharpasnc16Dxs7TesTsu+fsN3FOqXdGiHA=="],
+    "@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261227.1", "", {}, "sha512-IOfKM+ZSuVV98MrvvPOaHxArNLGr253KD8hLmrYJhBiiWKYydffJpN18qr78mxt16g0nEQ2djrYM27gRppFDBA=="],
 
     "@cloudflare/workers-utils": ["@cloudflare/workers-utils@0.67.1", "", { "dependencies": { "@cspotcode/source-map-support": "0.8.1", "chalk": "5.3.0", "dotenv": "16.3.1", "undici": "8.13.1" }, "peerDependencies": { "vitest": "^4.1.0 || ^5.0.0" }, "optionalPeers": ["vitest"] }, "sha512-VOobtXfJ3bn1+SxNNywwKzP/I0hxteHygZI8hPjoxqXSBgsIARDrhCuLE3pkhiMCjSep/I9BBhaKjHKqW85otA=="],
 
