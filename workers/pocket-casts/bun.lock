@@ -6,10 +6,10 @@
       "name": "@homelab/pocket-casts-mcp",
       "dependencies": {
         "@bufbuild/protobuf": "2.17.0",
-        "@cfworker/json-schema": "4.2.1",
+        "@cfworker/json-schema": "4.3.0",
         "@modelcontextprotocol/server": "2.6.0",
         "aws4fetch": "1.0.20",
-        "hyparquet": "1.35.3",
+        "hyparquet": "1.35.4",
         "hyparquet-writer": "0.18.12",
       },
       "devDependencies": {
@@ -28,7 +28,7 @@
 
     "@bufbuild/protoplugin": ["@bufbuild/protoplugin@2.17.0", "", { "dependencies": { "@bufbuild/protobuf": "2.17.0", "@typescript/vfs": "^1.6.2", "typescript": "5.4.5" } }, "sha512-4ExU8AGygKkwIx3U8D5kyBOn9rcCM1qnj4wCP95RbP1CRe73QvVGHQ/lOp6IQiyvQMh9BGrYGht+ZDa8gwC2fg=="],
 
-    "@cfworker/json-schema": ["@cfworker/json-schema@4.2.1", "", {}, "sha512-n+mVOo4Uzh6NYtoEqeFeHPsAE0rJuJ93ClRVZ8eVp0RNeKwSJfYzsBAq8kgx8K3DVT4JkxAB6s7Tm5w9F3NDXQ=="],
+    "@cfworker/json-schema": ["@cfworker/json-schema@4.3.0", "", {}, "sha512-gyeZrdL/ws6EwxWq1EOhb07wE2xVRmkBwIb1DgF+gAgXHHMFqJFf2xVy3byqRid3X80t+19elJ0h5TX4ZfFLJg=="],
 
     "@cloudflare/build-output-utils": ["@cloudflare/build-output-utils@1.0.5", "", { "dependencies": { "@cloudflare/config": "1.3.1" } }, "sha512-S6U7ySLsQqHHoPkliyd97G1JSzdklSb5WXzjmXkJhhAQWRbdLMBWvWI08Kt6Xk245HZ/MPqXWcYKPpEEFFt69A=="],
 
@@ -260,7 +260,7 @@
 
     "fsevents": ["fsevents@2.3.3", "", { "os": "darwin" }, "sha512-5xoDfX+fL7faATnagmWPpbFtwh/R77WmMMqqHGS65C3vvB0YHrgF+B1YmZ3441tMj5n63k0212XNoJwzlhffQw=="],
 
-    "hyparquet": ["hyparquet@1.35.3", "", {}, "sha512-iBBq9l7g5oVRDO7y9x0/Sst8/hcH3NSNuJ2lsIiDDasi3eRFsKK89pjv6gDjZSShWsHjdH7MW0HjtqvXZyRWRQ=="],
+    "hyparquet": ["hyparquet@1.35.4", "", {}, "sha512-Nz0S5m7oNLEczDMt53JHbKbyCNdwqo5szGbHgRSvTfN1XSlyDQyFxTbxxuxx1iyrJTqJqP6dfuhmKxUQdWiAdg=="],
 
     "hyparquet-writer": ["hyparquet-writer@0.18.12", "", { "dependencies": { "hyparquet": "1.35.3" } }, "sha512-KHEqhDnaxRSuUKFTIBnR8CbR8DsUnw4+1ri+AHqB6adAeyxd6xVAVnlfdrXuZSY1banvN67u0oX8OCZjKVlJtA=="],
 
@@ -305,6 +305,8 @@
     "@bufbuild/protoplugin/typescript": ["typescript@5.4.5", "", { "bin": { "tsc": "bin/tsc", "tsserver": "bin/tsserver" } }, "sha512-vcI4UpRgg81oIRUFwR0WSIHKt11nJ7SAVlYNIu+QpqeyXP+gpQJy/Z4+F0aGxSE4MqwjyXvW/TzgkLAx2AGHwQ=="],
 
     "@cloudflare/config/zod": ["zod@4.6.6", "", {}, "sha512-4UmzQUF5fxvfcYHlbjBmejU+w+hbDnWFx4aS8kBx7nPBHcO2SqPbpAG8snbdg+Xse4pRefR98hgjFgIMCI/UhA=="],
+
+    "hyparquet-writer/hyparquet": ["hyparquet@1.35.3", "", {}, "sha512-iBBq9l7g5oVRDO7y9x0/Sst8/hcH3NSNuJ2lsIiDDasi3eRFsKK89pjv6gDjZSShWsHjdH7MW0HjtqvXZyRWRQ=="],
 
     "miniflare/@cloudflare/workers-types": ["@cloudflare/workers-types@5.20261217.1", "", {}, "sha512-0Mav2trcrOoKasQhMZ23WjvmwMMRGfM2obbKsn24dWEq6i/75pZHy/4qNLkqrPQZjNG1N02o3zZokwbw74Zdqg=="],
 

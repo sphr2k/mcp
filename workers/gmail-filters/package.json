@@ -10,7 +10,7 @@
     "discovery": "for api in gmail/v1 script/v1 drive/v3; do curl -sf https://www.googleapis.com/discovery/v1/apis/$api/rest | jq -S . > openapi/discovery/$(echo $api | tr / .).json; done"
   },
   "dependencies": {
-    "@cfworker/json-schema": "4.2.1",
+    "@cfworker/json-schema": "4.3.0",
     "@cloudflare/workers-oauth-provider": "1.5.0",
     "@modelcontextprotocol/server": "2.6.0",
     "yaml": "2.9.1"

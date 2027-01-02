@@ -10,7 +10,7 @@
     "test": "bun test"
   },
   "dependencies": {
-    "@cfworker/json-schema": "4.2.1",
+    "@cfworker/json-schema": "4.3.0",
     "@modelcontextprotocol/server": "2.6.0"
   },
   "devDependencies": {
